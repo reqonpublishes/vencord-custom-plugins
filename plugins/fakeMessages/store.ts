@@ -224,11 +224,30 @@ function hideNow(channelId: string, messageId: string) {
             channelId,
             id: messageId,
             otherPluginBypass: true,
+            mlDeleted: true,
             [SYNTHETIC]: true
         } as any);
     } catch (e) {
         logger.error("Could not take the message off the screen", e);
     }
+}
+
+/**
+ * Take every invented one off the screen, without forgetting any of them.
+ *
+ * For stopping, and for the moment before a different list arrives from the shelf. What is on
+ * screen came from the list as it was; if the list is about to change, the screen has to stop
+ * showing the old one first or the two disagree until the channel is opened again.
+ */
+export function takeAllOffScreen() {
+    for (const [channelId, list] of added) {
+        for (const one of list) hideNow(channelId, one.id);
+    }
+}
+
+/** Put the ones belonging to a channel on screen now, for a channel that is already open */
+export function showIn(channelId: string) {
+    for (const one of added.get(channelId) ?? []) showNow(one);
 }
 
 // ---------------------------------------------------------------- message loads
