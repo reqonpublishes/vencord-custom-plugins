@@ -8,6 +8,7 @@ import "./shared.css";
 import "./styles.css";
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
+import { isPluginEnabled } from "@api/PluginManager";
 import definePlugin from "@utils/types";
 import { User } from "@vencord/discord-types";
 import { FluxDispatcher, Menu, UserStore } from "@webpack/common";
@@ -30,6 +31,7 @@ import {
     realType,
     reapply,
     release,
+    searchPatch,
     unfake
 } from "./friends";
 import { BlockIcon, IconComponent, MailIcon, PersonAddIcon, PersonRemoveIcon, SendIcon } from "./icons";
@@ -119,6 +121,9 @@ export default definePlugin({
     authors: [{ name: "reqon", id: 497562304498368513n }],
 
     settings,
+
+    // Hide Friends carries the same patch; only one of them puts it in
+    patches: [searchPatch(() => !isPluginEnabled("HideFriends"))],
 
     /** One line for Additional Settings: how much is faked */
     hubSummary() {

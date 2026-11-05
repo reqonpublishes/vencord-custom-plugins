@@ -806,3 +806,26 @@ export function clearAll(part: Part) {
 }
 
 export const isOurEvent = (action: any) => !!action?.[OURS];
+
+// ---------------------------------------------------------------- search
+
+/**
+ * Make Discord's user search forget a friend who is shown as not one.
+ *
+ * Search runs in a worker that keeps its own copy of everybody, and Discord tells it about a
+ * person by sending only what is true: `isFriend` and the friend nickname are put in for a
+ * friend and left out for anybody else. The worker fills whatever is left out from what it
+ * had (`new.isFriend ?? old.isFriend`), so a friend hidden here stayed a friend in search,
+ * nickname and all. Saying "not a friend" outright, with a nickname that matches nothing, is
+ * what makes the worker take it. A null would be filled from the old one again.
+ *
+ * Shared by both plugins, which each carry this file; whichever is running applies it once.
+ */
+export const searchPatch = (predicate?: () => boolean) => ({
+    find: "SearchContextManager: No webworker initialized",
+    predicate,
+    replacement: {
+        match: /(\i\.\i\.isFriend\(\i\.id\))&&\((\i)\.isFriend=!0,\2\.friendNickname=\i\.\i\.getNickname\(\i\.id\)\)/,
+        replace: '$&,!$1&&($2.isFriend=!1,$2.friendNickname="")'
+    }
+});
