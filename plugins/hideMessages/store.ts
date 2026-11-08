@@ -299,6 +299,11 @@ function isDivider(el: HTMLElement) {
     return typeof inner?.className === "string" && inner.className.includes("divider");
 }
 
+function isFiller(el: HTMLElement) {
+    const cls = typeof el.className === "string" ? el.className : "";
+    return cls.includes("scrollerSpacer") || cls.includes("navigationDescription");
+}
+
 /** Rebuild the whole sheet from `appliedRules`. Used when rules are dropped in bulk. */
 function rebuildStyle() {
     if (!styleEl) return;
@@ -347,8 +352,13 @@ function sweepDividers() {
             continue;
         }
 
-        // the channel intro, spacers, anything unrecognised: treat as real content so a
-        // divider above it is never wrongly removed
+        // The empty gap Discord keeps under the newest message, and the hidden screen-reader
+        // note above the first, are not content. Counting the gap kept the last day's heading
+        // on screen after its only message was hidden.
+        if (isFiller(el)) continue;
+
+        // the channel intro, anything unrecognised: treat as real content so a divider above
+        // it is never wrongly removed
         sawVisible = true;
     }
 
