@@ -308,10 +308,26 @@ function isFiller(el: HTMLElement) {
 function rebuildStyle() {
     if (!styleEl) return;
 
-    let css = "";
-    for (const key of appliedRules) css += `${selectorFor(key)}{display:none !important}`;
+    const rules = [...appliedRules].map(key => `${selectorFor(key)}{display:none !important}`);
 
-    styleEl.textContent = css;
+    // Rules hidden live are inserted into the sheet, not written into the element's text, so
+    // the text can still read "" while the sheet holds them. Writing "" again then changes
+    // nothing and the browser keeps them: unhiding left the message hidden under a bare date
+    // heading. So the sheet itself is emptied and refilled, and the text only used before
+    // the browser has made one.
+    const sheet = styleEl.sheet;
+    if (sheet) {
+        try {
+            while (sheet.cssRules.length) sheet.deleteRule(sheet.cssRules.length - 1);
+            for (const rule of rules) sheet.insertRule(rule, sheet.cssRules.length);
+            return;
+        } catch (e) {
+            logger.error("Failed to rewrite the hidden messages", e);
+        }
+    }
+
+    // A different text always makes the browser read it again; the same text would not.
+    styleEl.textContent = rules.join("") + `/*${Date.now()}*/`;
 }
 
 /**
