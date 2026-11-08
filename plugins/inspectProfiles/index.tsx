@@ -186,7 +186,8 @@ export default definePlugin({
             replacement: [
                 {
                     // the avatar
-                    match: /(function \i\((\i)\)\{)(let \i=arguments\.length>1&&void 0!==arguments\[1\]&&arguments\[1\],\i=arguments\.length>2&&void 0!==arguments\[2\]\?arguments\[2\]:\i\.\i,\i=arguments\.length>3)/,
+                    // the default size became a plain number in the November 2026 rspack build
+                    match: /(function \i\((\i)\)\{)(let \i=arguments\.length>1&&void 0!==arguments\[1\]&&arguments\[1\],\i=arguments\.length>2&&void 0!==arguments\[2\]\?arguments\[2\]:(?:\i\.\i|\d+),\i=arguments\.length>3)/,
                     replace: "$1{const vcIP=$self.avatarFor($2);if(vcIP)return vcIP;}$3"
                 },
                 {
@@ -222,11 +223,12 @@ export default definePlugin({
             find: '"MultiAccountActionCreators"',
             replacement: [
                 {
-                    match: /(function \i\((\i),\i,\i\)\{)(\i\.log\(`Switching account to )/,
+                    // a named function before the November 2026 rspack build, a method of the exports since
+                    match: /((?:function \i|\i:function)\((\i),\i,\i\)\{)(\i\.log\(`Switching account to )/,
                     replace: "$1if($self.switchTo($2))return Promise.resolve();$3"
                 },
                 {
-                    match: /(function \i\((\i)\)\{)(\i\.\i\.dispatch\(\{type:"MULTI_ACCOUNT_REMOVE_ACCOUNT")/,
+                    match: /((?:function \i|\i:function)\((\i)\)\{)(\i\.\i\.dispatch\(\{type:"MULTI_ACCOUNT_REMOVE_ACCOUNT")/,
                     replace: "$1if($self.removeFromSwitcher($2))return;$3"
                 }
             ]
@@ -255,6 +257,22 @@ export default definePlugin({
                 replace: "$1$self.isActiveRow($3.id,$2?.id)$4"
             }
         },
+        // A bot's "..." menu is not told whose profile it is on, so it could not offer Inspect
+        // or Steal. The user is handed to it - for app bots, and for system accounts like
+        // Discord's own, which have a menu of their own.
+        ...["user-bot-profile-overflow-menu", "non-user-bot-profile-overflow-menu"].map(navId => ({
+            find: `navId:"${navId}"`,
+            replacement: [
+                {
+                    match: /(\{user:(\i),(?:guildId:\i,)?viewProfileItem:\i\}=\i,)/,
+                    replace: "$1vcBotUser=$2,"
+                },
+                {
+                    match: new RegExp(`navId:"${navId}",`),
+                    replace: "$&user:vcBotUser,"
+                }
+            ]
+        })),
         {
             // Member Since on a profile, which works the day out from the id rather than reading
             // it off the user - so the day chosen has to be answered here as well.
@@ -348,7 +366,10 @@ export default definePlugin({
     contextMenus: {
         "user-context": userMenu(() => settings.store.userMenu !== false),
         "user-profile-actions": userMenu(() => settings.store.profileMenu !== false),
-        "user-profile-overflow-menu": userMenu(() => settings.store.profileMenu !== false)
+        "user-profile-overflow-menu": userMenu(() => settings.store.profileMenu !== false),
+        // A bot's popout - Discord's own account among them - has a "..." menu of its own
+        "user-bot-profile-overflow-menu": userMenu(() => settings.store.profileMenu !== false),
+        "non-user-bot-profile-overflow-menu": userMenu(() => settings.store.profileMenu !== false)
     },
 
     async start() {
