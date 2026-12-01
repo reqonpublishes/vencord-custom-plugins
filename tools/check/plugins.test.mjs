@@ -444,6 +444,85 @@ test("Friends: both plugins' copies work on the same lists", async () => {
     assert.equal(b.engine.isLoaded("fake"), true);
 });
 
+// ---------------------------------------------------------------- putting two devices together
+
+test("Merge: additions and removals on both sides are all kept", async () => {
+    const { merge } = await loadPlugin("cloudSync/merge.ts");
+    const chats = (...ids) => ({ chats: Object.fromEntries(ids.map(id => [id, "n" + id])) });
+
+    assert.deepEqual(merge(chats(1, 2, 3), chats(2, 3, 4), chats(1, 3, 5)), chats(3, 4, 5));
+    assert.deepEqual(merge(null, chats(1), chats(2)), chats(1, 2), "nothing to go by, so nothing is taken off");
+
+    const ids = (...list) => ({ messages: { 10: list } });
+    assert.deepEqual(merge(ids("1", "2"), ids("2", "3"), ids("1", "2", "4")), { messages: { 10: ["2", "4", "3"] } });
+    // the last one in a chat unhidden here, another hidden in it there
+    assert.deepEqual(merge(ids("1"), { messages: {} }, ids("1", "2")), ids("2"));
+    assert.deepEqual(merge(ids("1"), { messages: {} }, ids("1")), { messages: {} });
+});
+
+test("Merge: the same thing changed on both sides", async () => {
+    const { merge } = await loadPlugin("cloudSync/merge.ts");
+    const edit = (content, more) => ({ edits: { 1: { content, ...more } } });
+
+    assert.deepEqual(merge(edit("a"), edit("b"), edit("c")), edit("b"), "this device's is kept");
+    assert.deepEqual(merge(edit("a"), edit("a"), edit("c")), edit("c"));
+    assert.deepEqual(merge(edit("a"), { edits: {} }, edit("c")), edit("c"), "taken off here, changed there");
+    assert.deepEqual(merge(edit("a"), edit("b"), { edits: {} }), edit("b"), "changed here, taken off there");
+    assert.deepEqual(merge(edit("a", { by: "p" }), edit("b"), edit("a", { by: "p" })), edit("b", { by: "p" }), "what only the phone knows stays");
+    assert.deepEqual(merge(edit("a", { at: 1 }), edit("b", { at: 1 }), edit("a", { at: 2 })), edit("b", { at: 2 }));
+});
+
+test("Merge: lists of things with ids, stretches, and time frames", async () => {
+    const { merge } = await loadPlugin("cloudSync/merge.ts");
+    const one = (id, content = "x") => ({ id, content });
+    const list = (...items) => ({ messages: { 10: items } });
+
+    assert.deepEqual(merge(list(one("9")), list(one("9"), one("100")), list(one("9", "new"), one("20"))), list(one("9", "new"), one("20"), one("100")));
+    assert.deepEqual(merge(list(one("9")), list(one("9", "mine")), list(one("9", "theirs"))), list(one("9", "mine")), "never the same id twice");
+
+    const ranges = (...all) => ({ ranges: { 10: all } });
+    assert.deepEqual(merge(ranges(["1", "5"]), ranges(["1", "5"], ["7", "8"]), ranges()), ranges(["7", "8"]));
+
+    const time = span => ({ wordTimes: { "*|a": span } });
+    assert.deepEqual(merge(time([1, null]), time([1, 5]), time([1, null])), time([1, 5]), "a time frame is changed whole");
+    assert.deepEqual(merge(time([1, null]), time([1, null]), { wordTimes: {} }), { wordTimes: {} });
+});
+
+test("Merge: a field one side does not keep, badge numbers, and odd keys", async () => {
+    const { merge } = await loadPlugin("cloudSync/merge.ts");
+
+    assert.deepEqual(merge({ a: { 1: 1 }, b: { 1: 1 } }, { a: { 1: 1 } }, { b: { 1: 1 } }), { a: { 1: 1 }, b: { 1: 1 } });
+    assert.deepEqual(merge({ friends: 5 }, { friends: null }, { friends: 5 }), { friends: null }, "put back to the real number");
+    assert.deepEqual(merge(null, { friends: null }, { friends: 5 }), { friends: 5 });
+    assert.deepEqual(merge({ friends: 5 }, { friends: 5 }, { friends: -2 }), { friends: -2 });
+
+    const odd = JSON.parse('{"chats":{"__proto__":{"x":1},"constructor":"n"}}');
+    const merged = merge(null, { chats: {} }, odd);
+    assert.deepEqual(Object.keys(merged.chats).sort(), ["__proto__", "constructor"]);
+    assert.equal({}.x, undefined);
+});
+
+test("Merge: undoing the last few is kept, and a whole list suddenly gone is not", async () => {
+    const { merge } = await loadPlugin("cloudSync/merge.ts");
+    const chats = n => ({ chats: Object.fromEntries(Array.from({ length: n }, (_, i) => [i + 1, "n"])) });
+
+    for (const n of [1, 2, 3]) {
+        assert.deepEqual(merge(chats(n), chats(0), chats(n)), chats(0));
+        assert.deepEqual(merge(chats(n), chats(n), chats(0)), chats(0));
+    }
+    assert.deepEqual(merge(chats(4), chats(0), chats(4)), chats(4));
+    assert.deepEqual(merge(chats(4), chats(4), chats(0)), chats(4));
+    assert.deepEqual(merge(chats(4), chats(1), chats(4)), chats(1), "not gone, only fewer");
+});
+
+test("Merge: a person faked two ways stays the way this device has them", async () => {
+    const { oneFakeEach } = await loadPlugin("cloudSync/merge.ts");
+    const merged = { friended: { 1: "a", 2: "b" }, blocked: { 1: "a" }, pending: {}, incoming: {}, hidden: { 1: "a" } };
+
+    assert.deepEqual(oneFakeEach(merged, { blocked: { 1: "a" } }), { ...merged, friended: { 2: "b" } });
+    assert.deepEqual(oneFakeEach(merged, {}), { ...merged, blocked: {} });
+});
+
 // ---------------------------------------------------------------- cloud sync
 
 const ENABLED = ["HideMessages", "InspectMessages", "FakeMessages", "HideDMs", "HideFriends", "FakeFriends", "HideServers", "FakeCalls"];
@@ -460,7 +539,7 @@ async function sync({ disk = fakeDisk(), answers = [], log = [], answerOf } = {}
     };
     const request = async (url, method, body) => {
         log.push({ method, body: body && JSON.parse(body) });
-        if (answerOf) return answerOf(method);
+        if (answerOf) return answerOf(method, body && JSON.parse(body), url);
         return method === "PUT" ? { status: 200, text: "{}" } : answers.length > 1 ? answers.shift() : answers[0];
     };
     const VencordNative = { pluginHelpers: { CloudSync: { request } } };
@@ -543,7 +622,7 @@ test("Sync: sending keeps everything on the shelf this computer does not know", 
 
     await sendUp();
     assert.deepEqual(log.at(-1).body, {
-        version: 3, phoneOnly: "kept", from: "desktop",
+        version: 3, phoneOnly: "kept", from: "desktop", merges: true,
         plugins: { other: { a: 1 }, hideDMs: { chats: { 1: "a" }, phone: 1 } }
     });
 });
@@ -572,6 +651,196 @@ test("Sync: one plugin that cannot be saved does not stop the rest, and is named
 
     await assert.rejects(bringDown(), /Could not save Hide Messages\. Synced Hide DMs\./);
     assert.deepEqual(disk.data.get("HideDMs_Hidden"), [["1", "a"]]);
+});
+
+/** A sync server the way ours works, that can be made to misbehave */
+function fakeServer({ revs = true } = {}) {
+    const server = { held: null, rev: 0, puts: 0, before: null, loseAnswer: false };
+
+    server.answer = async (method, body, url) => {
+        if (method === "GET") {
+            return server.held
+                ? { status: 200, text: JSON.stringify({ at: "now", ...revs && { rev: "r" + server.rev }, data: server.held }) }
+                : { status: 404, text: "{}" };
+        }
+
+        await server.before?.();
+        const only = new URL(url).searchParams.get("if");
+        if (revs && only !== null && only !== (server.held ? "r" + server.rev : "none")) return { status: 412, text: "{}" };
+
+        server.held = body;
+        server.rev++;
+        server.puts++;
+
+        if (server.loseAnswer) {
+            server.loseAnswer = false;
+            return { status: 0, text: "lost" };
+        }
+        return { status: 200, text: "{}" };
+    };
+    return server;
+}
+
+/** A computer with hidden DMs, joined to a server */
+async function computer(server, ...chats) {
+    const disk = fakeDisk({ HideDMs_Hidden: chats.map(id => [id, "n" + id]) });
+    const made = await sync({ disk, answerOf: server.answer });
+    return {
+        ...made,
+        has: () => disk.data.get("HideDMs_Hidden").map(([id]) => id).sort(),
+        set: (...ids) => disk.data.set("HideDMs_Hidden", ids.map(id => [id, "n" + id]))
+    };
+}
+
+test("Two-way sync: hours apart, what each device added and took off reaches both", async () => {
+    const server = fakeServer();
+    const a = await computer(server, "1", "2");
+    const b = await computer(server);
+
+    await a.syncNow();
+    await b.syncNow();
+    assert.deepEqual(b.has(), ["1", "2"]);
+
+    a.set("2", "3");
+    b.set("1", "2", "4");
+    await a.syncNow();
+    await b.syncNow();
+    await a.syncNow();
+    assert.deepEqual(a.has(), ["2", "3", "4"]);
+    assert.deepEqual(b.has(), ["2", "3", "4"]);
+});
+
+test("Two-way sync: at the same moment, the second starts again from what the first sent", async () => {
+    const server = fakeServer();
+    const a = await computer(server, "1");
+    const b = await computer(server, "2");
+
+    server.before = async () => {
+        server.before = null;
+        await b.syncNow();
+    };
+    await a.syncNow();
+    assert.deepEqual(a.has(), ["1", "2"]);
+
+    // the same for Upload, which must not go over what it does not own
+    server.before = async () => {
+        server.before = null;
+        server.held = { ...server.held, plugins: { ...server.held.plugins, other: { kept: 1 } } };
+        server.rev++;
+    };
+    await a.sendUp();
+    assert.deepEqual(server.held.plugins.other, { kept: 1 });
+});
+
+test("Two-way sync: gives up rather than going over somebody, and changes nothing here", async () => {
+    const server = fakeServer();
+    const a = await computer(server, "1");
+    server.held = { version: 1, plugins: { hideDMs: { chats: { 9: "n9" } } } };
+    server.before = () => void server.rev++;
+
+    await assert.rejects(a.syncNow(), /Another device/);
+    assert.equal(server.puts, 0);
+    assert.deepEqual(a.has(), ["1"]);
+});
+
+test("Two-way sync: an answer that is lost after the send landed does no harm", async () => {
+    const server = fakeServer();
+    const a = await computer(server, "1");
+    const b = await computer(server, "2");
+    await b.syncNow();
+
+    server.loseAnswer = true;
+    await assert.rejects(a.syncNow());
+    assert.deepEqual(a.has(), ["1"]);
+
+    await a.syncNow();
+    assert.deepEqual(a.has(), ["1", "2"]);
+    assert.deepEqual(Object.keys(server.held.plugins.hideDMs.chats).sort(), ["1", "2"]);
+});
+
+test("Two-way sync: a change made while it is sending is kept, and goes up next time", async () => {
+    const server = fakeServer();
+    const a = await computer(server, "1", "2");
+    const b = await computer(server, "3");
+    await b.syncNow();
+
+    server.before = () => {
+        server.before = null;
+        a.set("2", "4");
+    };
+    await a.syncNow();
+    assert.deepEqual(a.has(), ["2", "3", "4"]);
+
+    await a.syncNow();
+    assert.deepEqual(Object.keys(server.held.plugins.hideDMs.chats).sort(), ["2", "3", "4"]);
+});
+
+test("Two-way sync: an upload from an older app takes nothing off here", async () => {
+    const server = fakeServer();
+    const a = await computer(server, "1", "2");
+    await a.syncNow();
+
+    // rebuilt from scratch, the way the older phone app does, so without the mark
+    server.held = { version: 1, from: "phone", plugins: { hideDMs: { chats: { 5: "n5" } } } };
+    server.rev++;
+    await a.syncNow();
+    assert.deepEqual(a.has(), ["1", "2", "5"]);
+    assert.equal(server.held.merges, true);
+});
+
+test("Two-way sync: what was remembered for another code is not used", async () => {
+    const server = fakeServer();
+    const a = await computer(server, "1", "2");
+    await a.syncNow();
+
+    a.disk.data.set("CloudSync_Base", { ...a.disk.data.get("CloudSync_Base"), code: "another-code-entirely" });
+    server.held = { version: 1, merges: true, plugins: { hideDMs: { chats: { 1: "n1" } } } };
+    server.rev++;
+    await a.syncNow();
+    assert.deepEqual(a.has(), ["1", "2"]);
+});
+
+test("Two-way sync: Download throws away changes here, and a sync after it does not bring them back", async () => {
+    const server = fakeServer();
+    const a = await computer(server, "1", "2");
+    await a.syncNow();
+
+    a.set("1", "2", "3");
+    await a.bringDown();
+    assert.deepEqual(a.has(), ["1", "2"]);
+
+    a.set("1");
+    await a.syncNow();
+    assert.deepEqual(Object.keys(server.held.plugins.hideDMs.chats), ["1"]);
+});
+
+test("Two-way sync: works with a server from before revs", async () => {
+    const server = fakeServer({ revs: false });
+    const a = await computer(server, "1");
+    const b = await computer(server, "2");
+    await a.syncNow();
+    await b.syncNow();
+    assert.deepEqual(b.has(), ["1", "2"]);
+});
+
+test("Two-way sync: Hide Friends and Fake Friends share a record without taking each other's", async () => {
+    const server = fakeServer();
+    server.held = { version: 1, merges: true, plugins: { hideFriends: { hidden: { 1: "a" }, friended: { 2: "b" }, phoneOnly: { 3: 1 } } } };
+
+    const disk = fakeDisk({ HideFriends_State: { hidden: { 4: "d" } }, FakeFriends_State: { blocked: { 2: "b" } } });
+    const { syncNow } = await sync({ disk, answerOf: server.answer });
+    await syncNow();
+
+    assert.deepEqual(disk.data.get("HideFriends_State").hidden, { 1: "a", 4: "d" });
+    assert.equal("phoneOnly" in disk.data.get("HideFriends_State"), false);
+    assert.deepEqual(disk.data.get("FakeFriends_State").blocked, { 2: "b" });
+    assert.deepEqual(server.held.plugins.hideFriends.friended, {}, "one fake each, the one here");
+    assert.deepEqual(disk.data.get("FakeFriends_State").friended ?? {}, {});
+    assert.deepEqual(server.held.plugins.hideFriends.phoneOnly, { 3: 1 });
+
+    const writes = disk.writes;
+    await syncNow();
+    assert.equal(disk.writes, writes + 1, "nothing changed, so only what was agreed is saved");
 });
 
 test("Sync: badge numbers take null as an answer, and missing as none", async () => {

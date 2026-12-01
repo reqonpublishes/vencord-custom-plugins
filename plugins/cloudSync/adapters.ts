@@ -48,6 +48,8 @@ export interface Adapter {
     option?: string;
     /** for the settings page */
     label: string;
+    /** the parts of a shared record that are this plugin's, when not all of it is */
+    fields?: string[];
     /** read this client's storage into the shelf's shape, or null when there is nothing */
     read(): Promise<Record<string, any> | null>;
     /**
@@ -223,6 +225,7 @@ const friendParts = (plugin: string, key: string, option: string, label: string,
     shelfKey: "hideFriends",
     option,
     label,
+    fields,
 
     async read() {
         // Fakes were kept with Hide Friends before the split, until Fake Friends first starts

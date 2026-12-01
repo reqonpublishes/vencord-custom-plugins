@@ -3,8 +3,7 @@
 Sync what you have hidden, changed and faked between your phone and this computer.
 
 > [!NOTE]
-> Nothing syncs on its own. **Sync to Cloud** uploads this computer's copy; **Sync from
-> Cloud** replaces this computer's copy with what is there. Both are buttons you press.
+> Nothing syncs on its own. It only happens when you press a button.
 
 ## Setting it up
 
@@ -20,13 +19,29 @@ password, so treat the code like one.
 
 ## Using it
 
-**Sync to Cloud** — takes what this computer has and puts it in the cloud under your code.
+**Sync** — puts this computer and the cloud together. What you added, changed or took off on
+each is kept. Press it on one device and then on the other, and both have everything.
 
-**Sync from Cloud** — takes what is under your code and makes this computer match it.
+**Upload** — makes the cloud match this computer, whatever is there.
+
+**Download** — makes this computer match the cloud, whatever is here.
+
+Sync works by remembering how things stood last time. That decides a few cases:
+
+- **Both devices changed the same thing:** the one you press Sync on is kept.
+- **Taken off on one and changed on the other:** it stays.
+- **The first Sync on a device, or after an older version uploaded:** nothing is taken off,
+  because nothing says what used to be there. Something you had taken off can come back once.
+- **A list of more than three things is suddenly empty:** it is taken for a reset, and comes
+  back. To really clear it everywhere, clear it, then use **Upload** here and **Download** on
+  your other device.
+
+If both devices sync at the same moment, the second one starts again from what the first one
+sent. That needs the sync server to be up to date. Until it is, two at the very same moment
+can still go over each other.
 
 > [!TIP]
-> Hide something on your phone, press Sync to Cloud there, then Sync from Cloud here. The plugins
-> restart themselves afterwards, so the change is on screen straight away.
+> The plugins restart themselves after a sync, so what changed is on screen straight away.
 
 ## What gets shared
 
