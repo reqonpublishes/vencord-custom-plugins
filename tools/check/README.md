@@ -1,7 +1,8 @@
 # Checks
 
-GitHub runs these on every push and once a day - see `.github/workflows/check.yml`. To run
-them yourself, set `VENCORD_DIR` to a Vencord folder where `pnpm install` has been run:
+GitHub runs these on every push to `main` and once a day - see `.github/workflows/check.yml`.
+What passes goes to the `stable` branch, which is where everybody updates from. To run them
+yourself, set `VENCORD_DIR` to a Vencord folder where `pnpm install` has been run:
 
 ```powershell
 $env:VENCORD_DIR = "$HOME\Vencord"

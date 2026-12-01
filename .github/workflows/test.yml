@@ -1,0 +1,48 @@
+name: Test with one Vencord
+
+on:
+  workflow_call:
+    inputs:
+      vencord:
+        description: The Vencord commit to test with
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plugins:
+    runs-on: ubuntu-latest
+    env:
+      VENCORD_DIR: ${{ github.workspace }}/vencord
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ours
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Vendicated/Vencord
+          ref: ${{ inputs.vencord }}
+          path: vencord
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - name: Shared files match
+        run: node ours/tools/check/copies.mjs
+      - name: Install and build
+        run: |
+          mkdir -p vencord/src/userplugins
+          cp -r ours/plugins/* vencord/src/userplugins/
+          cd vencord
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Types
+        run: cd vencord && pnpm exec tsc --noEmit
+      - name: Tests
+        run: node --test --test-timeout=20000 ours/tools/check/plugins.test.mjs
+      - name: Patches fit Discord
+        run: node --max-old-space-size=6000 ours/tools/check/patches.mjs "$RUNNER_TEMP/discord"

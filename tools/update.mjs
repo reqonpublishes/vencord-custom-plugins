@@ -1,4 +1,4 @@
-// Gets the newest plugins and rebuilds, if there is anything new.
+// Gets the newest plugins that passed every check, and rebuilds if there is anything new.
 //
 //   node tools/update.mjs          update now
 //   node tools/update.mjs --on     update by itself once a day (Windows)
@@ -48,7 +48,10 @@ function built() {
 }
 
 function update() {
-    git("pull", "--ff-only", "--quiet");
+    // Only ever forwards. A folder that is already past stable, from when updates came from
+    // main, is left where it is until stable has caught up.
+    git("fetch", "--quiet", "origin", "+refs/heads/stable:refs/remotes/origin/stable");
+    git("merge", "--ff-only", "--quiet", "refs/remotes/origin/stable");
 
     const now = git("rev-parse", "HEAD");
     if (built() === now) return console.log("Already up to date.");

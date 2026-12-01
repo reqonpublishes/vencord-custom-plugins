@@ -15,6 +15,9 @@ title Vencord Custom Plugins - installer
 ::    --auto-update   also install updates once a day. Turn it off again with
 ::                    node "%USERPROFILE%\vc-plugins\tools\update.mjs" --off
 ::
+::  The plugins come from the stable branch, which only gets what has passed
+::  every check.
+::
 ::  Both folders can be moved by setting VENCORD_DIR / PLUGINS_DIR first.
 :: ---------------------------------------------------------------------------
 
@@ -122,11 +125,13 @@ if exist "%VENCORD_DIR%\.git" (
 echo.
 if exist "%PLUGINS_DIR%\.git" (
     echo   [4/5] Updating the plugins...
-    git -C "%PLUGINS_DIR%" pull --ff-only
+    git -C "%PLUGINS_DIR%" fetch origin +refs/heads/stable:refs/remotes/origin/stable
+    if errorlevel 1 goto :failed
+    git -C "%PLUGINS_DIR%" merge --ff-only refs/remotes/origin/stable
     if errorlevel 1 goto :failed
 ) else (
     echo   [4/5] Downloading the plugins...
-    git clone "%PLUGINS_URL%" "%PLUGINS_DIR%"
+    git clone --branch stable "%PLUGINS_URL%" "%PLUGINS_DIR%"
     if errorlevel 1 goto :failed
 )
 

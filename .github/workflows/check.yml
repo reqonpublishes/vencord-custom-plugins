@@ -1,5 +1,8 @@
 name: Check
 
+# Everybody installs and updates from the stable branch. A push to main only gets there once
+# it passes here, so nothing broken on main reaches anybody.
+
 on:
   push:
     branches: [main]
@@ -11,6 +14,7 @@ on:
 permissions:
   contents: read
 
+# One at a time, so an older run cannot finish after a newer one
 concurrency:
   group: check-${{ github.ref }}
 
@@ -22,59 +26,55 @@ jobs:
       latest: ${{ steps.find.outputs.latest }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - id: find
         run: |
           latest=$(git ls-remote https://github.com/Vendicated/Vencord refs/heads/main | cut -f1)
+          tested=$(tr -d '[:space:]' < vencord-version.txt)
           [[ "$latest" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$tested" =~ ^[0-9a-f]{40}$ ]]
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
-          echo "tested=$(tr -d '[:space:]' < vencord-version.txt)" >> "$GITHUB_OUTPUT"
+          echo "tested=$tested" >> "$GITHUB_OUTPUT"
 
-  # The Vencord people are given now, and the newest one
-  plugins:
+  # The Vencord people have now
+  tested:
     needs: versions
+    uses: ./.github/workflows/test.yml
+    with:
+      vencord: ${{ needs.versions.outputs.tested }}
+
+  # The newest one, when that is another. Apart from the one above on purpose: a Vencord we do
+  # not give anybody yet is no reason to hold back a fix.
+  latest:
+    needs: versions
+    if: needs.versions.outputs.latest != needs.versions.outputs.tested
+    uses: ./.github/workflows/test.yml
+    with:
+      vencord: ${{ needs.versions.outputs.latest }}
+
+  # The two jobs below are the only ones that can write, and run nothing that was downloaded.
+  stable:
+    needs: tested
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        vencord: [tested, latest]
-    env:
-      VENCORD_DIR: ${{ github.workspace }}/vencord
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
-          path: ours
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: Vendicated/Vencord
-          ref: ${{ needs.versions.outputs[matrix.vencord] }}
-          path: vencord
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: corepack enable
-      - name: Shared files match
-        run: node ours/tools/check/copies.mjs
-      - name: Install and build
+          fetch-depth: 0
+      - name: Give this version to everybody
         run: |
-          mkdir -p vencord/src/userplugins
-          cp -r ours/plugins/* vencord/src/userplugins/
-          cd vencord
-          pnpm install --frozen-lockfile
-          pnpm build
-      - name: Types
-        run: cd vencord && pnpm exec tsc --noEmit
-      - name: Tests
-        run: node --test --test-timeout=20000 ours/tools/check/plugins.test.mjs
-      - name: Patches fit Discord
-        run: node --max-old-space-size=6000 ours/tools/check/patches.mjs "$RUNNER_TEMP/discord"
+          # Never back to an older one, such as when an old run is started again
+          if git rev-parse --verify --quiet origin/stable && git merge-base --is-ancestor "$GITHUB_SHA" origin/stable; then
+            echo "stable already has this"
+          else
+            git push origin "$GITHUB_SHA:refs/heads/stable"
+          fi
 
-  # Everything passed with the newest Vencord, so it becomes the one the installer uses. The
-  # only job that can write, and it runs nothing that was downloaded.
-  publish:
-    needs: [versions, plugins]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.versions.outputs.latest != needs.versions.outputs.tested
+  newer-vencord:
+    needs: [versions, latest, stable]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -82,12 +82,22 @@ jobs:
       LATEST: ${{ needs.versions.outputs.latest }}
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          # what was tested has to be what this is added to
-          [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]
+        with:
+          fetch-depth: 0
+      - name: Move to the newest Vencord
+        run: |
+          # What was tested has to be what this is added to. If anything was pushed meanwhile,
+          # the run for that does this instead.
+          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+            echo "main has moved on"
+            exit 0
+          fi
+
           echo "$LATEST" > vencord-version.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Tested with Vencord ${LATEST:0:7}" vencord-version.txt
-          # refused if anything was pushed meanwhile; the next run picks it up
-          git push origin HEAD:main
+
+          # Both or neither. This push starts no run of its own, and needs none: these are the
+          # plugins and the Vencord that were just tested together.
+          git push --atomic origin HEAD:refs/heads/main HEAD:refs/heads/stable

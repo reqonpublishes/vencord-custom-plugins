@@ -33,7 +33,7 @@ Click a plugin for how to use it and what its settings do.
 
 ## Install — Windows
 
-**1.** Open **[install.bat](https://github.com/reqonpublishes/vencord-custom-plugins/blob/main/install.bat)**
+**1.** Open **[install.bat](https://github.com/reqonpublishes/vencord-custom-plugins/blob/stable/install.bat)**
 and click the download button — the **⤓** at the top right of the file.
 
 **2.** Double-click the downloaded file.
@@ -62,7 +62,7 @@ In order, it:
 5. points Discord at that build
 
 Nothing outside those two folders is changed, and it's plain Windows commands you could
-type yourself — [read it here](https://github.com/reqonpublishes/vencord-custom-plugins/blob/main/install.bat)
+type yourself — [read it here](https://github.com/reqonpublishes/vencord-custom-plugins/blob/stable/install.bat)
 before running it.
 
 </details>
@@ -100,7 +100,7 @@ Then:
 ```sh
 corepack enable
 git clone https://github.com/Vendicated/Vencord ~/Vencord
-git clone https://github.com/reqonpublishes/vencord-custom-plugins ~/vc-plugins
+git clone --branch stable https://github.com/reqonpublishes/vencord-custom-plugins ~/vc-plugins
 node ~/vc-plugins/tools/install.mjs
 cd ~/Vencord && pnpm inject
 ```
@@ -122,7 +122,7 @@ Close PowerShell, open it again, then:
 ```powershell
 corepack enable
 git clone https://github.com/Vendicated/Vencord "$HOME\Vencord"
-git clone https://github.com/reqonpublishes/vencord-custom-plugins "$HOME\vc-plugins"
+git clone --branch stable https://github.com/reqonpublishes/vencord-custom-plugins "$HOME\vc-plugins"
 node "$HOME\vc-plugins\tools\install.mjs"
 cd "$HOME\Vencord"
 ```
@@ -146,6 +146,9 @@ node "$HOME\vc-plugins\tools\update.mjs"
 On macOS and Linux it is `node ~/vc-plugins/tools/update.mjs`.
 
 To have Windows do it once a day, add `--on` to the end. `--off` stops it again.
+
+Updates come from the `stable` branch. A change only gets there once it passes every check, so
+one that is broken never reaches you.
 
 Update this way rather than with Vencord's own updater. Every day, the newest Vencord is
 checked against these plugins and Discord, and it is only used here once everything works. Your
