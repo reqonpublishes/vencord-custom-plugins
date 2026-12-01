@@ -167,6 +167,7 @@ export default definePlugin({
     name: "PluginHub",
     description: "Every one of these plugins in one place, under Vencord.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
+    enabledByDefault: true,
 
     settings,
 

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
 import { test } from "node:test";
 
-import { loadPlugin } from "./load.mjs";
+import { loadPlugin, pluginFolders } from "./load.mjs";
 
 /** A disk that can be slow or broken. Copies on the way in and out, the way the real one does */
 function fakeDisk(saved = {}) {
@@ -48,6 +48,13 @@ function gate() {
     const promise = new Promise(resolve => open = resolve);
     return { promise, open };
 }
+
+test("every plugin is on in a new install", async () => {
+    for (const folder of pluginFolders()) {
+        const { default: plugin } = await loadPlugin(`${folder}/index.tsx`);
+        assert.equal(plugin.enabledByDefault, true, folder);
+    }
+});
 
 // ---------------------------------------------------------------- the shared storage helper
 

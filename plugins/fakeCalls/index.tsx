@@ -143,6 +143,7 @@ export default definePlugin({
     name: "FakeCalls",
     description: "Add calls that never happened.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
+    enabledByDefault: true,
 
     settings,
 

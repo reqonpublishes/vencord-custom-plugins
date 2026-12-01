@@ -120,6 +120,7 @@ export default definePlugin({
     name: "FakeFriends",
     description: "Add friends, requests and blocks that are not real.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
+    enabledByDefault: true,
 
     settings,
 

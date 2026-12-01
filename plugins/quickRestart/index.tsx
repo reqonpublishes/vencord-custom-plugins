@@ -326,6 +326,7 @@ export default definePlugin({
     name: "QuickRestart",
     description: "Ctrl+R restarts Discord about five times faster.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
+    enabledByDefault: true,
 
     settings,
 
