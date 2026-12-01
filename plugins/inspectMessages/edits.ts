@@ -6,10 +6,12 @@
 
 import { del, get, set } from "@api/DataStore";
 import { updateMessage } from "@api/MessageUpdater";
+import { Logger } from "@utils/Logger";
 import { Message } from "@vencord/discord-types";
 import { findCssClassesLazy } from "@webpack";
 import { ChannelStore, MessageStore, moment, UserStore } from "@webpack/common";
 
+import { saved } from "./saved";
 import { settings } from "./settings";
 
 const KEY = "InspectMessages_Edits";
@@ -45,39 +47,44 @@ interface StoredEdit {
  */
 let edits = new Map<string, StoredEdit>();
 
-const save = () => void (settings.store.persist && set(KEY, edits));
+type Stored = Map<string, StoredEdit> | Record<string, StoredEdit>;
 
-export async function loadEdits() {
-    // Nothing on disk to read, and what is in memory is the only copy there is - so it is
-    // kept. Switching off and on again, which a screen share or the hub does, must not
-    // throw away every change just because they are not being saved.
-    if (!settings.store.persist) return edits;
+const disk = saved<Stored>({
+    key: KEY,
+    logger: new Logger("InspectMessages"),
+    keeps: () => settings.store.persist,
+    async read() {
+        const stored = await get<Stored>(KEY);
+        if (stored !== undefined) return stored;
 
-    type Stored = Map<string, StoredEdit> | Record<string, StoredEdit>;
+        // the rename shouldn't cost anyone their edits, so fall back to the old key once -
+        // and let go of it only once the new one is down
+        const legacy = await get<Stored>(LEGACY_KEY);
+        if (legacy === undefined) return null;
 
-    // the rename shouldn't cost anyone their edits, so fall back to the old key once
-    let stored = await get<Stored>(KEY);
-    let migrated = false;
-    if (stored === undefined) {
-        stored = await get<Stored>(LEGACY_KEY);
-        migrated = stored !== undefined;
-    }
+        await set(KEY, legacy);
+        await del(LEGACY_KEY);
+        return legacy;
+    },
+    take(stored) {
+        // tolerate the plain-object shape written by earlier versions
+        const all: [string, StoredEdit][] = stored instanceof Map ? [...stored] : Object.entries(stored);
+        edits = new Map([...all.filter(([, entry]) => entry?.channelId && entry.original), ...edits]);
+    },
+    current: () => edits,
+    clear: () => void (edits = new Map())
+});
 
-    // tolerate the plain-object shape written by earlier versions
-    edits = stored instanceof Map ? stored : new Map(Object.entries(stored ?? {}));
+const { save } = disk;
+export const { invalidate, problem } = disk;
+export const loadEdits = disk.load;
 
-    if (migrated) {
-        set(KEY, edits);
-        del(LEGACY_KEY);
-    }
+/** "Keep after restart" was switched on or off */
+export const keepSaved = disk.keep;
 
-    return edits;
-}
-
-/** Called when the persist setting is switched off, so nothing is left behind on disk */
 export function forgetSaved() {
-    del(KEY);
-    del(LEGACY_KEY);
+    disk.forget();
+    del(LEGACY_KEY).catch(() => { /* nothing of ours reads it once the new key is there */ });
 }
 
 export const hasEdits = () => edits.size > 0;
@@ -492,7 +499,7 @@ export function clearAllEdits() {
     for (const [id, entry] of edits) renderOriginal(id, entry);
 
     edits.clear();
-    if (settings.store.persist) set(KEY, edits);
+    save();
 }
 
 /** Undo the on-screen changes but keep them saved, for when the plugin is turned off */

@@ -22,7 +22,7 @@ import { redrawPresence, startPresence, stopPresence } from "./presence";
 import { ProfilesPanel } from "./ProfilesPanel";
 import { avatarFor, bannerFor, joinedAt, presetAccountId, presetForAccount, profileLoaded, realAccountCount, redraw, startRewriting, stopRewriting } from "./rewrite";
 import { loadWhole, stealLook } from "./steal";
-import { asRecord, editedIds, invalidate, load, lookFor, onChange, presetCalled, presetNames, revert, savePreset, setInSwitcher, setLook, wornPreset } from "./store";
+import { asRecord, editedIds, invalidate, load, lookFor, onChange, presetCalled, presetNames, problem, revert, savePreset, setInSwitcher, setLook, wornPreset } from "./store";
 import { About, menuChips } from "./ui";
 
 /** Discord's own voice actions; disconnect is what the hang-up button runs */
@@ -262,6 +262,8 @@ export default definePlugin({
         // Discord's own, which have a menu of their own.
         ...["user-bot-profile-overflow-menu", "non-user-bot-profile-overflow-menu"].map(navId => ({
             find: `navId:"${navId}"`,
+            // the second uses what the first puts in: without it, opening the menu would crash
+            group: true,
             replacement: [
                 {
                     match: /(\{user:(\i),(?:guildId:\i,)?viewProfileItem:\i\}=\i,)/,
@@ -344,6 +346,9 @@ export default definePlugin({
     patchesLive() {
         return enabledAtLoad;
     },
+
+    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    hubProblem: problem,
 
     /** One line for Additional Settings */
     hubSummary() {

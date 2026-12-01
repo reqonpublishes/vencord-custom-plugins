@@ -1,10 +1,16 @@
 # Shared plugin files
 
-Every plugin carries its own copy of `ui.tsx`, `shared.css`, `icons.tsx` and `menu.tsx`, so no
-plugin depends on another. They are generated from the templates here - change the template,
-never one plugin's copy.
+Every plugin carries its own copy of the files it shares with others, so no plugin depends on
+another. They all come from here - change the one here, never one plugin's copy, then run
+`python regen.py`. GitHub checks that the copies match.
 
 - `python regen.py` regenerates every plugin's `ui.tsx`, `shared.css` and `icons.tsx`,
   keeping each one's class prefix and icons. `python regen.py hideServers=Hash,Server` adds
   icons to a plugin. New icons go in `ICONS` in `gen.py`.
-- `menu.tsx` is copied as it is into every plugin with right-click entries.
+- It also copies these as they are into every plugin that already has one. To give a plugin
+  one it does not have, copy it there by hand the first time.
+  - `saved.ts` - reading and saving a plugin's data without losing any. Anything a plugin
+    keeps on disk should go through it.
+  - `friends.ts` - who shows as a friend, for Hide Friends and Fake Friends.
+  - `known.ts` - noticing what turned up while a plugin was off.
+  - `menu.tsx`, `say.ts`, `undo.ts` - right-click entries, messages and Ctrl+Z.

@@ -12,6 +12,8 @@ title Vencord Custom Plugins - installer
 ::  Options:
 ::    --no-inject     build everything but don't touch Discord. Use this on
 ::                    Vesktop or the browser build, which are set up differently.
+::    --auto-update   also install updates once a day. Turn it off again with
+::                    node "%USERPROFILE%\vc-plugins\tools\update.mjs" --off
 ::
 ::  Both folders can be moved by setting VENCORD_DIR / PLUGINS_DIR first.
 :: ---------------------------------------------------------------------------
@@ -22,8 +24,20 @@ set "PLUGINS_URL=https://github.com/reqonpublishes/vencord-custom-plugins"
 if not defined VENCORD_DIR set "VENCORD_DIR=%USERPROFILE%\Vencord"
 if not defined PLUGINS_DIR set "PLUGINS_DIR=%USERPROFILE%\vc-plugins"
 
+:: Windows reads this file as it goes, and updating the plugins can replace it
+:: half way through. So when it is the plugins' own copy, a copy of it runs.
+if /I "%~dp0"=="%PLUGINS_DIR%\" (
+    copy /Y "%~f0" "%TEMP%\vc-plugins-install.bat" >nul || exit /b 1
+    call "%TEMP%\vc-plugins-install.bat" %* && exit /b 0
+    exit /b 1
+)
+
 set "SKIP_INJECT="
-if /I "%~1"=="--no-inject" set "SKIP_INJECT=1"
+set "AUTO_UPDATE="
+for %%a in (%*) do (
+    if /I "%%~a"=="--no-inject" set "SKIP_INJECT=1"
+    if /I "%%~a"=="--auto-update" set "AUTO_UPDATE=1"
+)
 
 echo.
 echo   Vencord Custom Plugins
@@ -35,6 +49,7 @@ echo     2. download Vencord to  %VENCORD_DIR%
 echo     3. download the plugins to  %PLUGINS_DIR%
 echo     4. build Vencord with the plugins included
 if not defined SKIP_INJECT echo     5. add that build to Discord
+if defined AUTO_UPDATE echo     6. install updates by itself once a day
 echo.
 echo   Nothing outside those folders is changed. Close this window to stop.
 echo.
@@ -95,8 +110,7 @@ if errorlevel 1 (
 
 echo.
 if exist "%VENCORD_DIR%\.git" (
-    echo   [3/5] Updating Vencord...
-    git -C "%VENCORD_DIR%" pull --ff-only
+    echo   [3/5] Vencord is already here. It is updated along with the plugins.
 ) else (
     echo   [3/5] Downloading Vencord...
     git clone "%VENCORD_URL%" "%VENCORD_DIR%"
@@ -109,15 +123,12 @@ echo.
 if exist "%PLUGINS_DIR%\.git" (
     echo   [4/5] Updating the plugins...
     git -C "%PLUGINS_DIR%" pull --ff-only
+    if errorlevel 1 goto :failed
 ) else (
     echo   [4/5] Downloading the plugins...
     git clone "%PLUGINS_URL%" "%PLUGINS_DIR%"
     if errorlevel 1 goto :failed
 )
-
-if not exist "%VENCORD_DIR%\src\userplugins" mkdir "%VENCORD_DIR%\src\userplugins"
-xcopy "%PLUGINS_DIR%\plugins\*" "%VENCORD_DIR%\src\userplugins\" /E /I /Y /Q >nul
-if errorlevel 1 goto :failed
 
 :: --- Build -----------------------------------------------------------------
 
@@ -125,16 +136,15 @@ echo.
 echo   [5/5] Building. First time takes a few minutes.
 echo.
 
-pushd "%VENCORD_DIR%"
+node "%PLUGINS_DIR%\tools\install.mjs"
+if errorlevel 1 goto :failed
 
-call pnpm install --frozen-lockfile
-if errorlevel 1 goto :failed_here
-
-call pnpm build
-if errorlevel 1 goto :failed_here
+if defined AUTO_UPDATE (
+    node "%PLUGINS_DIR%\tools\update.mjs" --on
+    if errorlevel 1 goto :failed
+)
 
 if defined SKIP_INJECT (
-    popd
     echo.
     echo   Built. Point your client at  %VENCORD_DIR%\dist
     echo.
@@ -154,6 +164,7 @@ if not errorlevel 1 (
     pause
 )
 
+pushd "%VENCORD_DIR%"
 call pnpm inject
 if errorlevel 1 goto :failed_here
 

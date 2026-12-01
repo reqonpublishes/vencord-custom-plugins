@@ -28,6 +28,7 @@ import {
     load,
     PENDING_INCOMING,
     PENDING_OUTGOING,
+    problem,
     realType,
     reapply,
     release,
@@ -124,6 +125,9 @@ export default definePlugin({
 
     // Hide Friends carries the same patch; only one of them puts it in
     patches: [searchPatch(() => !isPluginEnabled("HideFriends"))],
+
+    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    hubProblem: () => problem("fake"),
 
     /** One line for Additional Settings: how much is faked */
     hubSummary() {

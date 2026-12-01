@@ -4,11 +4,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { del, get, set } from "@api/DataStore";
 import { Logger } from "@utils/Logger";
 import { findStore } from "@webpack";
 import { ChannelStore, Flux, FluxDispatcher, SelectedChannelStore, UserStore } from "@webpack/common";
 
+import { saved } from "./saved";
 import { settings } from "./settings";
 
 const logger = new Logger("HideDMs");
@@ -50,74 +50,23 @@ export const setOn = (value: boolean) => void (on = value);
 
 // ---------------------------------------------------------------- persistence
 
-let saveQueued = false;
+const disk = saved<[string, string][] | Record<string, string>>({
+    key: KEY,
+    logger,
+    keeps: () => settings.store.persist,
+    take(stored) {
+        hidden = new Map([...(Array.isArray(stored) ? stored : Object.entries(stored)), ...hidden]);
+    },
+    current: () => [...hidden],
+    clear: () => void (hidden = new Map())
+});
 
-/**
- * Write the list down, once, after whatever is changing it has finished.
- *
- * Asked for on every change, and a change to fifty things asks fifty times. They are folded
- * into one write of how things ended up.
- */
-function save() {
-    if (saveQueued || !settings.store.persist) return;
+const { save } = disk;
+export const { load, isLoaded, invalidate, problem } = disk;
 
-    saveQueued = true;
-    queueMicrotask(() => {
-        saveQueued = false;
-        if (settings.store.persist) set(KEY, [...hidden]);
-    });
-}
-
-/**
- * Whether what is in memory is what is on disk.
- *
- * Read once, then trusted: switching the plugin off and on again should not go back to disk
- * for a list it is already holding. Only something writing to disk behind its back - a sync
- * from the cloud - makes it worth reading again.
- */
-let loaded = false;
-export const isLoaded = () => loaded;
-
-/**
- * The read in progress, so a second start while the first is still waiting on the disk waits
- * for the same read instead of taking the list as loaded before it is. `loadRound` tells a read
- * that was overtaken - a sync landing meanwhile - so it does not write over the newer one.
- */
-let loading: Promise<void> | null = null;
-let loadRound = 0;
-
-export function invalidate() {
-    loaded = false;
-    loading = null;
-    loadRound++;
-}
-
-export function load(): Promise<void> {
-    if (loaded) return Promise.resolve();
-    if (loading) return loading;
-
-    const mine = ++loadRound;
-    loading = (async () => {
-        try {
-            // Nothing on disk to read when it is not being kept, and what is in memory is
-            // the only copy there is.
-            const stored = settings.store.persist ? await get<[string, string][] | Record<string, string>>(KEY) : null;
-            if (mine !== loadRound) return;
-
-            if (stored) hidden = Array.isArray(stored) ? new Map(stored) : new Map(Object.entries(stored));
-            loaded = true;
-        } finally {
-            if (mine === loadRound) loading = null;
-        }
-    })();
-
-    return loading;
-}
-
-/** Called when the persist setting is switched off, so nothing is left behind on disk */
-export function forgetSaved() {
-    del(KEY);
-}
+/** "Keep after restart" was switched on or off */
+export const keepSaved = disk.keep;
+export const forgetSaved = disk.forget;
 
 /** The shape the phone writes, for the sync plugin */
 export const asRecord = (): Record<string, string> => Object.fromEntries(hidden);
@@ -186,7 +135,13 @@ function sliced(steps: (() => void)[]) {
 
     if (steps.length <= FEW) {
         batched(() => {
-            for (const step of steps) step();
+            for (const step of steps) {
+                try {
+                    step();
+                } catch (e) {
+                    logger.error("A step failed while switching", e);
+                }
+            }
         });
         return;
     }

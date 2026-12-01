@@ -8,7 +8,7 @@ import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
 import { ShiftedList } from "./ShiftedList";
-import { forgetSaved } from "./store";
+import { forgetSaved, keepSaved } from "./store";
 import { menuChips } from "./ui";
 
 export const settings = definePluginSettings({
@@ -40,7 +40,7 @@ export const settings = definePluginSettings({
         description: "Moved conversations and parts stay moved after a restart.",
         default: true,
         // switching it off should not leave the old list sitting on disk
-        onChange: (value: boolean) => void (value || forgetSaved())
+        onChange: (value: boolean) => value ? keepSaved() : forgetSaved()
     },
     list: {
         type: OptionType.COMPONENT,

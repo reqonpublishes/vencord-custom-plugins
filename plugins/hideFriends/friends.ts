@@ -15,15 +15,15 @@
  * window - so whichever copy is running, there is only ever one list and one truth.
  */
 
-import { del, get, set } from "@api/DataStore";
+import { get, set } from "@api/DataStore";
 import { Settings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
-import { findByPropsLazy } from "@webpack";
+import { findByProps } from "@webpack";
 import { Flux, FluxDispatcher, RelationshipStore, UserStore } from "@webpack/common";
 
-const logger = new Logger("Friends");
+import { Saved, saved } from "./saved";
 
-const Actions = findByPropsLazy("addRelationship", "removeRelationship");
+const logger = new Logger("Friends");
 
 export type Part = "hide" | "fake";
 
@@ -78,35 +78,35 @@ const pick = (from: any, fields: string[]) => Object.fromEntries(fields.map(fiel
 interface Engine {
     held: Lists;
     on: Record<Part, boolean>;
-    loaded: Record<Part, boolean>;
-    loading: Record<Part, Promise<void> | null>;
-    reads: Record<Part, number>;
-    saveQueued: Record<Part, boolean>;
+    /** whether each part was asked to be on - fakes can be, and still be waiting for the guard */
+    wanted: Record<Part, boolean>;
+    disk: Record<Part, Saved> | null;
     slice: Record<Part, number>;
     migrated: Promise<void> | null;
     truth: Map<string, Was>;
     truthKnown: boolean;
     changed: number;
     watching: boolean;
-    realAdd: any;
-    realRemove: any;
+    /** userId -> the part whose pretence is on screen for them right now */
+    shown: Map<string, Part>;
+    guarded: boolean;
+    guardTimer: ReturnType<typeof setTimeout> | null;
 }
 
 const S: Engine = (window as any).__vcFriends ??= {
     held: blank() as Lists,
     on: { hide: false, fake: false },
-    loaded: { hide: false, fake: false },
-    loading: { hide: null, fake: null },
-    reads: { hide: 0, fake: 0 },
-    saveQueued: { hide: false, fake: false },
+    wanted: { hide: false, fake: false },
+    disk: null,
     slice: { hide: 0, fake: 0 },
     migrated: null,
     truth: new Map(),
     truthKnown: false,
     changed: 0,
     watching: false,
-    realAdd: null,
-    realRemove: null
+    shown: new Map(),
+    guarded: false,
+    guardTimer: null
 };
 
 export const isOn = (part: Part) => S.on[part];
@@ -177,83 +177,78 @@ export const changes = () => S.changed;
 const keeps = (part: Part) => (Settings.plugins[PLUGIN[part]] as any)?.persist !== false;
 
 /**
- * Write a part's lists down, once, after whatever is changing them has finished.
- *
- * Asked for on every change, and a change to fifty things asks fifty times. They are folded
- * into one write of how things ended up.
- */
-function save(part: Part) {
-    S.changed++;
-
-    if (S.saveQueued[part] || !keeps(part)) return;
-
-    S.saveQueued[part] = true;
-    queueMicrotask(() => {
-        S.saveQueued[part] = false;
-        if (keeps(part)) set(KEY[part], pick(S.held, FIELDS[part]));
-    });
-}
-
-/**
  * Fakes used to be kept with Hide Friends. The first read after the split moves them to Fake
  * Friends' own key, once, before either part reads its lists - so nothing is lost and nothing
  * is read twice.
  */
 function migrate(): Promise<void> {
     return S.migrated ??= (async () => {
-        try {
-            const old = await get<Record<string, any>>(KEY.hide);
-            if (!old || !FIELDS.fake.some(field => old[field] && Object.keys(old[field]).length)) return;
+        const old = await get<Record<string, any>>(KEY.hide);
+        if (!old || !FIELDS.fake.some(field => old[field] && Object.keys(old[field]).length)) return;
 
-            if (await get(KEY.fake) === undefined) await set(KEY.fake, pick(old, FIELDS.fake));
-            await set(KEY.hide, pick(old, FIELDS.hide));
-        } catch (e) {
-            logger.error("Could not move the fakes to Fake Friends", e);
-        }
-    })();
+        if (await get(KEY.fake) === undefined) await set(KEY.fake, pick(old, FIELDS.fake));
+        await set(KEY.hide, pick(old, FIELDS.hide));
+    })().catch(e => {
+        // Not gone past: the next save of Hide Friends would write over the only copy of the
+        // fakes. Whoever is reading tries again, and this with it.
+        S.migrated = null;
+        throw e;
+    });
 }
 
-export const isLoaded = (part: Part) => S.loaded[part];
+function diskFor(part: Part) {
+    const fields = FIELDS[part];
 
-/** Told that the saved copy was replaced - a sync from the cloud - so the next start reads it */
-export function invalidate(part: Part) {
-    S.loaded[part] = false;
-    S.loading[part] = null;
-    S.reads[part]++;
-}
-
-/**
- * Read a part's lists, once, then trust them: switching the plugin off and on again should not
- * go back to disk for a list it is already holding.
- */
-export function load(part: Part): Promise<void> {
-    if (S.loaded[part]) return Promise.resolve();
-    if (S.loading[part]) return S.loading[part]!;
-
-    const mine = ++S.reads[part];
-    const loading = (async () => {
-        try {
+    return saved<Partial<Lists>>({
+        key: KEY[part],
+        logger,
+        keeps: () => keeps(part),
+        async read() {
             await migrate();
+            return get<Partial<Lists>>(KEY[part]);
+        },
+        take(stored) {
+            // Somebody changed while this was being read is as that change left them. Filling
+            // in the rest from what was saved could make them two things at once.
+            const mine = new Set(peopleOf(part));
+            const held: any = S.held;
 
-            // Nothing on disk to read when it is not being kept, and what is in memory is
-            // the only copy there is.
-            const stored = keeps(part) ? await get<Partial<Lists>>(KEY[part]) : null;
-            if (mine !== S.reads[part]) return;
-
-            if (stored) Object.assign(S.held, blank(part), pick(stored, FIELDS[part]));
-            S.loaded[part] = true;
-        } finally {
-            if (mine === S.reads[part]) S.loading[part] = null;
+            for (const field of fields) {
+                const rest = Object.entries(stored[field] ?? {}).filter(([id]) => !mine.has(id));
+                held[field] = { ...Object.fromEntries(rest), ...held[field] };
+            }
+            S.changed++;
+        },
+        current: () => pick(S.held, fields) as Partial<Lists>,
+        clear() {
+            Object.assign(S.held, blank(part));
+            S.changed++;
         }
-    })();
-
-    S.loading[part] = loading;
-    return loading;
+    });
 }
 
-/** Called when "Keep after restart" is switched off, so nothing is left behind on disk */
-export function forgetSaved(part: Part) {
-    del(KEY[part]);
+// One of each for both plugins, like the lists themselves
+const disk = S.disk ??= { hide: diskFor("hide"), fake: diskFor("fake") };
+
+function save(part: Part) {
+    S.changed++;
+    disk[part].save();
+}
+
+export const isLoaded = (part: Part) => disk[part].isLoaded();
+export const load = (part: Part) => disk[part].load();
+
+/** Told that the saved copy was replaced - a sync from the cloud */
+export const invalidate = (part: Part) => disk[part].invalidate();
+
+/** "Keep after restart" was switched on or off */
+export const keepSaved = (part: Part) => disk[part].keep();
+export const forgetSaved = (part: Part) => disk[part].forget();
+
+/** What is wrong with a part right now, for Additional Settings. Empty when nothing is */
+export function problem(part: Part): string {
+    if (part === "fake" && S.wanted.fake && !S.guarded) return "Fakes are not shown: their buttons could not be kept from reaching Discord.";
+    return disk[part].problem();
 }
 
 // ---------------------------------------------------------------- doing it without a freeze
@@ -293,7 +288,13 @@ function sliced(part: Part, steps: (() => void)[]) {
 
     if (steps.length <= FEW) {
         batched(() => {
-            for (const step of steps) step();
+            for (const step of steps) {
+                try {
+                    step();
+                } catch (e) {
+                    logger.error("A step failed while switching", e);
+                }
+            }
         });
         return;
     }
@@ -369,6 +370,10 @@ function noteReal(action: any) {
                 if (id) S.truth.set(id, { type: one.type, nickname: one.nickname ?? null, since: one.since ?? null });
             }
             S.truthKnown = true;
+
+            // Discord is about to show everybody as they are. The parts that are on say theirs
+            // again after; nothing from one that is off is on screen any more.
+            for (const [id, part] of S.shown) if (!S.on[part]) S.shown.delete(id);
 
             for (const id of Object.keys(S.held.dismissed)) dropAnswered(id);
             return;
@@ -468,20 +473,31 @@ function putBack(id: string) {
  * through here, so what shows after any of them is what a reconnect would show.
  */
 function settle(id: string) {
+    // Noted before it is said and let go of only after it is taken back, so the guard covers
+    // a pretence for all of the time its buttons are there to be pressed.
+    const pretend = (part: Part, how: () => void) => {
+        S.shown.set(id, part);
+        how();
+    };
+
     if (S.on.fake) {
-        if (isIncoming(id)) return say(PENDING_INCOMING, id);
-        if (isPending(id)) return say(PENDING_OUTGOING, id);
-        if (isBlocked(id)) return say(BLOCKED, id);
-        if (isFriended(id)) return say(FRIEND, id, S.truth.get(id)?.since);
+        if (isIncoming(id)) return pretend("fake", () => say(PENDING_INCOMING, id));
+        if (isPending(id)) return pretend("fake", () => say(PENDING_OUTGOING, id));
+        if (isBlocked(id)) return pretend("fake", () => say(BLOCKED, id));
+        if (isFriended(id)) return pretend("fake", () => say(FRIEND, id, S.truth.get(id)?.since));
     }
 
     if (S.on.hide) {
-        if (isHidden(id) && stillIs(id, FRIEND)) return unsay(id, FRIEND);
-        if (isDismissed(id) && stillIs(id, PENDING_INCOMING)) return unsay(id, PENDING_INCOMING);
+        if (isHidden(id) && stillIs(id, FRIEND)) return pretend("hide", () => unsay(id, FRIEND));
+        if (isDismissed(id) && stillIs(id, PENDING_INCOMING)) return pretend("hide", () => unsay(id, PENDING_INCOMING));
     }
 
     putBack(id);
+    S.shown.delete(id);
 }
+
+/** Whether a part's pretence about somebody is on screen, or is about to be */
+const pretending = (part: Part, id: string) => S.on[part] || S.shown.get(id) === part;
 
 /** Everybody a part has something about, once each */
 const peopleOf = (part: Part) => [...new Set(FIELDS[part].filter(field => !field.endsWith("Was")).flatMap(field => Object.keys(S.held[field])))];
@@ -507,7 +523,7 @@ export function showFriend(id: string): boolean {
     delete S.held.hiddenWas[id];
     save("hide");
 
-    if (S.on.hide) settle(id);
+    if (pretending("hide", id)) settle(id);
     return true;
 }
 
@@ -556,7 +572,7 @@ export function restoreRequest(id: string): boolean {
 
     // Handed back as Discord has it, when that is known. Otherwise nothing is said: the
     // request is real, so it returns on the next reconnect.
-    if (S.on.hide && S.truthKnown) settle(id);
+    if (pretending("hide", id) && S.truthKnown) settle(id);
     return true;
 }
 
@@ -642,7 +658,7 @@ export function fakeAs(id: string, fake: Fake): boolean {
     if (fake === "blocked") S.held.blockedWas[id] = snapshot(id);
     save("fake");
 
-    if (S.on.fake) settle(id);
+    if (pretending("fake", id)) settle(id);
     return true;
 }
 
@@ -654,7 +670,7 @@ export function unfake(id: string): boolean {
     delete S.held.blockedWas[id];
     save("fake");
 
-    if (S.on.fake) settle(id);
+    if (pretending("fake", id)) settle(id);
     return true;
 }
 
@@ -669,23 +685,28 @@ export function unfake(id: string): boolean {
  * a real one, which is the one outcome a pretence must never have. So they are answered here
  * instead, the way the real thing would look from this side.
  */
-function guard() {
-    const actions: any = Actions;
-    if (!actions?.addRelationship || S.realAdd) return;
+function guard(): boolean {
+    // Put in once and left in. Anything about somebody not being pretended about goes straight
+    // through, and taking it out on switching off would leave the fakes still waiting to be
+    // put back with buttons that work. Says whether it is really in place.
+    if (S.guarded) return true;
 
-    S.realAdd = actions.addRelationship;
-    S.realRemove = actions.removeRelationship;
+    // Looked up each time, not once: early on Discord may not have loaded it yet
+    const actions: any = findByProps("addRelationship", "removeRelationship");
+    const realAdd = actions?.addRelationship;
+    const realRemove = actions?.removeRelationship;
+    if (typeof realAdd !== "function" || typeof realRemove !== "function") return false;
 
     const idIn = (target: any): string | undefined => typeof target === "string" ? target : target?.userId ?? target?.id;
 
-    actions.addRelationship = function (this: any, ...args: any[]) {
+    const add = function (this: any, ...args: any[]) {
         const id = idIn(args[0]);
         const type = args[0]?.type;
 
         // Blocking and ignoring go through here too, and those are real things to ask for.
-        if (!id || (type != null && type !== FRIEND)) return S.realAdd.apply(this, args);
+        if (!id || (type != null && type !== FRIEND)) return realAdd.apply(this, args);
 
-        if (S.on.fake && isIncoming(id)) {
+        if (pretending("fake", id) && isIncoming(id)) {
             // Hidden: the friendship is real and only this client said otherwise, so
             // accepting means showing it again rather than inventing a second one.
             if (isHidden(id)) {
@@ -696,36 +717,74 @@ function guard() {
             return Promise.resolve();
         }
 
-        if (S.on.hide && isHidden(id)) {
+        if (pretending("hide", id) && isHidden(id)) {
             showFriend(id);
             return Promise.resolve();
         }
 
-        return S.realAdd.apply(this, args);
+        return realAdd.apply(this, args);
     };
 
-    actions.removeRelationship = function (this: any, ...args: any[]) {
+    const remove = function (this: any, ...args: any[]) {
         const id = idIn(args[0]);
 
         // Cancel, Decline, Remove Friend and Unblock on anything fake. Letting Unblock through
         // would remove the real friendship underneath, which is what it does to a friend.
-        if (id && S.on.fake && fakeOf(id)) {
+        if (id && pretending("fake", id) && fakeOf(id)) {
             unfake(id);
             return Promise.resolve();
         }
 
-        return S.realRemove.apply(this, args);
+        return realRemove.apply(this, args);
     };
+
+    try {
+        actions.addRelationship = add;
+        actions.removeRelationship = remove;
+        // some properties take a new value without a word and keep the old one
+        S.guarded = actions.addRelationship === add && actions.removeRelationship === remove;
+    } finally {
+        // Both or neither: half a guard would be wrapped again by the next try
+        if (!S.guarded) {
+            try {
+                if (actions.addRelationship === add) actions.addRelationship = realAdd;
+                if (actions.removeRelationship === remove) actions.removeRelationship = realRemove;
+            } catch { /* what is left in still passes everything real through */ }
+        }
+    }
+
+    return S.guarded;
 }
 
-function unguard() {
-    const actions: any = Actions;
-    if (!S.realAdd || !actions) return;
+function tryGuard(): boolean {
+    try {
+        return guard();
+    } catch (e) {
+        logger.error("Could not guard the relationship actions", e);
+        return false;
+    }
+}
 
-    actions.addRelationship = S.realAdd;
-    actions.removeRelationship = S.realRemove;
-    S.realAdd = null;
-    S.realRemove = null;
+/** How often, and how many times, the guard is tried again while fakes wait for it */
+const GUARD_EVERY = 2000;
+const GUARD_TRIES = 15;
+
+function cancelGuardWait() {
+    if (S.guardTimer) clearTimeout(S.guardTimer);
+    S.guardTimer = null;
+}
+
+function waitForGuard(left = GUARD_TRIES) {
+    cancelGuardWait();
+    if (!left) return void logger.error("Fakes are not shown: the relationship actions could not be guarded");
+
+    S.guardTimer = setTimeout(() => {
+        S.guardTimer = null;
+        if (!S.wanted.fake || S.on.fake) return;
+
+        if (tryGuard()) attach("fake");
+        else waitForGuard(left - 1);
+    }, GUARD_EVERY);
 }
 
 /**
@@ -747,10 +806,14 @@ export function attach(part: Part) {
         });
     }
 
-    try {
-        guard();
-    } catch (e) {
-        logger.error("Could not guard the relationship actions", e);
+    S.wanted[part] = true;
+    const guarded = tryGuard();
+
+    // Hiding shows nothing that is not real, so it does not wait. A fake has buttons that
+    // would really be pressed, so it is not shown until they cannot reach Discord.
+    if (part === "fake") {
+        if (!guarded) return waitForGuard();
+        cancelGuardWait();
     }
 
     learnTruth();
@@ -760,15 +823,20 @@ export function attach(part: Part) {
 
 /** Switch a part off: everybody it had something about back as the other part or Discord has them, kept on its lists */
 export function detach(part: Part) {
+    S.wanted[part] = false;
     S.on[part] = false;
-    if (!S.on.hide && !S.on.fake) unguard();
+    if (part === "fake") cancelGuardWait();
 
     sliced(part, peopleOf(part).map(id => () => settle(id)));
 }
 
 /** Discord rebuilds its relationships on every launch and reconnect, so a part says all of its again */
 export function reapply(part: Part) {
-    if (!S.on[part]) return;
+    if (!S.on[part]) {
+        // still waiting for the guard, which a reconnect is a good moment to look for again
+        if (S.wanted[part]) attach(part);
+        return;
+    }
 
     learnTruth();
     sliced(part, peopleOf(part).map(id => () => settle(id)));
@@ -798,11 +866,11 @@ export function clearAll(part: Part) {
     Object.assign(S.held, blank(part));
     save(part);
 
-    if (S.on[part]) {
-        batched(() => {
-            for (const id of people) settle(id);
-        });
-    }
+    // Also anybody a switch off had not got to yet: that run was just ended, and nothing else
+    // would put them back.
+    batched(() => {
+        for (const id of people) if (pretending(part, id)) settle(id);
+    });
 }
 
 export const isOurEvent = (action: any) => !!action?.[OURS];

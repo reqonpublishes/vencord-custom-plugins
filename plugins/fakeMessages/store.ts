@@ -4,10 +4,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { del, get, set } from "@api/DataStore";
 import { Logger } from "@utils/Logger";
 import { ChannelStore, Flux, FluxDispatcher, MessageCache, MessageStore, SelectedChannelStore, UserStore } from "@webpack/common";
 
+import { saved } from "./saved";
 import { settings } from "./settings";
 
 const logger = new Logger("FakeMessages");
@@ -82,72 +82,37 @@ export const total = () => {
 
 // ---------------------------------------------------------------- persistence
 
-let saveQueued = false;
+const disk = saved<[string, FakeMessage[]][] | Record<string, FakeMessage[]>>({
+    key: KEY,
+    logger,
+    keeps: () => settings.store.persist,
+    take(stored) {
+        for (const [channelId, list] of Array.isArray(stored) ? stored : Object.entries(stored)) {
+            if (!Array.isArray(list)) continue;
+
+            // one added while this was being read stays, in its place among the rest
+            const mine = added.get(channelId) ?? [];
+            const ids = new Set(mine.map(one => one.id));
+            const all = [...list.filter(one => one?.id && !ids.has(one.id)), ...mine];
+            if (all.length) added.set(channelId, all.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1)));
+        }
+    },
+    current: () => [...added],
+    clear: () => void (added = new Map())
+});
+
+const { save } = disk;
+export const { invalidate, problem } = disk;
 
 /**
- * Write the list down, once, after whatever is changing it has finished.
- *
- * Asked for on every change, and a change to fifty things asks fifty times. They are folded
- * into one write of how things ended up.
+ * Read the list if it has not been, or null when it is already here - not waiting is what
+ * lets switching back on happen at once.
  */
-function save() {
-    if (saveQueued || !settings.store.persist) return;
+export const load = (): Promise<void> | null => disk.isLoaded() ? null : disk.load();
 
-    saveQueued = true;
-    queueMicrotask(() => {
-        saveQueued = false;
-        if (settings.store.persist) set(KEY, [...added]);
-    });
-}
-
-/**
- * Whether what is in memory is what is on disk.
- *
- * Read once, then trusted: switching the plugin off and on again should not go back to disk
- * for a list it is already holding. Only something writing to disk behind its back - a sync
- * from the cloud - makes it worth reading again.
- */
-let loaded = false;
-export const isLoaded = () => loaded;
-export const invalidate = () => void (loaded = false);
-
-/**
- * The read still in progress, if there is one.
- *
- * `loaded` is set the moment reading begins, so a start that comes while the first one is
- * still waiting on disk would otherwise take the list as read and show an empty one. Every
- * start waits on this instead.
- */
-let reading: Promise<void> | null = null;
-
-/** Read the list from disk if it has not been, and hand back anything still being read */
-export function load(): Promise<void> | null {
-    if (!loaded) {
-        loaded = true;
-
-        const mine: Promise<void> = read().finally(() => {
-            if (reading === mine) reading = null;
-        });
-        reading = mine;
-    }
-
-    return reading;
-}
-
-async function read() {
-    // Nothing on disk to read, and what is in memory is the only copy there is.
-    if (!settings.store.persist) return;
-
-    const stored = await get<[string, FakeMessage[]][] | Record<string, FakeMessage[]>>(KEY);
-    if (!stored) return;
-
-    added = Array.isArray(stored) ? new Map(stored) : new Map(Object.entries(stored));
-}
-
-/** Called when the persist setting is switched off, so nothing is left behind on disk */
-export function forgetSaved() {
-    del(KEY);
-}
+/** "Keep after restart" was switched on or off */
+export const keepSaved = disk.keep;
+export const forgetSaved = disk.forget;
 
 /** Everything the sync plugin needs, in the shape the phone writes */
 export const asRecord = (): Record<string, FakeMessage[]> => Object.fromEntries(added);

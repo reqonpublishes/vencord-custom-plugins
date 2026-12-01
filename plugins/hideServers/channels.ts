@@ -12,9 +12,10 @@
  * again. Opened from a link or a search it still opens - only the list leaves it out.
  */
 
-import { del, get, set } from "@api/DataStore";
+import { Logger } from "@utils/Logger";
 import { ChannelStore, GuildStore } from "@webpack/common";
 
+import { saved } from "./saved";
 import { settings } from "./settings";
 
 const KEY = "HideServers_Channels";
@@ -22,7 +23,6 @@ const KEY = "HideServers_Channels";
 /** channelId -> its name and its server's id, as they were when hidden, so the list reads as names */
 let hidden = new Map<string, { name: string; guild: string; }>();
 
-let loaded = false;
 let styleEl: HTMLStyleElement | null = null;
 let running = false;
 const listeners = new Set<() => void>();
@@ -37,28 +37,40 @@ export function canHide(channel: any): boolean {
     return !!channel?.guild_id && channel.type !== 4;
 }
 
-function save() {
+const disk = saved<[string, { name: string; guild: string; }][]>({
+    key: KEY,
+    logger: new Logger("HideServers"),
+    keeps: () => settings.store.persist,
+    take(stored) {
+        if (!Array.isArray(stored)) return;
+
+        hidden = new Map([...stored, ...hidden]);
+        redraw();
+    },
+    current: () => [...hidden],
+    clear: () => void (hidden = new Map())
+});
+
+function redraw() {
     paint();
     for (const listener of listeners) listener();
-    if (settings.store.persist) set(KEY, [...hidden]);
 }
 
-export async function loadChannels() {
-    if (loaded) return;
-    loaded = true;
-
-    const stored = settings.store.persist ? await get<[string, { name: string; guild: string; }][]>(KEY) : null;
-    if (Array.isArray(stored)) hidden = new Map(stored);
+function save() {
+    disk.save();
+    redraw();
 }
+
+export const loadChannels = disk.load;
 
 /** Told that the saved copy changed behind its back */
-export function invalidateChannels() {
-    loaded = false;
-}
+export const invalidateChannels = disk.invalidate;
 
-export function forgetSavedChannels() {
-    del(KEY);
-}
+export const channelsProblem = disk.problem;
+
+/** "Keep after restart" was switched on or off */
+export const keepSavedChannels = disk.keep;
+export const forgetSavedChannels = disk.forget;
 
 /**
  * One rule per hidden channel, reaching up from its link to the row it sits in. A handful of

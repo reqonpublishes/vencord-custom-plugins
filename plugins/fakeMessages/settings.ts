@@ -8,7 +8,7 @@ import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
 import { AddedPanel } from "./AddedPanel";
-import { forgetSaved } from "./store";
+import { forgetSaved, keepSaved } from "./store";
 import { menuChips } from "./ui";
 
 export const settings = definePluginSettings({
@@ -36,7 +36,7 @@ export const settings = definePluginSettings({
         description: "Fake messages stay after a restart.",
         default: true,
         // switching it off should not leave the old list sitting on disk
-        onChange: (value: boolean) => void (value || forgetSaved())
+        onChange: (value: boolean) => value ? keepSaved() : forgetSaved()
     },
     clearAll: {
         type: OptionType.COMPONENT,

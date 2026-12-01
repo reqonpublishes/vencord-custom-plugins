@@ -15,7 +15,7 @@ import { ChannelStore, Menu } from "@webpack/common";
 import { ClockIcon, CloseIcon, FlagIcon } from "./icons";
 import { place } from "./menu";
 import { settings } from "./settings";
-import { covers, isWhole, load, movedChats, movesOf, shiftOf, start, stop } from "./store";
+import { covers, isWhole, load, movedChats, movesOf, problem, shiftOf, start, stop } from "./store";
 import { openFakeTime } from "./TimeModal";
 import { About } from "./ui";
 
@@ -76,6 +76,9 @@ const messageCtx: NavContextMenuPatchCallback = (children, { message }: { messag
     if (armed) place(children, 60, item("vc-cft-range-cancel", "Cancel Selection", CloseIcon, () => void (anchor = null)));
 };
 
+/** Goes up on every start and stop, so a start that had to wait can tell it was overtaken */
+let runs = 0;
+
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export default definePlugin({
@@ -84,6 +87,9 @@ export default definePlugin({
     authors: [{ name: "reqon", id: 497562304498368513n }],
 
     settings,
+
+    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    hubProblem: problem,
 
     /** One line for Additional Settings */
     hubSummary() {
@@ -113,9 +119,13 @@ export default definePlugin({
     },
 
     async start() {
+        const mine = ++runs;
         await load();
-        start();
+        if (mine === runs) start();
     },
 
-    stop
+    stop() {
+        runs++;
+        stop();
+    }
 });

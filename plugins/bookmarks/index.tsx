@@ -17,7 +17,7 @@ import { FluxDispatcher, Menu, React, RelationshipStore, showToast, UserStore } 
 import { BookmarkList } from "./BookmarkList";
 import { BookmarkAddIcon, BookmarkIcon } from "./icons";
 import { filterRows, useVersion } from "./rows";
-import { add, count, isBookmarked, load, remove } from "./store";
+import { add, count, isBookmarked, load, problem, remove } from "./store";
 import { About } from "./ui";
 
 const FriendsStore: any = findStoreLazy("FriendsStore");
@@ -231,6 +231,9 @@ export default definePlugin({
     patchesLive() {
         return enabledAtLoad;
     },
+
+    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    hubProblem: problem,
 
     /** One line for Additional Settings */
     hubSummary() {

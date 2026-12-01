@@ -35,6 +35,7 @@ export interface Shelf {
     /** set by whichever client last sent, for the line under the buttons */
     from?: string;
     plugins: Record<string, any>;
+    [more: string]: any;
 }
 
 export interface Fetched {
@@ -43,7 +44,12 @@ export interface Fetched {
     shelf: Shelf;
 }
 
-const EMPTY: Shelf = { version: 1, plugins: {} };
+/** A new one each time: what is sent is built on top of it */
+const empty = (): Shelf => ({ version: 1, plugins: {} });
+
+/** A plain record, or null for anything else - a list, a word, nothing at all */
+export const recordOf = (value: unknown): Record<string, any> | null =>
+    value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, any> : null;
 
 /** A code nobody else will guess, for somebody to put on their other device. */
 export function makeCode(): string {
@@ -80,10 +86,14 @@ const addressOf = (code: string) => SERVER + codeOf(code);
 
 /** What is on the shelf now, or an empty one if nothing has been put there yet. */
 export async function fetchShelf(code: string): Promise<Fetched> {
-    const answer = await Native.request(addressOf(code), "GET");
+    let answer = await Native.request(addressOf(code), "GET");
+
+    // Reading changes nothing, so a hiccup is worth one more go. Sending is never repeated by
+    // itself: one that seemed to fail may have landed, and the phone may have sent since.
+    if (!answer.status || answer.status >= 500) answer = await Native.request(addressOf(code), "GET");
 
     // Nothing there yet is an ordinary answer, not a failure: it is what a new link says.
-    if (answer.status === 404) return { at: null, shelf: { ...EMPTY } };
+    if (answer.status === 404) return { at: null, shelf: empty() };
     if (answer.status < 200 || answer.status >= 300) throw new Error(describe(answer));
 
     let body: any = null;
@@ -93,16 +103,18 @@ export async function fetchShelf(code: string): Promise<Fetched> {
         throw new Error("The sync server answered with something unreadable");
     }
 
-    const shelf = body?.data ?? body;
+    const at = typeof body?.at === "string" ? body.at : null;
 
-    return {
-        at: typeof body?.at === "string" ? body.at : null,
-        shelf: {
-            version: Number(shelf?.version) || 1,
-            from: typeof shelf?.from === "string" ? shelf.from : undefined,
-            plugins: (shelf?.plugins && typeof shelf.plugins === "object") ? shelf.plugins : {}
-        }
-    };
+    // the server saying outright that nothing is there
+    if (recordOf(body) && body.data === null) return { at, shelf: empty() };
+
+    // Anything else has to look like a shelf. Taking something unexpected for an empty one
+    // would have the next send write over everything that is really there.
+    const shelf = recordOf(body?.data ?? body);
+    const plugins = recordOf(shelf?.plugins);
+    if (!shelf || !plugins) throw new Error("The sync server answered with something unexpected, so nothing was changed");
+
+    return { at, shelf: { ...shelf, version: Number(shelf.version) || 1, plugins } };
 }
 
 export async function sendShelf(code: string, shelf: Shelf): Promise<string | null> {

@@ -22,6 +22,7 @@ import { Logger } from "@utils/Logger";
 import { FluxDispatcher, MessageStore } from "@webpack/common";
 
 import { reloadChat } from "./chat";
+import { saved } from "./saved";
 import { settings } from "./settings";
 
 const logger = new Logger("FakeTime");
@@ -59,31 +60,42 @@ export const shiftOf = (channelId?: string | null) => movesOf(channelId).find(is
 export const allMoves = () => [...moves.entries()].flatMap(([channelId, list]) => list.map(move => ({ channelId, move })));
 export const movedChats = () => [...moves.keys()];
 
+const disk = saved<[string, Move[]][]>({
+    key: KEY,
+    logger,
+    keeps: () => settings.store.persist,
+    async read() {
+        const stored = await get<[string, Move[]][]>(KEY);
+        if (Array.isArray(stored)) return stored;
+
+        // from before parts could move: one whole-conversation shift per chat
+        const old = await get<[string, number][]>(OLD_KEY);
+        if (!Array.isArray(old)) return null;
+
+        const moved = old.filter(([, ms]) => typeof ms === "number" && ms).map(([channelId, ms]): [string, Move[]] => [channelId, [{ ms }]]);
+
+        // the old copy goes only once the new one is down
+        await set(KEY, moved);
+        await del(OLD_KEY);
+        return moved;
+    },
+    take(stored) {
+        moves = new Map([...stored.filter(([, list]) => Array.isArray(list) && list.length), ...moves]);
+        for (const listener of listeners) listener();
+    },
+    current: () => [...moves],
+    clear: () => void (moves = new Map())
+});
+
+export const { load, problem } = disk;
+
+/** "Keep after restart" was switched on or off */
+export const keepSaved = disk.keep;
+export const forgetSaved = disk.forget;
+
 function changed() {
+    disk.save();
     for (const listener of listeners) listener();
-    if (settings.store.persist) set(KEY, [...moves]);
-}
-
-export async function load() {
-    if (!settings.store.persist) return;
-
-    const stored = await get<[string, Move[]][]>(KEY);
-    if (Array.isArray(stored)) {
-        moves = new Map(stored.filter(([, list]) => Array.isArray(list) && list.length));
-        return;
-    }
-
-    // from before parts could move: one whole-conversation shift per chat
-    const old = await get<[string, number][]>(OLD_KEY);
-    if (Array.isArray(old)) {
-        moves = new Map(old.filter(([, ms]) => typeof ms === "number" && ms).map(([channelId, ms]) => [channelId, [{ ms }]]));
-        set(KEY, [...moves]);
-        del(OLD_KEY);
-    }
-}
-
-export function forgetSaved() {
-    del(KEY);
 }
 
 // ---------------------------------------------------------------- which move a message takes

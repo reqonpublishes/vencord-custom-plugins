@@ -146,7 +146,7 @@ export function place(children: any[], rank: number, ...items: any[]) {
 
     if (!label || !Icon) return void insert(list, keyed);
 
-    let folder = list.find(item => item?.key === `fold-${kind}`);
+    const folder = list.find(item => item?.key === `fold-${kind}`);
     if (folder) return void insert(folder.props.children, keyed);
 
     // Its own entry even for a single option: the menu reads the same every time
