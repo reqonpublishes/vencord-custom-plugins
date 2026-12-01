@@ -14,7 +14,7 @@ import {
 
 const logger = new Logger("PluginHub");
 
-export type Section = "hide" | "inspect" | "fake" | "tools";
+export type Section = "hide" | "inspect" | "fake" | "tools" | "sync";
 
 export interface Entry {
     /** the plugin's name, as Vencord knows it */
@@ -33,7 +33,8 @@ export const SECTIONS: { id: Section; title: string; }[] = [
     { id: "inspect", title: "Inspect" },
     { id: "hide", title: "Hide" },
     { id: "fake", title: "Fake" },
-    { id: "tools", title: "Tools" }
+    { id: "tools", title: "Tools" },
+    { id: "sync", title: "Sync" }
 ];
 
 /**
@@ -60,7 +61,7 @@ export const ENTRIES: Entry[] = [
     { plugin: "QuickRestart", label: "Quick Restart", icon: BoltIcon, section: "tools", about: "Ctrl+R restarts Discord about five times faster", tweak: true },
     { plugin: "Performance", label: "Performance", icon: SpeedIcon, section: "tools", about: "Fixes the places Discord gets slow or stuck", tweak: true },
     { plugin: "CallLength", label: "Call Length", icon: TimerIcon, section: "tools", about: "A call timer that counts the whole call and keeps counting through restarts", tweak: true },
-    { plugin: "CloudSync", label: "Cloud Sync", icon: CloudIcon, section: "tools", about: "Sync these plugins with your phone using one private code" }
+    { plugin: "CloudSync", label: "Cloud Sync", icon: CloudIcon, section: "sync", about: "Sync these plugins with your phone using one private code" }
 ];
 
 /**
@@ -71,7 +72,7 @@ export const ENTRIES: Entry[] = [
 export const FAKES = ENTRIES.filter(entry => entry.section === "fake").map(entry => entry.plugin);
 
 /** Whether a plugin changes what Discord shows, rather than being a tool */
-export const isView = (entry: Entry) => entry.section !== "tools";
+export const isView = (entry: Entry) => entry.section !== "tools" && entry.section !== "sync";
 
 /**
  * What a plugin has to say for itself right now - how much it is hiding or faking.
@@ -211,6 +212,11 @@ export function setOn(name: string, on: boolean): "done" | "restart" | "failed" 
         logger.error(`Could not turn ${name} ${on ? "on" : "off"}`, e);
         return "failed";
     }
+}
+
+/** Every plugin here back to how it starts: the fake ones off and the rest on. Says which could not be */
+export function resetOn(): string[] {
+    return usable().filter(entry => setOn(entry.plugin, !FAKES.includes(entry.plugin)) === "failed").map(entry => entry.label);
 }
 
 /**

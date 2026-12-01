@@ -34,7 +34,10 @@ Open Discord's settings → **Vencord** → **Additional Settings**.
 | **The switch on a row** | Turns that one plugin off or on |
 | **The cog on a row** | Opens that plugin's settings |
 | **Tweaks** | The small fixes and extras - Quick Restart, Performance, Call Length, Undo - folded into one row; open it to switch them |
-| **Sync** | [Cloud Sync](../cloudSync)'s Sync, once you have a sync code |
+| **Sync** | [Cloud Sync](../cloudSync), with its Sync button - or **Set Up**, until there is a code |
+
+**Reset choices** puts everything on this page back to how it starts. What you have hidden,
+changed or faked is kept. **Delete all data** is the one that erases it.
 
 ## Screen Share Protection
 

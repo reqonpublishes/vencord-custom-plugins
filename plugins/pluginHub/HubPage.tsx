@@ -4,17 +4,17 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { Settings } from "@api/Settings";
+import { Settings, useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { SettingsTab, wrapTab } from "@components/settings/tabs/BaseTab";
 import { openPluginModal } from "@components/settings/tabs/plugins/PluginModal";
 import { Switch } from "@components/Switch";
 import { Logger } from "@utils/Logger";
-import { Alerts, React } from "@webpack/common";
+import { Alerts, moment, React } from "@webpack/common";
 
 import { settings } from ".";
 import { deleteAllData } from "./data";
-import { applying, Entry, flipAll, installed, isEnabled, isOn, isView, needsRestart, pluginOf, problemOf, SECTIONS, setOn, summaryOf, usable } from "./hub";
+import { applying, Entry, flipAll, installed, isEnabled, isOn, isView, needsRestart, pluginOf, problemOf, resetOn, SECTIONS, setOn, summaryOf, usable } from "./hub";
 import { ChevronDownIcon, CursorIcon, EyeIcon, EyeOffIcon, GearIcon, IconComponent, MenuIcon, RefreshIcon, ScreenShareIcon, SyncIcon, TrashIcon, UndoIcon, WrenchIcon } from "./icons";
 import { isProtecting, onProtectionChange, raisedForShare } from "./protect";
 import { say } from "./say";
@@ -31,6 +31,7 @@ function PluginRow({ entry, onChange, sub }: { entry: Entry; onChange(): void; s
     const on = enabled && isOn(plugin);
     const waiting = isWaiting(plugin);
     const tag = on ? summaryOf(entry) : "";
+    const problem = on ? problemOf(plugin) : "";
 
     return (
         <div className={sub ? cl("sub-row", on ? "" : "item-off") : cl("item", on ? "" : "item-off")}>
@@ -39,8 +40,8 @@ function PluginRow({ entry, onChange, sub }: { entry: Entry; onChange(): void; s
                 : <div className={cl("tile")}><Icon height={20} width={20} /></div>}
             <div className={cl("item-text")}>
                 <div className={cl(sub ? "sub-name" : "item-name")}>{label}</div>
-                <div className={cl("item-detail")}>
-                    {waiting ? "Turns on after a reload." : problemOf(plugin) || (pluginOf(plugin)?.description ?? entry.about)}
+                <div className={cl("item-detail", problem ? "item-problem" : "")} role={problem ? "alert" : undefined}>
+                    {waiting ? "Turns on after a reload." : problem || (pluginOf(plugin)?.description ?? entry.about)}
                 </div>
             </div>
             {tag && <span className={cl("tag")}>{tag}</span>}
@@ -73,11 +74,14 @@ function PluginRow({ entry, onChange, sub }: { entry: Entry; onChange(): void; s
 const skippedNote = (skipped?: string[]) =>
     skipped?.length ? `. Skipped ${skipped.join(", ")}: "Keep after restart" is off` : "";
 
-/** Sync without going to find its settings, for whoever already has a code */
+/**
+ * Sync without going to find its settings - or, with no code yet, the way there. Only while
+ * Cloud Sync is on: its own row is right above, with the switch.
+ */
 function SyncRow() {
     const sync = pluginOf("CloudSync");
     const [busy, setBusy] = React.useState(false);
-    const { link } = Settings.plugins.CloudSync ?? {};
+    const { link, lastSync } = useSettings(["plugins.CloudSync.link", "plugins.CloudSync.lastSync"]).plugins.CloudSync ?? {};
 
     if (!sync?.started || !isEnabled("CloudSync")) return null;
 
@@ -100,18 +104,20 @@ function SyncRow() {
         <div className={cl("item")}>
             <div className={cl("tile")}><SyncIcon height={20} width={20} /></div>
             <div className={cl("item-text")}>
-                <div className={cl("item-name")}>Sync now</div>
+                <div className={cl("item-name")}>{link ? "Sync with your phone" : "Not set up yet"}</div>
                 <div className={cl("item-detail")}>
-                    {link
-                        ? "Keeps what changed here and on your phone."
-                        : "Make a sync code in Cloud Sync first."}
+                    {!link
+                        ? "Make a private code, or paste the one from your phone."
+                        : lastSync?.at ? `Last synced ${moment(lastSync.at).fromNow()}` : "Keeps what changed here and on your phone."}
                 </div>
             </div>
-            <div className={cl("actions")}>
-                <IconButton icon={SyncIcon} variant="secondary" disabled={!link || busy} onClick={run}>
-                    {busy ? "Syncing..." : "Sync"}
-                </IconButton>
-            </div>
+            {link
+                ? (
+                    <IconButton icon={SyncIcon} variant="primary" disabled={busy} onClick={run}>
+                        {busy ? "Syncing..." : "Sync"}
+                    </IconButton>
+                )
+                : <Button size="small" variant="primary" onClick={() => openPluginModal(sync)}>Set Up</Button>}
         </div>
     );
 }
@@ -201,6 +207,58 @@ function Tweaks({ entries, onChange }: { entries: Entry[]; onChange(): void; }) 
                 </div>
             )}
         </>
+    );
+}
+
+/** What Reset Choices puts back: every choice made on this page */
+const CHOICES = [
+    "shareProtection", "streamerMode", "shareHideNew", "shareHideMenus", "shareHidePage", "sharePlain",
+    "shareRestore", "shareSkip", "menuButtons", "hoverButtons", "undo", "paused"
+] as const;
+
+/**
+ * This page as it is on a new install. Nothing the plugins saved is touched. Not while the
+ * screen is shared: the Fake plugins going off would show what they cover.
+ */
+function ResetChoices({ onChange }: { onChange(): void; }) {
+    const reset = () => {
+        for (const name of CHOICES) {
+            const { default: start } = settings.def[name] as { default: any; };
+            (settings.store as any)[name] = Array.isArray(start) ? [...start] : start;
+        }
+
+        const failed = resetOn();
+        onChange();
+
+        if (failed.length) say(`Could not switch ${failed.join(", ")}`, "critical");
+        else say("Choices reset", "success");
+    };
+
+    return (
+        <div className={cl("item")}>
+            <div className={cl("tile")}><RefreshIcon height={20} width={20} /></div>
+            <div className={cl("item-text")}>
+                <div className={cl("item-name")}>Reset choices</div>
+                <div className={cl("item-detail")}>
+                    {isProtecting() ? "Not while you share your screen." : "Puts this page back to how it starts. Nothing you saved is lost."}
+                </div>
+            </div>
+            <IconButton
+                icon={RefreshIcon}
+                variant="secondary"
+                disabled={isProtecting()}
+                onClick={() => Alerts.show({
+                    title: "Reset your choices?",
+                    body: "The Fake plugins turn off, the rest turn on, and the buttons and Screen Share Protection go back to how they start. What you have hidden, changed or faked is kept.",
+                    confirmText: "Reset",
+                    cancelText: "Cancel",
+                    // a share can begin while this is open
+                    onConfirm: () => isProtecting() ? say("Not while you share your screen", "critical") : reset()
+                })}
+            >
+                Reset
+            </IconButton>
+        </div>
     );
 }
 
@@ -374,7 +432,7 @@ function HubPage() {
                             <div className={cl("item-detail")}>
                                 {protecting
                                     ? "On now, while you share."
-                                    : "Hides everything while you share."}
+                                    : "Keeps Inspect and Hide on while you share."}
                             </div>
                         </div>
                         {shareProtection !== false && (
@@ -405,14 +463,11 @@ function HubPage() {
                         <section className={cl("section")} key={id}>
                             <h2 className={cl("heading")}>{title}</h2>
                             {rows.map(entry => (
-                                <React.Fragment key={entry.plugin}>
-                                    {/* the tweaks, folded, before the sync pair at the end */}
-                                    {entry.plugin === "CloudSync" && !!tweaks.length && <Tweaks entries={tweaks} onChange={update} />}
-                                    <PluginRow entry={entry} onChange={update} />
-                                    {/* straight under the plugin it belongs to */}
-                                    {entry.plugin === "CloudSync" && <SyncRow />}
-                                </React.Fragment>
+                                <PluginRow key={entry.plugin} entry={entry} onChange={update} />
                             ))}
+                            {/* folded away, after the tools with a row of their own */}
+                            {!!tweaks.length && <Tweaks entries={tweaks} onChange={update} />}
+                            {id === "sync" && <SyncRow />}
                         </section>
                     );
                 })}
@@ -425,7 +480,8 @@ function HubPage() {
                 </section>
 
                 <section className={cl("section")}>
-                    <h2 className={cl("heading")}>Your data</h2>
+                    <h2 className={cl("heading")}>Reset</h2>
+                    <ResetChoices onChange={update} />
                     <DeleteData />
                 </section>
             </div>

@@ -61,6 +61,16 @@
     line-height: 18px;
 }
 
+/* something is wrong, in the plugin's own words. Colour alone would not say it to everybody */
+.vc-hub-item-problem {
+    color: var(--text-feedback-warning, var(--text-warning, #f0b232));
+}
+
+.vc-hub-item-problem::before {
+    content: "\26a0\fe0e";
+    margin-right: 6px;
+}
+
 .vc-hub-item-off .vc-hub-tile {
     color: var(--icon-muted, var(--text-muted));
 }

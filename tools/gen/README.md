@@ -12,5 +12,7 @@ another. They all come from here - change the one here, never one plugin's copy,
   - `saved.ts` - reading and saving a plugin's data without losing any. Anything a plugin
     keeps on disk should go through it.
   - `friends.ts` - who shows as a friend, for Hide Friends and Fake Friends.
+  - `guard.ts` - keeping anything made up out of what is sent to Discord. Anything that puts a
+    made up message on screen has to go through it.
   - `known.ts` - noticing what turned up while a plugin was off.
   - `menu.tsx`, `say.ts`, `undo.ts` - right-click entries, messages and Ctrl+Z.

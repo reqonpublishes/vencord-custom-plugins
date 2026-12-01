@@ -7,6 +7,7 @@
 import { Logger } from "@utils/Logger";
 import { Flux, FluxDispatcher, MessageCache, MessageStore, SelectedChannelStore, UserStore } from "@webpack/common";
 
+import { guarded, noteFake, UNGUARDED } from "./guard";
 import { saved } from "./saved";
 import { settings } from "./settings";
 
@@ -93,7 +94,8 @@ const disk = saved<[string, FakeCall[]][] | Record<string, FakeCall[]>>({
 });
 
 const { save } = disk;
-export const { invalidate, problem } = disk;
+export const { invalidate } = disk;
+export const problem = () => running && !guarded() ? UNGUARDED : disk.problem();
 
 /**
  * Read the list if it has not been, or null when it is already here - not waiting is what
@@ -202,6 +204,9 @@ export function clearAll() {
  * null reads as still going, with the timer counting up by itself.
  */
 function rawCall(one: FakeCall) {
+    // Nothing gets on screen without coming through here, so the guard always knows it first
+    noteFake(one.id, () => removeCall(one.channelId, one.id));
+
     const author: any = UserStore.getUser(one.authorId);
 
     return {
@@ -286,6 +291,8 @@ function settle(channelId: string) {
 }
 
 function showNow(one: FakeCall) {
+    if (!guarded()) return;
+
     try {
         FluxDispatcher.dispatch({
             type: "MESSAGE_CREATE",
@@ -346,8 +353,9 @@ export function interceptor(action: any) {
     if (action?.type !== "LOAD_MESSAGES_SUCCESS") return false;
     if (action[SYNTHETIC]) return false;
 
-    // Switched off: a chat that reloads now should come back exactly as Discord has it.
-    if (!running) return false;
+    // Switched off: a chat that reloads now should come back exactly as Discord has it. The
+    // same goes while what is fake cannot be kept from reaching Discord.
+    if (!running || !guarded()) return false;
 
     try {
         const { channelId } = action;
@@ -408,6 +416,8 @@ export function showLoaded(open?: string | null) {
  * when the conversation is opened.
  */
 function slipIn(channelId: string, list: FakeCall[]) {
+    if (!guarded()) return;
+
     try {
         let cache: any = (MessageCache as any).get?.(channelId);
         if (!cache?.ready) return;

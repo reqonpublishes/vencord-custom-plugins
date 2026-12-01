@@ -49,13 +49,13 @@ and pick **Search all DMs**.
 **Hide Options** → **Hide From Search**. Its results stop showing in every search until you
 take it back with **Show In Search**; the chat itself stays as it is.
 
-**Search** stays full: hidden results are left out and each page is topped up from the
-results after it, so you get 25 to a page, the first page included, and a count that adds up.
+**Search** leaves hidden results out, so a page can come up short. **Fill search pages** in the
+settings tops each page up from the results after it, with a count that adds up.
 
-> [!TIP]
-> Search can't leave a chat out on Discord's side, but it can count one. Chats out of search
-> and chats hidden whole are counted, so the total is right from the first page, and a long
-> run of their results is stepped over rather than read through.
+> [!IMPORTANT]
+> Filling pages sends Discord extra searches, sometimes dozens for one page. Nothing about what
+> you hide is in them, but they are more than its app would send, so it is off unless you turn
+> it on.
 
 **Undoing it** — the same menu now says **Unhide Messages**. There's also an **Unhide All**
 button in the plugin's settings.

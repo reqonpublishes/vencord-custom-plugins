@@ -30,9 +30,12 @@ const VoiceActions = findByPropsLazy("selectVoiceChannel", "disconnect");
 
 const ApplicationStreamingStore: any = findStoreLazy("ApplicationStreamingStore");
 
-/** Switching while you share your screen leaves the call, as a real account switch would */
+/**
+ * Switching while you share your screen can leave the call, as a real account switch would.
+ * Everybody in it sees you go, so it only happens if it was asked for.
+ */
 function hangUp() {
-    if (ApplicationStreamingStore.getCurrentUserActiveStream?.()) VoiceActions.disconnect();
+    if (settings.store.leaveCall && ApplicationStreamingStore.getCurrentUserActiveStream?.()) VoiceActions.disconnect();
 }
 
 const settings = definePluginSettings({
@@ -51,6 +54,12 @@ const settings = definePluginSettings({
     resetEntry: { type: OptionType.BOOLEAN, hidden: true, description: "", default: false },
     userMenu: { type: OptionType.BOOLEAN, hidden: true, description: "", default: true },
     profileMenu: { type: OptionType.BOOLEAN, hidden: true, description: "", default: true },
+    leaveCall: {
+        type: OptionType.BOOLEAN,
+        displayName: "Leave the call when you switch while sharing",
+        description: "Looks more like a real account switch. Everyone in the call sees you leave.",
+        default: false
+    },
     // parts Steal leaves out - picked in the Presets tab
     stealSkip: { type: OptionType.CUSTOM, default: [] as string[] },
     // shop ids kept at the top of each kind in the Collectibles tab - picked by right-clicking

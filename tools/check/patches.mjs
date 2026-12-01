@@ -129,7 +129,19 @@ const ROUTES = {
     unblockUser: "removeRelationship"
 };
 
+// Fake messages and calls are kept from Discord by wrapping the one object its requests go
+// through - see guarded() in guard.ts. That needs there to be one, with its methods looked up
+// on it each time, and for marking a chat as read to still look the way the guard knows it.
+const senderObjects = new Set();
+let acks = 0;
+let otherAcks = 0;
+
 const count = await eachScript((name, text) => {
+    for (const found of text.matchAll(/\{get:\w+,post:\w+,put:\w+,patch:\w+,del:\w+\}/g)) senderObjects.add(`${name}@${found.index}`);
+    for (const { index } of text.matchAll(/\.MESSAGE_ACK\(/g)) {
+        if (/[\w$]+\.[\w$]+\.post\(\{url:[\w$]+\.[\w$]+$/.test(text.slice(index - 60, index))) acks++;
+        else otherAcks++;
+    }
     for (const found of text.matchAll(/\.(put|post|del)\(\{url:[\w$.]+\.USER_RELATIONSHIP\(/g)) senders.add(`${name}@${found.index} ${found[1]}`);
     for (const [from, to] of Object.entries(ROUTES)) {
         if (new RegExp(`[{,]${from}(?::(?:\\w+|\\([\\w,]*\\))=>|\\([\\w,]*\\)\\{)[\\w$]+\\.${to}\\(`).test(text)) routes.add(from);
@@ -192,5 +204,11 @@ console.log(`${guarded ? "ok    " : "BROKEN"} FakeFriends: its guard covers ever
 if (missing.length) console.log(`         no longer seen going through it: ${missing.join(", ")}`);
 if (kinds !== "del,put") console.log(`         expected one put and one del, found: ${[...senders].join("; ") || "nothing"}`);
 
+const sendsGuarded = senderObjects.size === 1 && acks > 0 && !otherAcks;
+
+console.log(`${sendsGuarded ? "ok    " : "BROKEN"} FakeMessages, FakeCalls: their guard covers what Discord sends`);
+if (senderObjects.size !== 1) console.log(`         expected one object that sends requests, found: ${[...senderObjects].join("; ") || "none"}`);
+if (!acks || otherAcks) console.log(`         marking as read: ${acks} the way the guard knows, ${otherAcks} another way`);
+
 console.log(`\n${patches.length - broken} of ${patches.length} patches work, checked against ${count} scripts.`);
-process.exitCode = broken || !guarded || !patches.length ? 1 : 0;
+process.exitCode = broken || !guarded || !sendsGuarded || !patches.length ? 1 : 0;

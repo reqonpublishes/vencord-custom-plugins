@@ -48,7 +48,7 @@ export const settings = definePluginSettings({
         type: OptionType.BOOLEAN,
         hidden: true,
         displayName: "Screen Share Protection",
-        description: "Hides everything while you share.",
+        description: "Keeps Inspect and Hide on while you share.",
         default: true,
         onChange: () => refresh()
     },

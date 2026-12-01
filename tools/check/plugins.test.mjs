@@ -122,6 +122,28 @@ test("A new install's choices never replace ones already made", async () => {
     assert.deepEqual(on(), all.filter(name => name !== "HideDMs"));
 });
 
+test("Reset puts every plugin back to how it starts", async () => {
+    const { hub, hubSettings, on } = await newInstall();
+    hub.applyOffList();
+    const start = on();
+
+    hub.setOn("FakeCalls", true);
+    hub.setOn("HideDMs", false);
+    hub.setOn("Bookmarks", false);
+    assert.notDeepEqual(on(), start);
+
+    assert.deepEqual(hub.resetOn(), []);
+    assert.deepEqual(on(), start);
+    assert.deepEqual([...hubSettings.off].sort(), FAKE_PLUGINS);
+});
+
+test("Cloud Sync is not one of the plugins Turn Off and screen shares are about", async () => {
+    const { hub, on } = await newInstall();
+    assert.equal(hub.ENTRIES.find(entry => entry.plugin === "CloudSync").section, "sync");
+    hub.flipAll([]);
+    assert.ok(on().includes("CloudSync") && on().includes("Bookmarks"));
+});
+
 test("Turn On brings back what was on, and never fakes nobody turned on", async () => {
     const { hub, on } = await newInstall();
     hub.applyOffList();
@@ -527,6 +549,199 @@ test("Friends: both plugins' copies work on the same lists", async () => {
     a.engine.fakeAs("1", "friended");
     assert.equal(b.engine.isFriended("1"), true);
     assert.equal(b.engine.isLoaded("fake"), true);
+});
+
+// ---------------------------------------------------------------- nothing made up reaches Discord
+
+/** The guard, with Discord's request object and one chat: real 100 and 300, made up 200 and 400 */
+async function guard({ api, loaded = ["100", "200", "300", "400"], file = "fakeMessages/guard.ts", page = {} } = {}) {
+    const sent = [];
+    const real = {};
+    if (!api) {
+        api = {};
+        for (const method of ["get", "post", "put", "patch", "del"]) {
+            api[method] = real[method] = async request => {
+                sent.push([method, request]);
+                return { ok: true, status: 200, body: { token: "new" } };
+            };
+        }
+    }
+
+    const made = await loadPlugin(file, {
+        modules: { "@webpack/common": { RestAPI: api, MessageStore: { getMessages: () => ({ _array: loaded.map(id => ({ id })) }) } } },
+        globals: { window: page }
+    });
+    const removed = [];
+    for (const id of ["200", "400"]) made.noteFake(id, () => removed.push(id));
+    return { ...made, api, real, sent, removed };
+}
+
+const inChat = rest => "/channels/10/messages" + rest;
+
+test("Guard: real requests go exactly as they were", async () => {
+    const { guarded, api, sent } = await guard();
+    assert.equal(guarded(), true);
+
+    const requests = [
+        ["post", { url: inChat("/300/ack"), body: { token: "t" } }],
+        ["put", { url: inChat("/300/reactions/x/@me") }],
+        ["post", { url: inChat(""), body: { content: "200", message_reference: { message_id: "300" } } }],
+        ["get", { url: inChat(""), query: { before: "100", limit: 50 } }],
+        ["post", { url: "/read-states/ack-bulk", body: { read_states: [{ channel_id: "10", message_id: "300" }] } }],
+        ["get", "/users/@me"],
+        ["del", { url: inChat("/2000") }]
+    ];
+    for (const [method, request] of requests) await api[method](request);
+    sent.forEach(([, request], i) => assert.equal(request, requests[i][1], "the very same object"));
+    assert.equal(sent.length, requests.length);
+});
+
+test("Guard: a chat is marked as read up to the real message", async () => {
+    const { guarded, api, sent } = await guard();
+    guarded();
+    const request = { url: inChat("/400/ack"), body: { token: "t" }, oldFormErrors: true };
+
+    assert.equal((await api.post(request)).body.token, "new");
+    assert.deepEqual(sent, [["post", { ...request, url: inChat("/300/ack") }]]);
+    assert.equal(request.url, inChat("/400/ack"), "Discord's own copy is left as it was");
+
+    await api.post({ url: "/read-states/ack-bulk", body: { read_states: [{ channel_id: "10", message_id: "400" }, { channel_id: "11", message_id: "5" }] } });
+    assert.deepEqual(sent[1][1].body.read_states, [{ channel_id: "10", message_id: "300" }, { channel_id: "11", message_id: "5" }]);
+
+    const alone = await guard({ loaded: ["200", "400"] });
+    alone.guarded();
+    assert.equal((await alone.api.post(request)).body.token, "t");
+    assert.equal((await alone.api.post({ url: "/read-states/ack-bulk", body: { read_states: [{ channel_id: "10", message_id: "400" }] } })).ok, true);
+    assert.deepEqual(alone.sent, [], "with nothing real to name, nothing is sent");
+});
+
+test("Guard: reactions, pins and deletes stay here, and everything else is refused", async () => {
+    const { guarded, api, sent, removed } = await guard();
+    guarded();
+
+    for (const [method, url] of [["put", inChat("/200/reactions/x/@me")], ["del", inChat("/200/reactions/x/@me")], ["put", "/channels/10/pins/200"], ["put", inChat("/pins/200")]]) {
+        assert.equal((await api[method]({ url })).status, 204, url);
+    }
+    assert.deepEqual(removed, []);
+    await api.del({ url: inChat("/200") });
+    assert.deepEqual(removed, ["200"], "a fake call deleted is really gone");
+
+    const refused = [
+        ["patch", { url: inChat("/200"), body: { content: "x" } }],
+        ["post", { url: inChat("/200/threads"), body: { name: "x" } }],
+        ["get", { url: inChat("/200") }],
+        ["get", { url: "/somewhere?message=200" }],
+        ["get", { url: "/somewhere", query: { message_id: "200" } }],
+        ["post", { url: "/channels/11/messages", body: { message_reference: { type: 1, message_id: "400" } } }],
+        ["post", { url: "/report", body: { a: [{ b: { c: "200" } }] } }]
+    ];
+    for (const [method, request] of refused) await assert.rejects(api[method](request), { status: 404 }, JSON.stringify(request));
+    assert.deepEqual(sent, []);
+
+    let answer;
+    await api.put({ url: inChat("/200/reactions/x/@me") }, one => answer = one);
+    assert.equal(answer.status, 204, "Discord's older way of waiting");
+});
+
+test("Guard: more of a chat is asked for from the real message beside a made up one", async () => {
+    const { guarded, api, sent } = await guard();
+    guarded();
+    const query = async one => (await api.get({ url: inChat(""), query: one }), sent.at(-1)[1].query);
+
+    assert.deepEqual(await query({ before: "200", limit: 50 }), { before: "300", limit: 50 });
+    assert.deepEqual(await query({ after: "400" }), { after: "300" });
+    assert.deepEqual(await query({ around: "200" }), { around: "100" });
+    assert.deepEqual(await query({ before: "400", limit: 50 }), { limit: 50 }, "nothing real is newer, so the newest page");
+});
+
+test("Guard: when it cannot check a request, only one with nothing made up in it goes", async () => {
+    const { guarded, api, sent } = await guard();
+    guarded();
+    const broken = extra => ({ url: inChat("/400/ack"), get body() { throw new Error("no"); }, ...extra });
+    await assert.rejects(api.post(broken()));
+    assert.deepEqual(sent, []);
+});
+
+test("Guard: all of it goes in or none, and both plugins share one", async () => {
+    const methods = () => Object.fromEntries(["get", "post", "put", "patch", "del"].map(name => [name, () => { }]));
+
+    const frozen = Object.freeze(methods());
+    assert.equal((await guard({ api: frozen })).guarded(), false);
+    assert.equal((await guard({ api: { get() { } } })).guarded(), false);
+
+    const half = methods();
+    const before = { ...half };
+    Object.defineProperty(half, "del", { value: half.del, writable: false });
+    assert.equal((await guard({ api: half })).guarded(), false);
+    assert.deepEqual({ ...half }, before, "what did go in is taken out");
+
+    const page = {};
+    const a = await guard({ page });
+    const b = await guard({ page, api: a.api, file: "fakeCalls/guard.ts" });
+    a.guarded();
+    const { post } = a.api;
+    assert.equal(b.guarded(), true);
+    assert.equal(a.api.post, post, "not put in twice");
+});
+
+for (const [plugin, add, one] of [
+    ["fakeMessages", "addMessage", { channelId: "10", authorId: "1", content: "x", sentAt: 1.7e12 }],
+    ["fakeCalls", "addCall", { channelId: "10", authorId: "1", startedAt: 1.7e12, endedAt: null, participants: [] }]
+]) {
+    test(`${plugin}: only on screen behind the guard, and still known once removed`, async () => {
+        for (const works of [true, false]) {
+            const said = [];
+            const sent = [];
+            const api = Object.fromEntries(["get", "post", "put", "patch", "del"].map(name => [name, async request => void sent.push(request)]));
+            const store = await loadPlugin(plugin + "/store.ts", {
+                modules: {
+                    "@api/DataStore": fakeDisk(),
+                    "@api/Settings": { definePluginSettings: () => ({ store: { persist: true } }) },
+                    "@webpack/common": {
+                        RestAPI: works ? api : Object.freeze(api),
+                        Flux: {},
+                        FluxDispatcher: { dispatch: action => void said.push(action) },
+                        MessageStore: { getMessages: () => ({ _array: [{ id: "5" }] }), emitChange() { } },
+                        MessageCache: { getOrCreate: () => null },
+                        SelectedChannelStore: { getChannelId: () => "10" },
+                        ChannelStore: { getChannel: () => null },
+                        UserStore: { getUser: () => null, getCurrentUser: () => ({ id: "me" }) }
+                    }
+                }
+            });
+            store.setRunning(true);
+            await store.load();
+            const { id } = store[add](one);
+
+            const page = { type: "LOAD_MESSAGES_SUCCESS", channelId: "10", messages: [{ id: "5" }] };
+            store.interceptor(page);
+            assert.equal(said.length, works ? 1 : 0);
+            assert.equal(page.messages.length, works ? 2 : 1);
+            assert.equal(store.problem() === "", works);
+            if (!works) continue;
+
+            await api.del({ url: inChat("/" + id) });
+            assert.equal(store.countIn("10"), 0, "deleting it takes it away for good");
+            await api.post({ url: inChat(`/${id}/ack`), body: {} });
+            assert.deepEqual(sent.map(request => request.url), [inChat("/5/ack")], "Discord was still holding its id");
+        }
+    });
+}
+
+test("Extra searches and leaving a call are off in a new install", async () => {
+    for (const [file, name] of [["hideMessages/settings.ts", "fillSearch"], ["inspectProfiles/index.tsx", "leaveCall"]]) {
+        const defs = [];
+        await loadPlugin(file, {
+            modules: {
+                "@api/Settings": {
+                    Settings: { plugins: {} },
+                    migratePluginSettings() { },
+                    definePluginSettings: def => (defs.push(def), { store: {}, use: () => ({}) })
+                }
+            }
+        });
+        assert.equal(defs.find(def => name in def)[name].default, false, name);
+    }
 });
 
 // ---------------------------------------------------------------- putting two devices together

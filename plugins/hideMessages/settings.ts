@@ -60,6 +60,12 @@ export const settings = definePluginSettings({
         description: "Show \"Hide Messages\" in the ... menu on a profile",
         default: true
     },
+    fillSearch: {
+        type: OptionType.BOOLEAN,
+        displayName: "Fill search pages",
+        description: "Sends Discord extra searches to fill the gaps hidden results leave. Off, they stay hidden and some pages are short.",
+        default: false
+    },
     persist: {
         type: OptionType.BOOLEAN,
         displayName: "Keep after restart",

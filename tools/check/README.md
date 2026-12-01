@@ -15,7 +15,7 @@ node tools/check/patches.mjs "$env:TEMP\discord-scripts"
 | --- | --- |
 | `copies.mjs` | A shared file changed in one plugin and not the others. Needs no Vencord. |
 | `plugins.test.mjs` | Saved data being lost, a sync erasing things, and fake friend buttons reaching Discord. |
-| `patches.mjs` | A patch that no longer fits Discord, and a Discord change that would get round the fake friend guard. |
+| `patches.mjs` | A patch that no longer fits Discord, and a Discord change that would get round what keeps fakes from reaching it. |
 
 `patches.mjs` downloads Discord's public scripts (about 180 MB the first time, after that only
 what changed) and searches them as text. None of it is run, and no account is used. It checks

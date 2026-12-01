@@ -8,6 +8,7 @@ import { Logger } from "@utils/Logger";
 import { find } from "@webpack";
 import { ChannelStore, RestAPI } from "@webpack/common";
 
+import { settings } from "./settings";
 import { cutFromSearch, hiddenInSearch, hidesVersion, queryIsHidden, searchCuts, searchFiltering } from "./store";
 
 /**
@@ -19,6 +20,10 @@ import { cutFromSearch, hiddenInSearch, hidesVersion, queryIsHidden, searchCuts,
  * plainest sign there is that something is being kept from view. So a page that loses results
  * is topped up from the ones after it before Discord ever sees it, and the next page is asked
  * for from where this one really ended, not from where Discord thinks it did.
+ *
+ * Those are extra searches sent to Discord, sometimes dozens for one page, so this is off
+ * unless it is asked for. Without it hidden results are still taken out, on the dispatch, and
+ * a page can just be short.
  *
  * Done at the request, not on the dispatch: by the dispatch the page has already been fetched,
  * and there is no asking for more.
@@ -617,7 +622,7 @@ export function startSearchFill() {
         // The property itself is replaced: `fetch` calls it as this.makeRequest, which a
         // wrapper put anywhere else would never see.
         proto.makeRequest = function (this: any, opts: any) {
-            if (!searchFiltering()) return original.call(this, opts);
+            if (!settings.store.fillSearch || !searchFiltering()) return original.call(this, opts);
             if (!tabs) return fill(this, opts, original, LEGACY, null).catch(e => fallback(e, this, opts, original, LEGACY));
 
             const names = Object.keys(this.payload?.tabs ?? {});

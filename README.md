@@ -3,8 +3,9 @@
 Custom plugins for [Vencord](https://vencord.dev).
 
 > [!NOTE]
-> Everything here is **client side only** — it changes what *your* Discord looks like.
-> Nothing is deleted, nothing is sent to Discord, and nobody else can see any of it.
+> These plugins change what *your* Discord looks like. What you hide, change or fake is never
+> sent to Discord, and nobody else can see it.
+> [A few features do use Discord's own requests](#what-reaches-discord).
 
 ## Plugins
 
@@ -161,6 +162,33 @@ Then reload Discord with <kbd>Ctrl</kbd>+<kbd>R</kbd>.
 
 Delete the plugin folders from `src/userplugins` and run `pnpm build` again. To remove
 Vencord itself, run `pnpm uninject` from the `Vencord` folder.
+
+## What reaches Discord
+
+Nothing you hide, change or fake does. Fake messages and calls are also checked for on every
+request Discord's app makes: reacting to one, pinning it, deleting it or reading past it never
+sends its ID. If that check cannot be put in place, they are not shown.
+
+Some features need something from Discord, and ask for it the way its app does:
+
+| When | What is asked for |
+| --- | --- |
+| You unhide messages, or move a chat's time | The chat you have open, again |
+| A chat's loading is stuck on blocked messages (Performance) | The next older messages, as if you had scrolled |
+| You steal a profile, or Discord starts while you wear one | That profile and its recent activity |
+| You open Collectibles in Inspect Profiles | The shop and its pictures |
+| You press Message (Bookmarks and Quiet DMs) | To open that DM |
+| You restart with Quick Restart | A new connection, as on launch |
+| You are in a call (Call Length) | When the call began |
+
+Two more can be noticed, so they are **off unless you turn them on**:
+
+- **Fill search pages** (Hide Messages) sends extra searches, sometimes dozens for one page.
+- **Leave the call when you switch while sharing** (Inspect Profiles) really leaves it, and
+  everyone in the call sees that.
+
+[Cloud Sync](plugins/cloudSync) does not use Discord. When you press its buttons, it sends what
+you chose to sync to its own server, under your code.
 
 ## If something goes wrong
 

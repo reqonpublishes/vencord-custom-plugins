@@ -22,6 +22,8 @@ password, so treat the code like one.
 **Sync** — puts this computer and the cloud together. What you added, changed or took off on
 each is kept. Press it on one device and then on the other, and both have everything.
 
+**Upload** and **Download** are under **Replace everything instead**, and ask first.
+
 **Upload** — makes the cloud match this computer, whatever is there.
 
 **Download** — makes this computer match the cloud, whatever is here.
@@ -64,8 +66,7 @@ never costs you something the phone was keeping.
 
 ## Is this safe?
 
-It is as client-side as the rest of these plugins. Nothing is sent to Discord, no Discord
-API is called, and nothing here is visible to anyone else on Discord. The only thing that
+Nothing is sent to Discord, no Discord API is called, it is not tied to your Discord account, and nothing here is visible to anyone else on Discord. The only thing that
 leaves your computer is the data you asked to share, stored under your code.
 
 > [!IMPORTANT]

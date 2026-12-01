@@ -6,7 +6,7 @@
 
 import { Settings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
-import { React, showToast } from "@webpack/common";
+import { Alerts, React, showToast } from "@webpack/common";
 
 import { CheckIcon, CloudDownIcon, CloudUpIcon, CopyIcon, EyeIcon, EyeOffIcon, IconComponent, LinkIcon, RefreshIcon } from "./icons";
 import { Last, PARTS, settings } from "./settings";
@@ -36,15 +36,17 @@ const skippedLine = (skipped: string[]) =>
     skipped.length ? ` Skipped ${skipped.join(", ")}: "Keep after restart" is off.` : "";
 
 /** One of the two directions, as a card you press */
-function Way({ icon: Icon, name, detail, disabled, onClick }: {
+function Way({ icon: Icon, name, detail, main, disabled, onClick }: {
     icon: IconComponent;
     name: string;
     detail: string;
+    /** the one to reach for */
+    main?: boolean;
     disabled: boolean;
     onClick(): void;
 }) {
     return (
-        <button className={cl("way")} disabled={disabled} onClick={onClick}>
+        <button type="button" className={cl("way", main ? "way-main" : "")} disabled={disabled} onClick={onClick}>
             <div className={cl("tile")}>
                 <Icon height={20} width={20} />
             </div>
@@ -56,11 +58,25 @@ function Way({ icon: Icon, name, detail, disabled, onClick }: {
     );
 }
 
+/** What Upload and Download each throw away, said before they do */
+const REPLACES = {
+    up: {
+        title: "Replace what is in the cloud?",
+        body: "The cloud will match this computer, for everything picked under What to sync. Changes from your phone that are not on this computer are lost. To keep both, use Sync.",
+        confirmText: "Upload"
+    },
+    down: {
+        title: "Replace what is on this computer?",
+        body: "This computer will match the cloud, for everything picked under What to sync. Changes made here that are not in the cloud are lost. To keep both, use Sync.",
+        confirmText: "Download"
+    }
+};
+
 /**
- * The code, the two directions, and the one line that says what happened.
+ * The code, Sync, and the one line that says what happened.
  *
- * Syncing to the cloud and syncing from it are deliberately separate, and neither happens
- * on its own. Syncing in the background means the moment you hide something on one device
+ * Sync keeps what changed on both sides, so it is the one to reach for. Upload and Download
+ * each throw one side away, so they are folded away and ask first. None of it happens on its own. Syncing in the background means the moment you hide something on one device
  * it is decided for the other, and a mistake spreads before you have noticed it. A button
  * pressed is a decision.
  */
@@ -111,6 +127,32 @@ export function SyncPanel() {
         }
     };
 
+    // The only way back to what is in the cloud is the code, and the phone still has the old
+    // one, so a code that works is not swapped for another without being asked about.
+    const newCode = () => {
+        const make = () => {
+            settings.store.link = makeCode();
+            setSaid({ text: "New code made. Put the same code into Sync on your phone.", kind: "good" });
+        };
+
+        if (!ready) return make();
+
+        Alerts.show({
+            title: "Make a new code?",
+            body: "This computer and your phone stop syncing until your phone has the new code too. What is in the cloud stays under the old code, so copy that first if you may want it.",
+            confirmText: "Make a New Code",
+            cancelText: "Cancel",
+            onConfirm: make
+        });
+    };
+
+    const [more, setMore] = React.useState(false);
+    const replace = (which: "up" | "down") => Alerts.show({
+        ...REPLACES[which],
+        cancelText: "Cancel",
+        onConfirm: () => void run(which)
+    });
+
     // The code works like a password, so it is dots until asked for - and stays dots while the
     // screen is shared, whatever was asked.
     const [shown, setShown] = React.useState(false);
@@ -136,7 +178,7 @@ export function SyncPanel() {
                     <div className={cl("row-text")}>
                         <div className={cl("row-name")}>Sync code</div>
                         <div className={cl("row-detail")}>
-                            Use the same code on your phone.
+                            {ready ? "Use the same code on your phone. Keep it private, like a password." : "Make a code here, or paste the one from your phone."}
                         </div>
                     </div>
                     <div className={cl("state", ready ? "state-on" : "")}>
@@ -152,7 +194,7 @@ export function SyncPanel() {
                         aria-label="Sync code"
                         className={cl("input", bad ? "input-bad" : "")}
                         value={held}
-                        placeholder="Paste the code from your phone, or make a new one"
+                        placeholder="Paste your code"
                         onChange={e => {
                             // a whole link pasted from an older version becomes its code
                             settings.store.link = codeOf(e.currentTarget.value);
@@ -169,12 +211,9 @@ export function SyncPanel() {
                     </IconButton>
                     <IconButton
                         icon={RefreshIcon}
-                        variant="secondary"
+                        variant={held ? "secondary" : "primary"}
                         disabled={!!busy}
-                        onClick={() => {
-                            settings.store.link = makeCode();
-                            setSaid({ text: "New code made. Put the same code into Sync on your phone.", kind: "good" });
-                        }}
+                        onClick={newCode}
                     >
                         {held ? "New Code" : "Make a Code"}
                     </IconButton>
@@ -183,6 +222,7 @@ export function SyncPanel() {
 
             <div className={cl("main-way")}>
                 <Way
+                    main
                     icon={RefreshIcon}
                     name={busy === "sync" ? "Syncing..." : "Sync"}
                     detail={ready ? lastLine(lastSync, "Keeps what changed on both") : "Needs a code first"}
@@ -191,27 +231,32 @@ export function SyncPanel() {
                 />
             </div>
 
-            <div className={cl("ways")}>
-                <Way
-                    icon={CloudUpIcon}
-                    name={busy === "up" ? "Uploading..." : "Upload"}
-                    detail={ready ? lastLine(lastUp, "Replace what is in the cloud") : "Needs a code first"}
-                    disabled={!ready || !!busy}
-                    onClick={() => run("up")}
-                />
-                <Way
-                    icon={CloudDownIcon}
-                    name={busy === "down" ? "Downloading..." : "Download"}
-                    detail={ready ? lastLine(lastDown, "Replace what is here") : "Needs a code first"}
-                    disabled={!ready || !!busy}
-                    onClick={() => run("down")}
-                />
-            </div>
-
             {said && <div className={cl("said", "said-" + said.kind)}>{said.text}</div>}
 
             <div className={cl("group-title")}>What to sync</div>
             <WhatToSync />
+
+            <button type="button" className={cl("show-all")} aria-expanded={more} onClick={() => setMore(open => !open)}>
+                {more ? "Hide Upload and Download" : "Replace everything instead"}
+            </button>
+            {more && (
+                <div className={cl("ways")}>
+                    <Way
+                        icon={CloudUpIcon}
+                        name={busy === "up" ? "Uploading..." : "Upload"}
+                        detail={ready ? lastLine(lastUp, "Replace what is in the cloud") : "Needs a code first"}
+                        disabled={!ready || !!busy}
+                        onClick={() => replace("up")}
+                    />
+                    <Way
+                        icon={CloudDownIcon}
+                        name={busy === "down" ? "Downloading..." : "Download"}
+                        detail={ready ? lastLine(lastDown, "Replace what is here") : "Needs a code first"}
+                        disabled={!ready || !!busy}
+                        onClick={() => replace("down")}
+                    />
+                </div>
+            )}
         </Panel>
     );
 }

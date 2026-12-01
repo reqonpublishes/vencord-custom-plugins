@@ -7,6 +7,7 @@
 import { Logger } from "@utils/Logger";
 import { ChannelStore, Flux, FluxDispatcher, MessageCache, MessageStore, SelectedChannelStore, UserStore } from "@webpack/common";
 
+import { guarded, noteFake, UNGUARDED } from "./guard";
 import { saved } from "./saved";
 import { settings } from "./settings";
 
@@ -102,7 +103,8 @@ const disk = saved<[string, FakeMessage[]][] | Record<string, FakeMessage[]>>({
 });
 
 const { save } = disk;
-export const { invalidate, problem } = disk;
+export const { invalidate } = disk;
+export const problem = () => running && !guarded() ? UNGUARDED : disk.problem();
 
 /**
  * Read the list if it has not been, or null when it is already here - not waiting is what
@@ -220,6 +222,9 @@ export function clearAll() {
  * other message, so anything reading it afterwards finds exactly what it expects.
  */
 function rawMessage(one: FakeMessage) {
+    // Nothing gets on screen without coming through here, so the guard always knows it first
+    noteFake(one.id, () => removeMessage(one.channelId, one.id));
+
     const author: any = UserStore.getUser(one.authorId);
     const me: any = UserStore.getCurrentUser();
 
@@ -342,6 +347,8 @@ function settle(channelId: string) {
 
 /** Show one straight away, rather than waiting for the channel to be opened again */
 function showNow(one: FakeMessage) {
+    if (!guarded()) return;
+
     try {
         FluxDispatcher.dispatch({
             type: "MESSAGE_CREATE",
@@ -418,8 +425,9 @@ export function interceptor(action: any) {
     if (action?.type !== "LOAD_MESSAGES_SUCCESS") return false;
     if (action[SYNTHETIC]) return false;
 
-    // Switched off: a chat that reloads now should come back exactly as Discord has it.
-    if (!running) return false;
+    // Switched off: a chat that reloads now should come back exactly as Discord has it. The
+    // same goes while what is fake cannot be kept from reaching Discord.
+    if (!running || !guarded()) return false;
 
     try {
         const { channelId } = action;
@@ -554,7 +562,7 @@ const pageEnds = new Map<string, Map<number, bigint>>();
  * all go on the first page.
  */
 function addToSearch(action: any) {
-    if (!running || !added.size || !Array.isArray(action?.data)) return;
+    if (!running || !added.size || !Array.isArray(action?.data) || !guarded()) return;
 
     try {
         for (const result of action.data) {
@@ -667,6 +675,8 @@ export function showLoaded(open?: string | null) {
  * in, and nothing needed: the interceptor adds them when the conversation is opened.
  */
 function slipIn(channelId: string, list: FakeMessage[]) {
+    if (!guarded()) return;
+
     try {
         let cache: any = (MessageCache as any).get?.(channelId);
         if (!cache?.ready) return;
