@@ -85,6 +85,7 @@ export default definePlugin({
     name: "FakeTime",
     description: "Move a conversation, or part of one, to another time.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
+    enabledByDefault: true,
 
     settings,
 

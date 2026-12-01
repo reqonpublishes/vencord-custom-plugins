@@ -166,6 +166,7 @@ export default definePlugin({
     name: "FakeMessages",
     description: "Add messages nobody sent.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
+    enabledByDefault: true,
 
     settings,
 

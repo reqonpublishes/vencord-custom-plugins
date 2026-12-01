@@ -69,6 +69,7 @@ export default definePlugin({
     name: "FakeNotifications",
     description: "Set the numbers on your request badges.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
+    enabledByDefault: true,
 
     settings,
 

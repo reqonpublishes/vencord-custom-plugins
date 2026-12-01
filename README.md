@@ -38,8 +38,13 @@ and click the download button — the **⤓** at the top right of the file.
 
 **2.** Double-click the downloaded file.
 
-**3.** Follow the prompts. When it finishes, open Discord →
-**Settings → Vencord → Plugins** → switch on the ones you want. They are listed under the names in the table above, without the spaces (`HideDMs`, `FakeCalls`, `CloudSync`...).
+**3.** Follow the prompts. When it finishes, open Discord. Every plugin here is already on, and
+**Settings → Vencord → Additional Settings** has all of them in one place, to switch off any you
+do not want. Right-click options show while you hold <kbd>Ctrl</kbd>; **Menu buttons** on that
+page changes it.
+
+If you had these plugins before, the ones you had off stay off. Turn on **PluginHub** in
+**Settings → Vencord → Plugins** to get that page.
 
 That's it.
 

@@ -147,6 +147,7 @@ export default definePlugin({
     name: "Bookmarks",
     description: "Bookmark profiles and find them again from Friends.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
+    enabledByDefault: true,
 
     settings,
 

@@ -173,8 +173,8 @@ popd
 echo.
 echo   All done.
 echo.
-echo   Start Discord, open Settings ^> Vencord ^> Plugins, search for
-echo   the ones you want - HideMessages, FakeMessages, CloudSync and the rest.
+echo   Start Discord. On a new install every plugin is already on:
+echo   Settings ^> Vencord ^> Additional Settings has all of them.
 echo.
 pause
 exit /b 0
