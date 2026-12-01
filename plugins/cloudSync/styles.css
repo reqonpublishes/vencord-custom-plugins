@@ -65,6 +65,12 @@
     border-color: var(--status-danger, #f23f43);
 }
 
+/* Sync, the one to reach for, on a row of its own */
+.vc-sync-main-way {
+    display: grid;
+    margin-bottom: 8px;
+}
+
 /* the two directions, side by side and the same size so neither reads as the default */
 .vc-sync-ways {
     display: grid;
