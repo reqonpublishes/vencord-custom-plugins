@@ -4,10 +4,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { del, get, set } from "@api/DataStore";
+import { Logger } from "@utils/Logger";
 import { GuildStore, IconUtils, SortedGuildStore, UserStore } from "@webpack/common";
 
+import { saved } from "./saved";
 import { settings } from "./settings";
+
+const logger = new Logger("HideServers");
 
 const KEY = "HideServers_Hidden";
 
@@ -27,76 +30,29 @@ export const names = () => [...hidden.entries()];
 let changed = 0;
 export const changes = () => changed;
 
-let saveQueued = false;
+const disk = saved<[string, string][] | Record<string, string>>({
+    key: KEY,
+    logger,
+    keeps: () => settings.store.persist,
+    take(stored) {
+        hidden = new Map([...(Array.isArray(stored) ? stored : Object.entries(stored)), ...hidden]);
+        changed++;
+        paint();
+    },
+    current: () => [...hidden],
+    clear: () => void (hidden = new Map())
+});
 
-/**
- * Write the list down, once, after whatever is changing it has finished.
- *
- * Asked for on every change, and a change to fifty things asks fifty times. They are folded
- * into one write of how things ended up.
- */
 function save() {
     changed++;
-
-    if (saveQueued || !settings.store.persist) return;
-
-    saveQueued = true;
-    queueMicrotask(() => {
-        saveQueued = false;
-        if (settings.store.persist) set(KEY, [...hidden]);
-    });
+    disk.save();
 }
 
-/**
- * Whether what is in memory is what is on disk.
- *
- * Read once, then trusted: switching the plugin off and on again should not go back to disk
- * for a list it is already holding. Only something writing to disk behind its back - a sync
- * from the cloud - makes it worth reading again.
- */
-let loaded = false;
-export const isLoaded = () => loaded;
+export const { load, isLoaded, invalidate, problem } = disk;
 
-/**
- * The read in progress, so a second start while the first is still waiting on the disk waits
- * for the same read instead of taking the list as loaded before it is. `reads` tells a read
- * that was overtaken - a sync landing meanwhile - so it does not write over the newer one.
- */
-let loading: Promise<void> | null = null;
-let reads = 0;
-
-export function invalidate() {
-    loaded = false;
-    loading = null;
-    reads++;
-}
-
-export function load(): Promise<void> {
-    if (loaded) return Promise.resolve();
-    if (loading) return loading;
-
-    const mine = ++reads;
-    loading = (async () => {
-        try {
-            // Nothing on disk to read when it is not being kept, and what is in memory is
-            // the only copy there is.
-            const stored = settings.store.persist ? await get<[string, string][] | Record<string, string>>(KEY) : null;
-            if (mine !== reads) return;
-
-            if (stored) hidden = Array.isArray(stored) ? new Map(stored) : new Map(Object.entries(stored));
-            loaded = true;
-        } finally {
-            if (mine === reads) loading = null;
-        }
-    })();
-
-    return loading;
-}
-
-/** Called when the persist setting is switched off, so nothing is left behind on disk */
-export function forgetSaved() {
-    del(KEY);
-}
+/** "Keep after restart" was switched on or off */
+export const keepSaved = disk.keep;
+export const forgetSaved = disk.forget;
 
 // ---------------------------------------------------------------- the list on screen
 

@@ -8,11 +8,12 @@ import { closeAllModals } from "@utils/modal";
 import { useForceUpdater } from "@utils/react";
 import { ChannelStore, NavigationRouter, React, UserStore } from "@webpack/common";
 
-import { ChatIcon, ChevronDownIcon, EyeIcon, EyeOffIcon } from "./icons";
+import { ChatIcon, ChevronDownIcon, EyeIcon, EyeOffIcon, StrikeIcon } from "./icons";
 import { placeOf } from "./places";
-import { clearAll, detailsFor, perChat, previewOf, restoreChat, showChannel, showMessage, showRange, showWhole, snapshotChat } from "./store";
+import { clearAll, detailsFor, everywhereSpans, everywhereWords, isOffSearch, perChat, previewOf, restoreChat, setOffSearch, setWords, showChannel, showMessage, showRange, showWhole, snapshotChat, Span, wordsOf } from "./store";
 import { cl,Empty, IconButton, Panel, RoundButton, Row, Rows } from "./ui";
 import { remember } from "./undo";
+import { WordChip } from "./WordsModal";
 
 /** Change one chat's hides so that Ctrl+Z puts it back */
 function undoable(channelId: string, label: string, run: () => void) {
@@ -24,8 +25,44 @@ function undoable(channelId: string, label: string, run: () => void) {
 /** Unhide everything, so that Ctrl+Z hides it all again */
 function unhideAll() {
     const before = perChat().map(({ channelId }) => [channelId, snapshotChat(channelId)] as const);
+    const everywhere = everywhereWords();
+    const spans = everywhereSpans();
     clearAll();
-    remember("Unhide All", () => before.forEach(([channelId, snap]) => restoreChat(channelId, snap)));
+    remember("Unhide All", () => {
+        before.forEach(([channelId, snap]) => restoreChat(channelId, snap));
+        if (everywhere.length) setEverywhere(everywhere, spans);
+    });
+}
+
+/** Change the words hidden in every chat, leaving each chat's own words as they are */
+function setEverywhere(words: string[], spans?: Record<string, Span>) {
+    setWords(null, { here: [], allowed: false, everywhere: words, spans: spans && Object.fromEntries(Object.entries(spans).map(([word, span]) => ["all|" + word, span])) });
+}
+
+/** Take one word off a list, so that Ctrl+Z puts it back */
+function unhideWord(channelId: string | null, word: string) {
+    if (channelId === null) {
+        const before = everywhereWords();
+        const spans = everywhereSpans();
+        setEverywhere(before.filter(one => one !== word));
+        remember("Unhide Word", () => setEverywhere(before, spans));
+        return;
+    }
+
+    const before = wordsOf(channelId);
+    setWords(channelId, { ...before, here: before.here.filter(one => one !== word) });
+    remember("Unhide Word", () => setWords(channelId, { ...wordsOf(channelId), here: before.here }));
+}
+
+/** Words on a list, each one taken off by clicking it */
+function WordList({ channelId, words, spans, onChange }: { channelId: string | null; words: string[]; spans: Record<string, Span>; onChange(): void; }) {
+    return (
+        <div className={cl("words")}>
+            {words.map(word => (
+                <WordChip key={word} word={word} span={spans[word]} onRemove={() => { unhideWord(channelId, word); onChange(); }} />
+            ))}
+        </div>
+    );
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -66,6 +103,8 @@ function Item({ image, name, time, text, unhide }: { image?: string | null; name
 /** What is hidden in one conversation, listed out */
 function Inside({ channelId, onChange }: { channelId: string; onChange(): void; }) {
     const { messages, ranges, since } = detailsFor(channelId);
+    const { here, allowed, spans } = wordsOf(channelId);
+    const hereSpans = Object.fromEntries(Object.entries(spans ?? {}).filter(([key]) => key.startsWith("here|")).map(([key, span]) => [key.slice(5), span]));
     const run = (action: () => void) => () => {
         action();
         onChange();
@@ -73,6 +112,13 @@ function Inside({ channelId, onChange }: { channelId: string; onChange(): void; 
 
     return (
         <div className={cl("inside")}>
+            {here.length > 0 && <WordList channelId={channelId} words={here} spans={hereSpans} onChange={onChange} />}
+            {allowed && (
+                <Item name="Words for every chat" text="Shown here" unhide={run(() => undoable(channelId, "Hide Words", () => setWords(channelId, { ...wordsOf(channelId), allowed: false })))} />
+            )}
+            {isOffSearch(channelId) && (
+                <Item name="Out of search" text="Its messages still show in the chat" unhide={run(() => undoable(channelId, "Show In Search", () => setOffSearch(channelId, false)))} />
+            )}
             {since && (
                 <Item name="Everything before" time={sentAt(since)} text="New messages still show" unhide={run(() => undoable(channelId, "Unhide Messages", () => showWhole(channelId)))} />
             )}
@@ -108,22 +154,40 @@ export function HiddenPanel() {
     const update = useForceUpdater();
     const [open, setOpen] = React.useState<string | null>(null);
     const places = perChat();
+    const everywhere = everywhereWords();
+    const count = places.length + (everywhere.length ? 1 : 0);
 
     return (
         <Panel
             title="Hidden messages"
-            count={places.length}
-            actions={places.length ? (
+            count={count}
+            actions={count ? (
                 <IconButton icon={EyeIcon} variant="secondary" onClick={() => { unhideAll(); update(); }}>Unhide All</IconButton>
             ) : undefined}
         >
-            {!places.length ? (
+            {!count ? (
                 <Empty icon={EyeOffIcon} title="Nothing hidden" text="Right-click a message and choose Hide Message, or a conversation to hide all of it." />
             ) : (
                 <Rows>
-                    {places.map(({ channelId, messages, ranges, whole }) => {
+                    {[
+                        ...everywhere.length ? [
+                            <div key="everywhere" className={cl("chat", open === "everywhere" ? "chat-open" : "")}>
+                                <Row
+                                    icon={StrikeIcon}
+                                    name="Every chat"
+                                    detail={plural(everywhere.length, "word")}
+                                    title={open === "everywhere" ? "Close" : "Show the words"}
+                                    onClick={() => setOpen(open === "everywhere" ? null : "everywhere")}
+                                >
+                                    <RoundButton icon={EyeIcon} label="Unhide All Words" onClick={() => { const before = everywhere, spans = everywhereSpans(); setEverywhere([]); remember("Unhide Words", () => setEverywhere(before, spans)); update(); }} />
+                                    <ChevronDownIcon className={cl("chevron")} height={18} width={18} />
+                                </Row>
+                                {open === "everywhere" && <div className={cl("inside")}><WordList channelId={null} words={everywhere} spans={everywhereSpans()} onChange={update} /></div>}
+                            </div>
+                        ] : [],
+                        ...places.map(({ channelId, messages, ranges, whole, words, search }) => {
                         const place = placeOf(channelId);
-                        const what = [whole && "Everything before a date", messages && plural(messages, "message"), ranges && plural(ranges, "stretch")].filter(Boolean).join(", ");
+                        const what = [whole && "Everything before a date", messages && plural(messages, "message"), ranges && plural(ranges, "stretch"), words && plural(words, "word"), search && "out of search"].filter(Boolean).join(", ").replace(/^./, c => c.toUpperCase());
                         const isOpen = open === channelId;
 
                         return (
@@ -143,7 +207,7 @@ export function HiddenPanel() {
                                 {isOpen && <Inside channelId={channelId} onChange={update} />}
                             </div>
                         );
-                    })}
+                    })]}
                 </Rows>
             )}
         </Panel>

@@ -16,7 +16,7 @@ import { EyeIcon, MailOffIcon } from "./icons";
 import { knownList } from "./known";
 import { place } from "./menu";
 import { settings } from "./settings";
-import { count, forgetFresh, hideChat, hideFresh, hideWaiting, hidJustNow, invalidate, isHidden, isLoaded, isWaiting, listNow, load, noteMessage, noteReal, pause, reapply, resume, setOn, showAll, showChat } from "./store";
+import { count, forgetFresh, hideChat, hideFresh, hideWaiting, hidJustNow, invalidate, isHidden, isLoaded, isWaiting, listNow, load, noteMessage, noteReal, pause, problem, reapply, resume, setOn, showAll, showChat } from "./store";
 import { About } from "./ui";
 import { done } from "./undo";
 
@@ -167,6 +167,9 @@ export default definePlugin({
     enabledByDefault: true,
 
     settings,
+
+    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    hubProblem: problem,
 
     /** One line for Additional Settings: how many are hidden */
     hubSummary() {

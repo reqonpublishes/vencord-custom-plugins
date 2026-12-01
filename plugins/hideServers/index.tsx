@@ -12,13 +12,14 @@ import definePlugin from "@utils/types";
 import { Channel, Guild } from "@vencord/discord-types";
 import { FluxDispatcher, Menu } from "@webpack/common";
 
-import { canHide, channelCount, hideChannel, invalidateChannels, isChannelHidden, loadChannels, showChannel, startChannels, stopChannels } from "./channels";
+import { canHide, channelCount, channelsProblem, hideChannel, invalidateChannels, isChannelHidden, loadChannels, showChannel, startChannels, stopChannels } from "./channels";
 import { EyeIcon, HashIcon, ServerIcon } from "./icons";
 import { knownList } from "./known";
 import { place } from "./menu";
 import { unwatchMutuals, watchMutuals } from "./mutuals";
 import { settings } from "./settings";
-import { count, forgetFresh, hideFresh, hideServer, invalidate, isHidden, isLoaded, listNow, load, showServer, start, stop } from "./store";
+import { count, forgetFresh, hideFresh, hideServer, invalidate, isHidden, isLoaded, listNow, load, problem, showServer, start, stop } from "./store";
+import { leaveOutHidden, setSwitcher } from "./switcher";
 import { About } from "./ui";
 import { done } from "./undo";
 
@@ -124,6 +125,25 @@ export default definePlugin({
 
     settings,
 
+    patches: [
+        {
+            // Where the quick switcher settles on its results, before picking the selected one
+            find: 'static displayName="QuickSwitcherStore"',
+            replacement: {
+                match: /\i=(\i);(?=var \i=\1,\i=\i;switch\(\i\)\{case \i\.\i\.USER_GLOBAL:)/,
+                replace: "$&$self.leaveOutHidden($1);"
+            }
+        }
+    ],
+
+    leaveOutHidden,
+
+    /** Everything but the quick switcher works without the patch, so switching on never waits for a reload */
+    patchesLive: () => true,
+
+    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    hubProblem: () => problem() || channelsProblem(),
+
     /** One line for Additional Settings: how many are hidden */
     hubSummary() {
         const parts = [count() && plural(count(), "server"), channelCount() && plural(channelCount(), "channel")].filter(Boolean);
@@ -171,6 +191,7 @@ export default definePlugin({
 
         start();
         startChannels();
+        setSwitcher(true);
         watchMutuals();
         FluxDispatcher.subscribe("CONNECTION_OPEN", afterConnect);
         FluxDispatcher.subscribe("GUILD_CREATE", onListChange);
@@ -194,6 +215,7 @@ export default definePlugin({
         // The bar goes back to how Discord has it; the list of what was hidden is kept.
         stop();
         stopChannels();
+        setSwitcher(false);
         known.giveBack(forgetFresh);
     }
 });

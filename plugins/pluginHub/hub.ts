@@ -80,6 +80,16 @@ export function summaryOf(entry: Entry): string {
     }
 }
 
+/** What is wrong with a plugin right now, in its own words. Empty when nothing is */
+export function problemOf(name: string): string {
+    try {
+        return pluginOf(name)?.hubProblem?.() || "";
+    } catch (e) {
+        logger.error(`Could not ask ${name} how it is`, e);
+        return "";
+    }
+}
+
 // Through the global rather than imported: importing the plugin manager from a plugin is a
 // circular dependency, and Vencord's own commons dodge it the same way.
 const PM = (): any => (window as any).Vencord?.Plugins;
@@ -104,18 +114,26 @@ export const isOn = (name: string) => !!pluginOf(name)?.started;
 export const isEnabled = (name: string) => !!Settings.plugins[name]?.enabled;
 
 /**
+ * The plugins Vencord had enabled when Discord loaded, which are the ones whose patches went
+ * in. Read once, as this file loads, before anything here can switch one on or off.
+ */
+const enabledAtLoad = new Set(Object.keys(Settings.plugins).filter(name => Settings.plugins[name]?.enabled));
+
+/**
  * Whether turning this on has to wait for Discord to restart.
  *
  * Only true of a plugin that works from inside Discord's own code and was off when Discord
  * loaded: that code can only be changed as it loads. One that was on at the time keeps its
  * changes in place and answers truthfully while stopped, so it switches like any other.
+ * A plugin can say for itself with patchesLive; one that does not is asked whether it was
+ * enabled at load, never assumed to need a restart just for being stopped.
  */
 export function needsRestart(name: string) {
     const plugin = pluginOf(name);
     if (!plugin?.patches?.length || plugin.started) return false;
 
     try {
-        return plugin.patchesLive ? !plugin.patchesLive() : true;
+        return plugin.patchesLive ? !plugin.patchesLive() : !enabledAtLoad.has(name);
     } catch {
         return true;
     }

@@ -7,7 +7,7 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { forgetSaved } from "./friends";
+import { forgetSaved, keepSaved } from "./friends";
 import { HiddenList } from "./HiddenList";
 import { startImplicit, stopImplicit } from "./implicit";
 import { menuChips } from "./ui";
@@ -55,7 +55,7 @@ export const settings = definePluginSettings({
         description: "Hidden friends stay hidden after a restart.",
         default: true,
         // switching it off should not leave the old list sitting on disk
-        onChange: (value: boolean) => void (value || forgetSaved("hide"))
+        onChange: (value: boolean) => value ? keepSaved("hide") : forgetSaved("hide")
     },
     hideImplicit: {
         type: OptionType.BOOLEAN,

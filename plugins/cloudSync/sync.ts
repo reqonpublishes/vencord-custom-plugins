@@ -8,7 +8,7 @@ import { Logger } from "@utils/Logger";
 
 import { Adapter, ADAPTERS, overlay } from "./adapters";
 import { isKept, isPluginEnabled, settings } from "./settings";
-import { codeOf, fetchShelf, isCode, sendShelf, Shelf } from "./shelf";
+import { codeOf, fetchShelf, isCode, recordOf, sendShelf, Shelf } from "./shelf";
 
 const logger = new Logger("CloudSync");
 
@@ -43,6 +43,20 @@ function code(): string {
     return held;
 }
 
+/** The buttons are in two places, and two syncs at once would work from each other's leftovers */
+let busy = false;
+
+async function alone<T>(run: () => Promise<T>): Promise<T> {
+    if (busy) throw new Error("A sync is already going");
+
+    busy = true;
+    try {
+        return await run();
+    } finally {
+        busy = false;
+    }
+}
+
 /**
  * Put what this client has onto the shelf.
  *
@@ -50,11 +64,11 @@ function code(): string {
  * something unhidden here does not come back on the next fetch - and everything it does not
  * own is left exactly as the phone wrote it.
  */
-export async function sendUp(): Promise<{ at: string | null; sent: string[]; skipped: string[]; }> {
+export const sendUp = () => alone(async (): Promise<{ at: string | null; sent: string[]; skipped: string[]; }> => {
     const where = code();
     const { shelf } = await fetchShelf(where);
 
-    const next: Shelf = { version: 1, from: "desktop", plugins: { ...shelf.plugins } };
+    const next: Shelf = { ...shelf, from: "desktop", plugins: { ...shelf.plugins } };
     const sent: string[] = [];
 
     for (const adapter of chosen()) {
@@ -62,13 +76,13 @@ export async function sendUp(): Promise<{ at: string | null; sent: string[]; ski
         if (!ours) continue;
 
         // Onto what is being sent rather than what was fetched: two plugins can share a record
-        next.plugins[adapter.shelfKey] = overlay(next.plugins[adapter.shelfKey] ?? {}, ours);
+        next.plugins[adapter.shelfKey] = overlay(recordOf(next.plugins[adapter.shelfKey]) ?? {}, ours);
         sent.push(adapter.label);
     }
 
     const at = await sendShelf(where, next);
     return { at, sent, skipped: notKept() };
-}
+});
 
 /**
  * Take what is on the shelf and make this client match it.
@@ -78,32 +92,40 @@ export async function sendUp(): Promise<{ at: string | null; sent: string[]; ski
  * the way up and everything it registered on the way down is rebuilt. Without it the new
  * data sits on disk while the old data is still on screen.
  */
-export async function bringDown(): Promise<{ at: string | null; applied: string[]; skipped: string[]; }> {
+export const bringDown = () => alone(async (): Promise<{ at: string | null; applied: string[]; skipped: string[]; }> => {
     const where = code();
     const { at, shelf } = await fetchShelf(where);
 
     const applied: string[] = [];
-    const touched: string[] = [];
+    const failed: string[] = [];
 
-    try {
-        for (const adapter of chosen()) {
-            const held = shelf.plugins?.[adapter.shelfKey];
-            if (!held || typeof held !== "object") continue;
+    for (const adapter of chosen()) {
+        const held = recordOf(shelf.plugins[adapter.shelfKey]);
+        if (!held) continue;
 
-            // Counted before the write finishes: one that fails part way may still have
-            // changed what is on disk, and has to be restarted onto it all the same.
-            touched.push(adapter.plugin);
-            await adapter.write(held);
+        try {
+            // Nothing of this plugin's in it: left exactly as it is, and not said to be synced
+            if (!await adapter.write(held)) continue;
             applied.push(adapter.label);
+        } catch (e) {
+            // One that cannot be saved is no reason to leave out the rest. Each is written in
+            // one go, so a failed one still has what it had.
+            logger.error("Could not save what was fetched for " + adapter.label, e);
+            failed.push(adapter.label);
+            continue;
         }
-    } finally {
-        // Even when a write fails, the ones already replaced are told - otherwise they keep
-        // showing the old data over a disk that now holds the new.
-        restart(touched);
+
+        // Straight after its own write, so there is next to no gap in which a change made
+        // here could save the old list over the new one.
+        restart([adapter.plugin]);
+    }
+
+    if (failed.length) {
+        throw new Error(`Could not save ${failed.join(", ")}.` + (applied.length ? ` Synced ${applied.join(", ")}.` : ""));
     }
 
     return { at, applied, skipped: notKept() };
-}
+});
 
 function restart(names: string[]) {
     // Through the global rather than imported - importing the plugin manager from a plugin

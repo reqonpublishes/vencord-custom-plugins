@@ -8,7 +8,7 @@ import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
 import { EditedPanel } from "./EditedPanel";
-import { forgetSaved } from "./edits";
+import { forgetSaved, keepSaved } from "./edits";
 import { hoverChoice, menuChips } from "./ui";
 
 export const settings = definePluginSettings({
@@ -44,7 +44,7 @@ export const settings = definePluginSettings({
         description: "Changed messages stay changed after a restart.",
         default: true,
         // switching it off should not leave the old list sitting on disk
-        onChange: (value: boolean) => void (value || forgetSaved())
+        onChange: (value: boolean) => value ? keepSaved() : forgetSaved()
     },
     clearAll: {
         type: OptionType.COMPONENT,
