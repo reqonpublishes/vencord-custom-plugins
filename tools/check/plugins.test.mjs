@@ -56,6 +56,91 @@ test("every plugin is on in a new install", async () => {
     }
 });
 
+/** Plugin Hub on a new install: its own defaults, and every plugin enabled and started */
+async function newInstall(change = {}) {
+    const hubSettings = {};
+    const plugins = { PluginHub: hubSettings };
+    const started = {};
+    const manager = {
+        plugins: started,
+        startPlugin: plugin => plugin.started = true,
+        stopPlugin: plugin => !(plugin.started = false),
+        startDependenciesRecursive: () => ({ restartNeeded: false, failures: [] })
+    };
+    const options = {
+        modules: {
+            "@api/Settings": {
+                Settings: { plugins },
+                migratePluginSettings() { },
+                definePluginSettings(def) {
+                    for (const [name, one] of Object.entries(def)) if ("default" in one) hubSettings[name] ??= one.default;
+                    return { store: hubSettings, use: () => hubSettings, def };
+                }
+            },
+            "@webpack/common": { Flux: {} }
+        },
+        globals: { window: { Vencord: { Plugins: manager }, addEventListener() { }, removeEventListener() { } } }
+    };
+
+    await loadPlugin("pluginHub/index.tsx", options);
+    Object.assign(hubSettings, change);
+
+    for (const folder of pluginFolders()) {
+        const { default: plugin } = await loadPlugin(`${folder}/index.tsx`);
+        if (plugin.name !== "PluginHub") plugins[plugin.name] = { enabled: plugin.enabledByDefault };
+        started[plugin.name] = { name: plugin.name, started: true };
+    }
+
+    const hub = await loadPlugin("pluginHub/hub.ts", options);
+    return { hub, hubSettings, on: () => Object.values(started).filter(one => one.started).map(one => one.name).sort() };
+}
+
+const FAKE_PLUGINS = ["FakeCalls", "FakeFriends", "FakeMessages", "FakeMod", "FakeNotifications", "FakeTime"];
+
+test("A new install: fakes are off, everything else is on, and so are the usual buttons", async () => {
+    const { hub, hubSettings, on } = await newInstall();
+    const all = on();
+
+    hub.applyOffList();
+    assert.deepEqual(on(), all.filter(name => !FAKE_PLUGINS.includes(name)));
+    assert.deepEqual([...hubSettings.shareSkip].sort(), FAKE_PLUGINS);
+    assert.deepEqual([hubSettings.menuButtons, hubSettings.hoverButtons], ["always", "ctrl"]);
+    assert.equal(hubSettings.shareProtection, true);
+
+    // one switched on stays on, and the lists do not change each other
+    assert.equal(hub.setOn("FakeCalls", true), "done");
+    hub.applyOffList();
+    assert.ok(on().includes("FakeCalls"));
+    assert.ok(hubSettings.shareSkip.includes("FakeCalls"));
+    assert.ok(hub.FAKES.includes("FakeCalls"));
+});
+
+test("A new install's choices never replace ones already made", async () => {
+    const { hub, on } = await newInstall({ off: ["HideDMs"] });
+    const all = on();
+    hub.applyOffList();
+    assert.deepEqual(on(), all.filter(name => name !== "HideDMs"));
+});
+
+test("Turn On brings back what was on, and never fakes nobody turned on", async () => {
+    const { hub, on } = await newInstall();
+    hub.applyOffList();
+    const usual = on();
+
+    const { remember } = hub.flipAll([]);
+    assert.ok(!on().some(name => name.startsWith("Hide") || name.startsWith("Inspect")));
+    hub.flipAll(remember);
+    assert.deepEqual(on(), usual);
+
+    hub.flipAll([]);
+    hub.flipAll([]);
+    assert.deepEqual(on(), usual, "with nothing to bring back");
+
+    hub.setOn("FakeTime", true);
+    hub.flipAll(hub.flipAll([]).remember);
+    assert.ok(on().includes("FakeTime"), "one that was on comes back");
+});
+
 // ---------------------------------------------------------------- the shared storage helper
 
 async function list(disk, options = {}) {

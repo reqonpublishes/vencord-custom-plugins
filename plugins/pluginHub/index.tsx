@@ -14,7 +14,7 @@ import { closeAllModals } from "@utils/modal";
 import definePlugin, { OptionType } from "@utils/types";
 import { SettingsRouter } from "@webpack/common";
 
-import { applyOffList } from "./hub";
+import { applyOffList, FAKES } from "./hub";
 import HubPage from "./HubPage";
 import { TuneIcon } from "./icons";
 import { onProtectionChange, pageHidden, refresh, startProtection, stopProtection } from "./protect";
@@ -39,10 +39,10 @@ export const settings = definePluginSettings({
         default: [] as string[]
     },
     // Which plugins are switched off from this page. Vencord still has them as enabled, so
-    // they are stopped again on every start rather than never loaded.
+    // they are stopped again on every start rather than never loaded. The fake ones start off.
     off: {
         type: OptionType.CUSTOM,
-        default: [] as string[]
+        default: [...FAKES]
     },
     shareProtection: {
         type: OptionType.BOOLEAN,
@@ -99,16 +99,17 @@ export const settings = definePluginSettings({
         description: "Plugins turned on for the share go back off when it ends.",
         default: true
     },
-    // Plugins left alone during a share. Picked on the Additional Settings page.
+    // Plugins left alone during a share: on if they were on, off if they were off. Picked on
+    // the Additional Settings page.
     shareSkip: {
         type: OptionType.CUSTOM,
-        default: [] as string[],
+        default: [...FAKES],
         onChange: () => refresh()
     },
     // When the plugins' right-click entries show: "always", "ctrl" or "never". Chosen on the page.
     menuButtons: {
         type: OptionType.CUSTOM,
-        default: "ctrl" as "always" | "ctrl" | "never",
+        default: "always" as "always" | "ctrl" | "never",
         onChange: () => publishMenuMode()
     },
     // When the buttons in the bar above a message show, the same three ways
@@ -135,7 +136,7 @@ export const settings = definePluginSettings({
  * gone, the choice is gone and each plugin's own takes over.
  */
 export function publishMenuMode(on = true) {
-    (window as any).vcMenuMode = on ? settings.store.menuButtons ?? "ctrl" : undefined;
+    (window as any).vcMenuMode = on ? settings.store.menuButtons ?? "always" : undefined;
     (window as any).vcHoverMode = on ? settings.store.hoverButtons ?? "ctrl" : undefined;
     (window as any).vcUndoOff = on && settings.store.undo === false;
 }

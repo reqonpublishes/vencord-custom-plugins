@@ -38,10 +38,12 @@ and click the download button — the **⤓** at the top right of the file.
 
 **2.** Double-click the downloaded file.
 
-**3.** Follow the prompts. When it finishes, open Discord. Every plugin here is already on, and
-**Settings → Vencord → Additional Settings** has all of them in one place, to switch off any you
-do not want. Right-click options show while you hold <kbd>Ctrl</kbd>; **Menu buttons** on that
-page changes it.
+**3.** Follow the prompts. When it finishes, open Discord. Every plugin is already enabled, and
+**Settings → Vencord → Additional Settings** has all of them in one place. Inspect, Hide and the
+tools start on. **The Fake plugins start off**: switch on the ones you want there, with no reload.
+
+Right-click options always show, and the buttons above a message show while you hold
+<kbd>Ctrl</kbd>. Both can be changed on that page.
 
 If you had these plugins before, the ones you had off stay off. Turn on **PluginHub** in
 **Settings → Vencord → Plugins** to get that page.

@@ -11,6 +11,18 @@ plugins in one place, each with an on/off switch.
 > is only stopped, which is why it can be switched back on without restarting Discord. It
 > stays off across restarts until you turn it on here.
 
+## How it starts
+
+| | |
+| --- | --- |
+| **On** | Everything under Inspect, Hide and Tools |
+| **Off** | Everything under Fake. Switch on the ones you want; none of them needs a reload |
+| **Menu buttons** | Always |
+| **Hover buttons** | Holding Ctrl |
+| **Screen Share Protection** | On, for everything under Inspect and Hide |
+
+This is only for choices you have not made yet. Anything already saved stays as it is.
+
 ## Using it
 
 Open Discord's settings → **Vencord** → **Additional Settings**.
@@ -18,17 +30,21 @@ Open Discord's settings → **Vencord** → **Additional Settings**.
 | | |
 | --- | --- |
 | **Turn Off** | Turns off every plugin that changes what you see, so you are looking at your real friends, messages, calls, DMs, servers and badges |
-| **Turn On** | Brings back the ones that were on when you pressed Turn Off |
+| **Turn On** | Brings back the ones that were on when you pressed Turn Off. If there are none to bring back, it turns on Inspect and Hide, not Fake |
 | **The switch on a row** | Turns that one plugin off or on |
 | **The cog on a row** | Opens that plugin's settings |
 | **Tweaks** | The small fixes and extras - Quick Restart, Performance, Call Length, Undo - folded into one row; open it to switch them |
-| **To Cloud / From Cloud** | The two [Cloud Sync](../cloudSync) buttons, once you have a sync code |
+| **Sync** | [Cloud Sync](../cloudSync)'s Sync, once you have a sync code |
 
 ## Screen Share Protection
 
-On by default. While you share your screen, every plugin here is switched on, including the
-ones you had turned off, so your real DMs, friends and messages are not on the stream. When
-you stop sharing, everything goes back to how you had it.
+On by default. While you share your screen, everything under Inspect and Hide is switched on,
+including the ones you had turned off, so your real DMs, friends and messages are not on the
+stream. When you stop sharing, everything goes back to how you had it.
+
+The Fake plugins are left as they are: off stays off, and one you had on stays on rather than
+showing what it covers in the middle of a share. Choose which plugins are switched on under
+**Turn on while sharing**.
 
 It also counts **Streamer Mode** as sharing. Discord can turn Streamer Mode on by itself when
 it sees OBS or another recorder running (Discord's settings, under Streamer Mode), which is how
