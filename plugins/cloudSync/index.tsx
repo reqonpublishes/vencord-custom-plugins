@@ -22,6 +22,7 @@ export default definePlugin({
     name: "CloudSync",
     description: "Sync these plugins with your phone using one private code.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
+    enabledByDefault: true,
 
     settings,
 
