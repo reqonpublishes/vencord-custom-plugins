@@ -126,7 +126,7 @@ const BUTTON_CHOICES: { value: "always" | "ctrl" | "never"; label: string; }[] =
 
 function ButtonChoice({ setting, icon: Icon, name, detail }: { setting: "menuButtons" | "hoverButtons"; icon: IconComponent; name: string; detail: string; }) {
     const values = settings.use([setting]);
-    const current = values[setting] ?? "ctrl";
+    const current = values[setting] ?? (setting === "menuButtons" ? "always" : "ctrl");
 
     return (
         <div className={cl("item")}>

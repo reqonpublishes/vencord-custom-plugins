@@ -173,8 +173,9 @@ popd
 echo.
 echo   All done.
 echo.
-echo   Start Discord. On a new install every plugin is already on:
-echo   Settings ^> Vencord ^> Additional Settings has all of them.
+echo   Start Discord, and open Settings ^> Vencord ^> Additional Settings.
+echo   On a new install everything is on but the Fake plugins, which you
+echo   can switch on there.
 echo.
 pause
 exit /b 0
