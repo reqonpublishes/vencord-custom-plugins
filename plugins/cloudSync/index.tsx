@@ -13,7 +13,7 @@ import definePlugin from "@utils/types";
 import { CloudIcon } from "./icons";
 import { settings } from "./settings";
 import { codeOf } from "./shelf";
-import { bringDown, sendUp } from "./sync";
+import { bringDown, sendUp, syncNow } from "./sync";
 import { About } from "./ui";
 
 migratePluginSettings("CloudSync", "CustomPluginSync");
@@ -33,14 +33,16 @@ export default definePlugin({
             note="Your data only goes to the shelf your code opens. Nothing is sent to Discord."
             steps={[
                 <>Make a code here, or type your own, then put the same code into <strong>Sync</strong> on your phone (or the other way round).</>,
-                <><strong>Sync to Cloud</strong> uploads what this computer has. <strong>Sync from Cloud</strong> replaces it with what is in the cloud.</>,
+                <><strong>Sync</strong> puts this computer and the cloud together, keeping what changed on each.</>,
+                <><strong>Upload</strong> makes the cloud match this computer. <strong>Download</strong> makes this computer match the cloud.</>,
                 <>Nothing syncs by itself. It only happens when you press a button.</>
             ]}
         />
     ),
 
-    // The two things the buttons do, by name - so a keybind, a script or another plugin can
-    // send or fetch without the settings page being open.
+    // What the buttons do, by name - so a keybind, a script or another plugin can sync
+    // without the settings page being open.
+    syncNow,
     sendUp,
     bringDown,
 

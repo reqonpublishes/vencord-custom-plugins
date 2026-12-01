@@ -50,6 +50,11 @@ export const settings = definePluginSettings({
         type: OptionType.COMPONENT,
         component: SyncPanel
     },
+    // When Sync last ran, and what it carried
+    lastSync: {
+        type: OptionType.CUSTOM,
+        default: null as Last | null
+    },
     // The sync code. Still called link because that is what older versions saved it as.
     // Edited from the panel above rather than as a row of its own, so it sits beside the
     // buttons that use it.

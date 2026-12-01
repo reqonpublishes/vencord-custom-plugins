@@ -35,14 +35,27 @@ export interface Shelf {
     /** set by whichever client last sent, for the line under the buttons */
     from?: string;
     plugins: Record<string, any>;
+    /**
+     * Set by a client that puts changes together, and dropped by one from before that. Without
+     * it, something missing here may only be something an older client never had.
+     */
+    merges?: boolean;
     [more: string]: any;
 }
 
 export interface Fetched {
     /** when the shelf was last written, as the server saw it */
     at: string | null;
+    /**
+     * Which copy this is, "none" for nothing there yet, or null from a server that does not
+     * say. Sending hands it back, and is refused if the shelf has changed since.
+     */
+    rev: string | null;
     shelf: Shelf;
 }
+
+/** Somebody else sent since the shelf was read. Nothing was changed: read it again and redo it */
+export class Changed extends Error { }
 
 /** A new one each time: what is sent is built on top of it */
 const empty = (): Shelf => ({ version: 1, plugins: {} });
@@ -93,7 +106,7 @@ export async function fetchShelf(code: string): Promise<Fetched> {
     if (!answer.status || answer.status >= 500) answer = await Native.request(addressOf(code), "GET");
 
     // Nothing there yet is an ordinary answer, not a failure: it is what a new link says.
-    if (answer.status === 404) return { at: null, shelf: empty() };
+    if (answer.status === 404) return { at: null, rev: "none", shelf: empty() };
     if (answer.status < 200 || answer.status >= 300) throw new Error(describe(answer));
 
     let body: any = null;
@@ -104,9 +117,10 @@ export async function fetchShelf(code: string): Promise<Fetched> {
     }
 
     const at = typeof body?.at === "string" ? body.at : null;
+    const rev = typeof body?.rev === "string" ? body.rev : null;
 
     // the server saying outright that nothing is there
-    if (recordOf(body) && body.data === null) return { at, shelf: empty() };
+    if (recordOf(body) && body.data === null) return { at, rev, shelf: empty() };
 
     // Anything else has to look like a shelf. Taking something unexpected for an empty one
     // would have the next send write over everything that is really there.
@@ -114,11 +128,21 @@ export async function fetchShelf(code: string): Promise<Fetched> {
     const plugins = recordOf(shelf?.plugins);
     if (!shelf || !plugins) throw new Error("The sync server answered with something unexpected, so nothing was changed");
 
-    return { at, shelf: { ...shelf, version: Number(shelf.version) || 1, plugins } };
+    return { at, rev, shelf: { ...shelf, version: Number(shelf.version) || 1, plugins } };
 }
 
-export async function sendShelf(code: string, shelf: Shelf): Promise<string | null> {
-    const answer = await Native.request(addressOf(code), "PUT", JSON.stringify(shelf));
+/**
+ * Send, as long as the shelf is still the copy it was made from.
+ *
+ * Which copy goes in the address, not a header. The part of this plugin that makes requests
+ * only updates when Discord restarts, so for a while it can be older than this, and an older
+ * one would leave a header out - and the send would go over whatever was there.
+ */
+export async function sendShelf(code: string, shelf: Shelf, rev: string | null): Promise<string | null> {
+    const only = rev === null ? "" : "?if=" + encodeURIComponent(rev);
+    const answer = await Native.request(addressOf(code) + only, "PUT", JSON.stringify(shelf));
+
+    if (answer.status === 412) throw new Changed("Another device kept syncing at the same time. Try again.");
     if (answer.status < 200 || answer.status >= 300) throw new Error(describe(answer));
 
     try {
@@ -131,6 +155,9 @@ export async function sendShelf(code: string, shelf: Shelf): Promise<string | nu
 
 /** A failure in words. Nought is not a status: it means the request never got anywhere. */
 function describe(answer: { status: number; text: string; }): string {
+    if (answer.status === 413) return "There is too much to sync: the cloud holds 512 KB per code";
+    if (answer.status === 429) return "Too many syncs in a row. Try again in a minute.";
+
     return answer.status
         ? "The sync server answered " + answer.status
         : "Could not reach the sync server - " + answer.text;

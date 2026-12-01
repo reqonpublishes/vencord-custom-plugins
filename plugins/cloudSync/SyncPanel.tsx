@@ -11,7 +11,7 @@ import { React, showToast } from "@webpack/common";
 import { CheckIcon, CloudDownIcon, CloudUpIcon, CopyIcon, EyeIcon, EyeOffIcon, IconComponent, LinkIcon, RefreshIcon } from "./icons";
 import { Last, PARTS, settings } from "./settings";
 import { codeOf, isCode, makeCode } from "./shelf";
-import { bringDown, sendUp } from "./sync";
+import { bringDown, sendUp, syncNow } from "./sync";
 import { cl, IconButton, Panel } from "./ui";
 
 const logger = new Logger("CloudSync");
@@ -65,34 +65,41 @@ function Way({ icon: Icon, name, detail, disabled, onClick }: {
  * pressed is a decision.
  */
 export function SyncPanel() {
-    const { link, lastUp, lastDown } = settings.use(["link", "lastUp", "lastDown"]);
+    const { link, lastSync, lastUp, lastDown } = settings.use(["link", "lastSync", "lastUp", "lastDown"]);
 
-    const [busy, setBusy] = React.useState<"" | "up" | "down">("");
+    const [busy, setBusy] = React.useState<"" | "sync" | "up" | "down">("");
     const [said, setSaid] = React.useState<{ text: string; kind: "good" | "bad"; } | null>(null);
 
     const held = codeOf(link ?? "");
     const ready = isCode(held);
     const bad = !!held && !ready;
 
-    const run = async (which: "up" | "down") => {
+    const run = async (which: "sync" | "up" | "down") => {
         setBusy(which);
         setSaid(null);
 
         try {
-            if (which === "up") {
+            if (which === "sync") {
+                const { synced, skipped } = await syncNow();
+                settings.store.lastSync = { at: Date.now(), what: synced };
+
+                const text = (synced.length ? "Synced: " + synced.join(", ") + "." : "Nothing to sync yet.") + skippedLine(skipped);
+                setSaid({ text, kind: "good" });
+                showToast({ text: "Synced", variant: "success" });
+            } else if (which === "up") {
                 const { sent, skipped } = await sendUp();
                 settings.store.lastUp = { at: Date.now(), what: sent };
 
-                const text = (sent.length ? "Synced to cloud: " + sent.join(", ") + "." : "Nothing to sync yet.") + skippedLine(skipped);
+                const text = (sent.length ? "Uploaded: " + sent.join(", ") + "." : "Nothing to upload yet.") + skippedLine(skipped);
                 setSaid({ text, kind: "good" });
-                showToast({ text: "Synced to cloud", variant: "success" });
+                showToast({ text: "Uploaded", variant: "success" });
             } else {
                 const { applied, skipped } = await bringDown();
                 settings.store.lastDown = { at: Date.now(), what: applied };
 
-                const text = (applied.length ? "Synced from cloud: " + applied.join(", ") + "." : "The cloud has nothing on this code yet.") + skippedLine(skipped);
+                const text = (applied.length ? "Downloaded: " + applied.join(", ") + "." : "The cloud has nothing on this code yet.") + skippedLine(skipped);
                 setSaid({ text, kind: "good" });
-                showToast({ text: "Synced from cloud", variant: "success" });
+                showToast({ text: "Downloaded", variant: "success" });
             }
         } catch (e) {
             const why = e instanceof Error ? e.message : String(e);
@@ -174,17 +181,27 @@ export function SyncPanel() {
                 </div>
             </div>
 
+            <div className={cl("main-way")}>
+                <Way
+                    icon={RefreshIcon}
+                    name={busy === "sync" ? "Syncing..." : "Sync"}
+                    detail={ready ? lastLine(lastSync, "Keeps what changed on both") : "Needs a code first"}
+                    disabled={!ready || !!busy}
+                    onClick={() => run("sync")}
+                />
+            </div>
+
             <div className={cl("ways")}>
                 <Way
                     icon={CloudUpIcon}
-                    name={busy === "up" ? "Syncing..." : "Sync to Cloud"}
-                    detail={ready ? lastLine(lastUp, "Upload from here") : "Needs a code first"}
+                    name={busy === "up" ? "Uploading..." : "Upload"}
+                    detail={ready ? lastLine(lastUp, "Replace what is in the cloud") : "Needs a code first"}
                     disabled={!ready || !!busy}
                     onClick={() => run("up")}
                 />
                 <Way
                     icon={CloudDownIcon}
-                    name={busy === "down" ? "Syncing..." : "Sync from Cloud"}
+                    name={busy === "down" ? "Downloading..." : "Download"}
                     detail={ready ? lastLine(lastDown, "Replace what is here") : "Needs a code first"}
                     disabled={!ready || !!busy}
                     onClick={() => run("down")}
