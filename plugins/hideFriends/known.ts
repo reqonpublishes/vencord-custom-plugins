@@ -5,6 +5,9 @@
  */
 
 import { get, set } from "@api/DataStore";
+import { Logger } from "@utils/Logger";
+
+import { tryUntil } from "./saved";
 
 /**
  * What was on a list the last time the plugin could see it.
@@ -18,7 +21,14 @@ import { get, set } from "@api/DataStore";
  * down an empty list before it has loaded would make everything look new afterwards.
  */
 export function knownList(key: string, current: () => string[] | null, stillHidden: (id: string) => boolean) {
+    const logger = new Logger(key.split("_")[0]);
+
     let known: Set<string> | null = null;
+
+    // Whether what was taken down last time has been read. Taking the list down before that
+    // would count everything new as already seen.
+    let ready = false;
+
     let loading: Promise<void> | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -39,8 +49,11 @@ export function knownList(key: string, current: () => string[] | null, stillHidd
      */
     function load() {
         loading ??= (async () => {
-            const stored = await get<string[]>(key);
-            if (Array.isArray(stored) && !known) known = new Set(stored);
+            await tryUntil(key, logger, () => true, async () => {
+                const stored = await get<string[]>(key);
+                if (Array.isArray(stored)) known = new Set(stored);
+            });
+            ready = true;
         })();
 
         return loading;
@@ -65,7 +78,7 @@ export function knownList(key: string, current: () => string[] | null, stillHidd
         lent = lent.filter(stillHidden);
         const borrowed = new Set(lent);
         known = new Set(now.filter(id => !borrowed.has(id)));
-        set(key, [...known]);
+        set(key, [...known]).catch(e => logger.error(`Could not save ${key}`, e));
     }
 
     /** The same, once a run of changes has settled, so a burst of them is one write */
@@ -89,7 +102,7 @@ export function knownList(key: string, current: () => string[] | null, stillHidd
      * the list down. Does nothing while Discord has not loaded the list yet.
      */
     function catchUp(hideNew: boolean, hide: (ids: string[]) => string[]) {
-        if (!current()) return;
+        if (!ready || !current()) return;
 
         // Screen Share Protection says so on the window, so this works without it installed
         const sharing = !!(window as any).vcShareHideNew;

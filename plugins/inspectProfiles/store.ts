@@ -4,7 +4,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { get, set } from "@api/DataStore";
+import { Logger } from "@utils/Logger";
+
+import { saved } from "./saved";
 
 /**
  * Everything a profile can be made to say.
@@ -87,22 +89,26 @@ const KEY = "InspectProfiles_State";
 
 let state: State = { profiles: {}, presets: {}, switcher: [] };
 
-let loading: Promise<void> | null = null;
+const disk = saved<State>({
+    key: KEY,
+    logger: new Logger("InspectProfiles"),
+    keeps: () => true,
+    take(stored) {
+        state = {
+            profiles: { ...stored.profiles, ...state.profiles },
+            presets: { ...stored.presets, ...state.presets },
+            switcher: [...new Set([...stored.switcher ?? [], ...state.switcher ?? []])]
+        };
+        version++;
+    },
+    current: () => state,
+    clear() {
+        state = { profiles: {}, presets: {}, switcher: [] };
+        version++;
+    }
+});
 
-/** Read once; after that memory is the copy. A second caller waits for the same read */
-export function load() {
-    loading ??= (async () => {
-        const stored = await get<State>(KEY);
-        if (stored) state = { profiles: stored.profiles ?? {}, presets: stored.presets ?? {}, switcher: stored.switcher ?? [] };
-    })();
-
-    return loading;
-}
-
-/** Told by Cloud Sync that the saved copy was replaced */
-export function invalidate() {
-    loading = null;
-}
+export const { load, invalidate, problem } = disk;
 
 export const asRecord = () => state;
 
@@ -124,8 +130,6 @@ export function onChange(listener: () => void) {
     return () => void listeners.delete(listener);
 }
 
-let saveQueued = false;
-
 function save() {
     version++;
     for (const listener of listeners) {
@@ -134,15 +138,7 @@ function save() {
         } catch { /* one listener failing is no reason to stop telling the rest */ }
     }
 
-    if (saveQueued) return;
-    saveQueued = true;
-
-    // Once per turn of the loop: a preset applied is a dozen fields, and a dozen writes of
-    // the same object is eleven too many.
-    setTimeout(() => {
-        saveQueued = false;
-        set(KEY, state);
-    }, 0);
+    disk.save();
 }
 
 // ---------------------------------------------------------------- profiles

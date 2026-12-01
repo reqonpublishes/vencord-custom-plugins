@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { del, get, set } from "@api/DataStore";
 import { Logger } from "@utils/Logger";
 import { Message } from "@vencord/discord-types";
 import { findByPropsLazy } from "@webpack";
-import { FluxDispatcher, MessageCache, MessageStore, SelectedChannelStore } from "@webpack/common";
+import { FluxDispatcher, MessageCache, MessageStore, SelectedChannelStore, UserStore } from "@webpack/common";
 
+import { saved } from "./saved";
 import { settings } from "./settings";
 
 /**
@@ -79,7 +79,20 @@ interface Stored {
     ranges: [string, Range[]][];
     /** channel id -> the cutoff it was hidden at */
     channels: [string, string][];
+    /** channel id -> words that hide a message there. Absent until words are first used. */
+    keywords?: [string, string[]][];
+    /** words that hide a message in every conversation */
+    globalWords?: string[];
+    /** conversations the words for everywhere leave alone */
+    allowedChats?: string[];
+    /** "<channel id or *>|<word>" -> the time frame that word hides in. PC only: the phone hides the word at any time. */
+    wordTimes?: [string, Span][];
+    /** conversations left out of search results, and nothing else. PC only. */
+    searchOff?: string[];
 }
+
+/** When a word hides messages, as two moments in ms; null leaves that end open */
+export type Span = [from: number | null, to: number | null];
 
 /**
  * Individually hidden message ids, grouped by channel.
@@ -112,6 +125,58 @@ let hiddenRanges = new Map<string, Range[]>();
 let hiddenChannels = new Map<string, string>();
 
 /**
+ * Words that hide a message in one conversation, as the phone keeps them: lower case, matched
+ * anywhere in the text, so "baby" catches "Baby" and "babyyy" alike.
+ */
+let keywords = new Map<string, string[]>();
+
+/** Words that hide a message in every conversation */
+let globalWords: string[] = [];
+
+/**
+ * Conversations the words for everywhere do not reach. The chat's own words still apply:
+ * letting a chat through is about the rules written for everywhere else.
+ */
+let allowedChats = new Set<string>();
+
+/**
+ * Time frames for words, keyed "<channel id>|<word>" for one chat's words and "*|<word>" for
+ * the ones for everywhere. A word with no entry hides at any time.
+ */
+let wordTimes = new Map<string, Span>();
+
+/**
+ * Conversations left out of search. Nothing in them is hidden in the chat itself: this is a
+ * filter on search, for finding what is left once the chats you are not after are out of it.
+ */
+let searchOff = new Set<string>();
+
+/**
+ * Chats left out of the search being looked at, from the Not In filter. Kept only for that
+ * search, never saved: it goes when the search is cleared.
+ */
+let searchExcluded = new Set<string>();
+
+/**
+ * Whether the saved list has the word fields. Until words are used on this computer or come
+ * from the phone, they are left out of it, so a sync from here cannot wipe the phone's.
+ */
+let wordsKnown = false;
+
+/**
+ * Messages hidden because of a word, per channel. Worked out from what each message says
+ * whenever it loads, arrives or is edited, never saved: a word is the rule, and these are
+ * only what it has caught so far.
+ */
+const wordHits = new Map<string, Set<string>>();
+
+/**
+ * Chats a new message was kept out of because of a word. It never reached Discord's copy of
+ * the chat, so taking the word away has to load the chat again to bring it back.
+ */
+const swallowed = new Set<string>();
+
+/**
  * Consecutive fully hidden pages per channel, reset as soon as one has something to show.
  *
  * Hiding a long stretch leaves the viewport underfull, so Discord pages backwards to fill
@@ -119,6 +184,9 @@ let hiddenChannels = new Map<string, string>();
  * very large channel it could keep going for a while, so it gets a ceiling.
  */
 const blankPages = new Map<string, number>();
+
+/** When a jump into a hidden chat's history was last turned into a load of its newest messages */
+const rescued = new Map<string, number>();
 
 /** ~300 messages of hidden stretch to page past before giving up on older history */
 const MAX_BLANK_PAGES = 6;
@@ -166,25 +234,254 @@ function inRanges(ranges: Range[] | undefined, id: string) {
  * what makes the channel read as untouched - no rows, no date separators, just the intro.
  */
 function isHidden(channelId: string, id: string) {
-    return !!hiddenMessages.get(channelId)?.has(id) || inRanges(hiddenRanges.get(channelId), id);
+    return !!hiddenMessages.get(channelId)?.has(id)
+        || inRanges(hiddenRanges.get(channelId), id)
+        || !!wordHits.get(channelId)?.has(id);
 }
 
-/** Whether this channel has anything hidden at all, wholesale or piecemeal */
+/** Whether this channel has anything hidden at all, wholesale, piecemeal or by its own words */
 export const hasHidesIn = (channelId: string) =>
     hiddenChannels.has(channelId)
     || !!hiddenMessages.get(channelId)?.size
-    || !!hiddenRanges.get(channelId)?.length;
+    || !!hiddenRanges.get(channelId)?.length
+    || !!keywords.get(channelId)?.length
+    || allowedChats.has(channelId);
+
+// ---------------------------------------------------------------- words
+
+interface Rule {
+    word: string;
+    span?: Span;
+}
+
+/** Every word that hides a message here, with its time frame: this chat's own, and the ones for everywhere unless it is let through */
+export function wordsFor(channelId: string): Rule[] {
+    const rules: Rule[] = [];
+    if (!allowedChats.has(channelId)) for (const word of globalWords) rules.push({ word, span: wordTimes.get("*|" + word) });
+    for (const word of keywords.get(channelId) ?? []) rules.push({ word, span: wordTimes.get(channelId + "|" + word) });
+    return rules;
+}
+
+/** A rule as one string, so two sets of them can be compared */
+const ruleKey = ({ word, span }: Rule) => `${word}|${span?.[0] ?? ""}|${span?.[1] ?? ""}`;
+
+/** When a message was sent, read off its id, which counts milliseconds from Discord's epoch */
+function sentAt(message: any): number {
+    try {
+        return Number(BigInt(message.id) >> 22n) + 1420070400000;
+    } catch {
+        const parsed = Date.parse(message?.timestamp);
+        return isNaN(parsed) ? Date.now() : parsed;
+    }
+}
+
+const inSpan = (span: Span | undefined, at: number) =>
+    !span || ((span[0] === null || at >= span[0]) && (span[1] === null || at <= span[1]));
+
+/** Whether anything here has to be looked at: something hidden, or a word that applies */
+const needsWork = (channelId: string) => hasHidesIn(channelId) || !!wordsFor(channelId).length;
+
+/**
+ * Everything a message shows as text: what it says, its link previews, and whatever it
+ * forwards. A word in any of them is a word on screen.
+ */
+function textOf(message: any): string {
+    const parts: unknown[] = [message?.content];
+
+    for (const embed of Array.isArray(message?.embeds) ? message.embeds : []) {
+        parts.push(embed?.title, embed?.rawTitle, embed?.description, embed?.rawDescription, embed?.author?.name, embed?.footer?.text);
+        for (const field of Array.isArray(embed?.fields) ? embed.fields : []) parts.push(field?.name, field?.value, field?.rawName, field?.rawValue);
+    }
+
+    for (const snapshot of message?.message_snapshots ?? message?.messageSnapshots ?? []) {
+        parts.push(snapshot?.message?.content);
+    }
+
+    return parts.filter(part => typeof part === "string" && part).join("\n").toLowerCase();
+}
+
+/** Case-insensitive and anywhere in the text, the same as on the phone */
+function matchesWord(channelId: string, message: any): boolean {
+    const words = wordsFor(channelId);
+    if (!words.length || !message) return false;
+
+    const text = textOf(message);
+    if (!text) return false;
+
+    const at = sentAt(message);
+    return words.some(({ word, span }) => inSpan(span, at) && text.includes(word));
+}
+
+function addHit(channelId: string, messageId: string) {
+    let ids = wordHits.get(channelId);
+    if (!ids) wordHits.set(channelId, ids = new Set());
+    ids.add(messageId);
+}
+
+/**
+ * Note whether a message is caught by a word, as it is now. Returns whether it is.
+ *
+ * The answer can change: an edit can bring a word in or take it out, so a message that no
+ * longer matches is let go as well as a new match being added.
+ */
+function judge(channelId: string, message: any): boolean {
+    if (!message?.id) return false;
+
+    if (matchesWord(channelId, message)) {
+        addHit(channelId, message.id);
+        return true;
+    }
+
+    const ids = wordHits.get(channelId);
+    if (ids?.delete(message.id) && !ids.size) wordHits.delete(channelId);
+    return false;
+}
+
+/**
+ * A reply shows the start of the message it answers. When that one is hidden by a word, the
+ * reply shows what Discord shows for a reply to a deleted message instead.
+ */
+function hideQuote(channelId: string, message: any) {
+    const quoted = message?.referenced_message;
+    if (quoted && matchesWord(channelId, quoted)) message.referenced_message = null;
+}
+
+export interface Words {
+    here: string[];
+    everywhere: string[];
+    allowed: boolean;
+    /**
+     * Time frames, keyed "here|<word>" and "all|<word>". Left out, every word kept keeps the
+     * time frame it has.
+     */
+    spans?: Record<string, Span>;
+}
+
+/** The words that reach one chat, for the window that edits them */
+export function wordsOf(channelId: string): Words {
+    const spans: Record<string, Span> = {};
+    for (const word of keywords.get(channelId) ?? []) {
+        const span = wordTimes.get(channelId + "|" + word);
+        if (span) spans["here|" + word] = [...span];
+    }
+    for (const word of globalWords) {
+        const span = wordTimes.get("*|" + word);
+        if (span) spans["all|" + word] = [...span];
+    }
+
+    return {
+        here: [...keywords.get(channelId) ?? []],
+        everywhere: [...globalWords],
+        allowed: allowedChats.has(channelId),
+        spans
+    };
+}
+
+/** The time frames for everywhere, for the settings list */
+export const everywhereSpans = (): Record<string, Span> =>
+    Object.fromEntries(globalWords.flatMap(word => wordTimes.has("*|" + word) ? [[word, [...wordTimes.get("*|" + word)!] as Span]] : []));
+
+/** Write one scope's time frames: what is given for the words kept, nothing for the rest */
+function putSpans(scope: string, words: string[], prefix: "here" | "all", spans: Record<string, Span> | undefined) {
+    const old = new Map(words.map(word => [word, wordTimes.get(scope + "|" + word)]));
+    for (const key of [...wordTimes.keys()]) if (key.startsWith(scope + "|")) wordTimes.delete(key);
+
+    for (const word of words) {
+        const span = spans ? spans[prefix + "|" + cleanWord(word)] ?? spans[prefix + "|" + word] : old.get(word);
+        if (span && (span[0] !== null || span[1] !== null)) wordTimes.set(scope + "|" + word, [span[0], span[1]]);
+    }
+}
+
+/** A word as it is kept: trimmed and lower case */
+export const cleanWord = (word: string) => word.replace(/\s+/g, " ").trim().toLowerCase();
+
+const unique = (words: string[]) => [...new Set(words.map(cleanWord).filter(Boolean))];
+
+/**
+ * Set the words for one chat, and the ones for everywhere, in one go. With no chat, only the
+ * ones for everywhere change.
+ *
+ * Whatever they now catch is hidden straight away. Whatever they let go comes back, and a
+ * chat that had a new message kept out by a word is loaded again so it has that message.
+ */
+export function setWords(channelId: string | null, next: Words) {
+    const here = unique(next.here);
+    const everywhere = unique(next.everywhere);
+
+    const open = SelectedChannelStore.getChannelId();
+    const globalSpans = () => globalWords.map(word => ruleKey({ word, span: wordTimes.get("*|" + word) })).join("\n");
+    const globalBefore = globalSpans();
+    const globalChanged = everywhere.join("\n") !== globalWords.join("\n")
+        || (!!next.spans && everywhere.map(word => ruleKey({ word, span: next.spans!["all|" + word] })).join("\n") !== globalBefore);
+    const touched = new Set<string>(globalChanged ? [...keywords.keys(), ...wordHits.keys(), ...swallowed] : []);
+    if (channelId) touched.add(channelId);
+    if (globalChanged && open) touched.add(open);
+    const was = new Map([...touched].map(id => [id, wordsFor(id).map(ruleKey)]));
+
+    if (channelId) {
+        putSpans(channelId, here, "here", next.spans);
+        if (here.length) keywords.set(channelId, here);
+        else keywords.delete(channelId);
+        if (next.allowed) allowedChats.add(channelId);
+        else allowedChats.delete(channelId);
+    }
+    if (globalChanged) putSpans("*", everywhere, "all", next.spans);
+    globalWords = everywhere;
+    wordsKnown = true;
+
+    for (const id of touched) {
+        rematch(id);
+
+        // A word taken away can free a message that never reached the chat, or a reply shown
+        // as answering a deleted message. Only loading the chat again brings either back.
+        const now = wordsFor(id).map(ruleKey);
+        const loosened = (was.get(id) ?? []).some(rule => !now.includes(rule));
+        if (loosened && enabled && (swallowed.has(id) || id === open)) bringBack(id, id === open);
+    }
+
+    writeNow();
+}
+
+/** Work out again which loaded messages here are caught by a word, and show or hide them to match */
+function rematch(channelId: string) {
+    wordHits.delete(channelId);
+    blankPages.delete(channelId);
+    if (enabled) {
+        applyToLoaded(channelId);
+        dropShown(channelId);
+    }
+}
+
+/**
+ * Load a chat again so the messages a word kept out of it reach it after all: the open one
+ * straight away, any other the next time you go to it.
+ */
+function bringBack(channelId: string, open: boolean) {
+    swallowed.delete(channelId);
+    try {
+        if (open) refresh(channelId);
+        else (MessageCache as any).clear(channelId);
+    } catch (e) {
+        logger.error("Could not reload a chat after unhiding a word", e);
+    }
+}
 
 /** What is hidden in each conversation, for the settings page */
-export function perChat(): { channelId: string; messages: number; ranges: number; whole: boolean; }[] {
-    const ids = new Set([...hiddenChannels.keys(), ...hiddenMessages.keys(), ...hiddenRanges.keys()]);
+export function perChat(): { channelId: string; messages: number; ranges: number; whole: boolean; words: number; allowed: boolean; search: boolean; }[] {
+    const ids = new Set([...hiddenChannels.keys(), ...hiddenMessages.keys(), ...hiddenRanges.keys(), ...keywords.keys(), ...allowedChats, ...searchOff]);
     return [...ids].map(channelId => ({
         channelId,
         messages: hiddenMessages.get(channelId)?.size ?? 0,
         ranges: hiddenRanges.get(channelId)?.length ?? 0,
-        whole: hiddenChannels.has(channelId)
-    })).filter(entry => entry.whole || entry.messages || entry.ranges);
+        whole: hiddenChannels.has(channelId),
+        words: keywords.get(channelId)?.length ?? 0,
+        allowed: allowedChats.has(channelId),
+        search: searchOff.has(channelId)
+    })).filter(entry => entry.whole || entry.messages || entry.ranges || entry.words || entry.allowed || entry.search);
 }
+
+/** The words hidden in every conversation, for the settings page */
+export const everywhereWords = () => [...globalWords];
 
 /** What is hidden right now, for the settings page */
 export function stats() {
@@ -194,7 +491,10 @@ export function stats() {
     let ranges = 0;
     for (const list of hiddenRanges.values()) ranges += list.length;
 
-    return { messages, ranges, channels: hiddenChannels.size };
+    let words = globalWords.length;
+    for (const list of keywords.values()) words += list.length;
+
+    return { messages, ranges, channels: hiddenChannels.size, words, search: searchOff.size };
 }
 
 // ---------------------------------------------------------------- state helpers
@@ -236,6 +536,45 @@ function addRange(channelId: string, a: string, b: string) {
 const selectorFor = (key: string) => `#chat-messages-${key.replace(":", "-")}`;
 
 /**
+ * Whether the chat should leave this message out entirely, for Discord's message list.
+ *
+ * Messages from someone you blocked or ignored are folded into "N blocked messages - Show"
+ * before any row is drawn, so a hidden one there has no row for the style sheet to hide: it
+ * is counted in the fold and comes back with Show. Those are taken out of the list instead,
+ * the same as if they had never been sent. Everyone else's stay as rows, hidden by the sheet.
+ */
+export function leftOutOfChat(message: any) {
+    if (!message?.blocked && !message?.ignored) return false;
+    return appliedRules.has(keyFor(message.channel_id, message.id));
+}
+
+let regroupQueued = false;
+
+/**
+ * Have the open chat build its message list again, so blocked and ignored messages are
+ * folded around what is hidden now. The list only rebuilds when the chat's messages change,
+ * so the same messages are put back as a new copy. Only chats with such a message are touched.
+ */
+function regroup(channelId: string) {
+    if (regroupQueued || channelId !== SelectedChannelStore.getChannelId()) return;
+    regroupQueued = true;
+
+    setTimeout(() => {
+        regroupQueued = false;
+        try {
+            const id = SelectedChannelStore.getChannelId();
+            const cache: any = id && MessageCache.getOrCreate(id);
+            if (!cache?.some?.((m: any) => m.blocked || m.ignored)) return;
+
+            MessageCache.commit(cache.mutate(() => { }));
+            MessageStore.emitChange();
+        } catch (e) {
+            logger.error("Failed to redraw blocked messages", e);
+        }
+    }, 0);
+}
+
+/**
  * Hide one row, once.
  *
  * Rows are hidden rather than dropped from the payload because Discord pages backwards
@@ -249,6 +588,7 @@ function addRule(channelId: string, messageId: string) {
     if (appliedRules.has(key)) return;
 
     appliedRules.add(key);
+    regroup(channelId);
 
     /*
      * Appending one rule is cheaper than rewriting the sheet, but it can't be trusted on
@@ -315,7 +655,7 @@ function rebuildStyle() {
     // nothing and the browser keeps them: unhiding left the message hidden under a bare date
     // heading. So the sheet itself is emptied and refilled, and the text only used before
     // the browser has made one.
-    const sheet = styleEl.sheet;
+    const { sheet } = styleEl;
     if (sheet) {
         try {
             while (sheet.cssRules.length) sheet.deleteRule(sheet.cssRules.length - 1);
@@ -483,6 +823,7 @@ function dropRulesFor(channelId: string) {
 
     if (!dropped) return;
 
+    regroup(channelId);
     rebuildStyle();
     if (appliedRules.size) scheduleSweep();
     else stopObserver();
@@ -493,7 +834,10 @@ const loadedIn = (channelId: string) =>
 
 /** Hide whatever of a channel is on screen right now that should be hidden */
 function applyToLoaded(channelId: string) {
+    const words = !!wordsFor(channelId).length;
+
     for (const message of loadedIn(channelId)) {
+        if (words) judge(channelId, message);
         if (isHidden(channelId, message.id)) addRule(channelId, message.id);
     }
 }
@@ -513,6 +857,7 @@ function catchUpChannel(channelId: string) {
     if (cutoff !== undefined) {
         // only when it's actually holding something it shouldn't be
         if (loadedIn(channelId).some(m => cmpId(m.id, cutoff) <= 0)) refresh(channelId);
+        else if (wordsFor(channelId).length) applyToLoaded(channelId);
         return;
     }
 
@@ -534,8 +879,13 @@ export function catchUpAll() {
     const channelIds = new Set([
         ...hiddenChannels.keys(),
         ...hiddenMessages.keys(),
-        ...hiddenRanges.keys()
+        ...hiddenRanges.keys(),
+        ...keywords.keys()
     ]);
+
+    // words for everywhere reach whatever chat is open, listed or not
+    const open = SelectedChannelStore.getChannelId();
+    if (open && globalWords.length) channelIds.add(open);
 
     for (const channelId of channelIds) catchUpChannel(channelId);
 
@@ -545,64 +895,96 @@ export function catchUpAll() {
 
 // ---------------------------------------------------------------- persistence
 
-function writeNow() {
-    if (!settings.store.persist) return;
+const disk = saved<Stored>({
+    key: KEY,
+    logger,
+    keeps: () => settings.store.persist,
+    take(stored) {
+        for (const key of stored.messages ?? []) {
+            const at = key.indexOf(":");
+            if (at !== -1) addHidden(key.slice(0, at), key.slice(at + 1));
+        }
 
-    const messages: string[] = [];
-    for (const [channelId, ids] of hiddenMessages) {
-        for (const id of ids) messages.push(keyFor(channelId, id));
+        for (const [id, ranges] of stored.ranges ?? []) {
+            if (Array.isArray(ranges) && ranges.length) hiddenRanges.set(id, mergeRanges([...ranges, ...hiddenRanges.get(id) ?? []].map(range => [...range] as Range)));
+        }
+
+        for (const [id, value] of stored.channels ?? []) if (!hiddenChannels.has(id)) hiddenChannels.set(id, toCutoff(value));
+
+        wordsKnown ||= !!(stored.keywords || stored.globalWords || stored.allowedChats);
+        for (const [id, words] of stored.keywords ?? []) {
+            const all = unique([...words ?? [], ...keywords.get(id) ?? []]);
+            if (all.length) keywords.set(id, all);
+        }
+        globalWords = unique([...stored.globalWords ?? [], ...globalWords]);
+        allowedChats = new Set([...stored.allowedChats ?? [], ...allowedChats]);
+        wordTimes = new Map([...(stored.wordTimes ?? []).filter(([, time]) => Array.isArray(time)), ...wordTimes]);
+        searchOff = new Set([...stored.searchOff ?? [], ...searchOff]);
+        wordHits.clear();
+        version++;
+    },
+    current() {
+        const messages: string[] = [];
+        for (const [channelId, ids] of hiddenMessages) {
+            for (const id of ids) messages.push(keyFor(channelId, id));
+        }
+
+        return {
+            messages,
+            ranges: [...hiddenRanges],
+            channels: [...hiddenChannels],
+            ...wordsKnown && {
+                keywords: [...keywords],
+                globalWords,
+                allowedChats: [...allowedChats],
+                wordTimes: [...wordTimes]
+            },
+            searchOff: [...searchOff]
+        };
+    },
+    clear() {
+        hiddenMessages = new Map();
+        hiddenRanges = new Map();
+        hiddenChannels = new Map();
+        keywords = new Map();
+        globalWords = [];
+        allowedChats = new Set();
+        wordTimes = new Map();
+        searchOff = new Set();
+        wordsKnown = false;
+        wordHits.clear();
+        version++;
     }
+});
 
-    set(KEY, {
-        messages,
-        ranges: [...hiddenRanges],
-        channels: [...hiddenChannels]
-    } satisfies Stored);
-}
+/** What the hidden messages said. Not synced, so a sync never replaces it */
+const previewsDisk = saved<Record<string, Preview>>({
+    key: PREVIEWS_KEY,
+    logger,
+    keeps: () => settings.store.persist,
+    take: stored => void (previews = { ...stored, ...previews }),
+    current: () => previews,
+    clear: () => void (previews = {})
+});
 
 /*
- * Writes go straight to disk. There used to be a debounce here for message traffic, back
- * when every incoming message in a hidden channel touched state; a cutoff needs no such
- * bookkeeping, so the only things reaching this are ones you asked for by hand. Letting
- * those sit in a window is how a hide you just clicked went missing when Discord closed.
+ * Saved as soon as whatever made the change is done, with no wait for more: the only things
+ * reaching this are ones you asked for by hand, and letting those sit in a window is how a
+ * hide you just clicked went missing when Discord closed.
  */
-
-/**
- * The read in progress, so a start that comes while an earlier one is still reading waits for
- * that read rather than starting a second one beside it.
- */
-let loading: Promise<void> | null = null;
-
-function load() {
-    loading ??= readSaved().finally(() => void (loading = null));
-    return loading;
+function writeNow() {
+    version++;
+    disk.save();
 }
 
-/**
- * Read the saved list, on every start - a sync from the cloud writes to it while the plugin
- * is off and relies on this. Without "Keep after restart" there is nothing saved, and what is
- * in memory is the only copy, so it is left as it is.
- */
-async function readSaved() {
-    if (!settings.store.persist) return;
+export const { invalidate } = disk;
+export const problem = () => disk.problem() || previewsDisk.problem();
 
-    previews = await get<Record<string, Preview>>(PREVIEWS_KEY) ?? {};
-
-    const stored = await get<Stored>(KEY);
-    if (!stored) return;
-
-    hiddenMessages = new Map();
-    for (const key of stored.messages ?? []) {
-        const at = key.indexOf(":");
-        if (at === -1) continue;
-
-        addHidden(key.slice(0, at), key.slice(at + 1));
-    }
-
-    hiddenRanges = new Map(stored.ranges ?? []);
-
-    hiddenChannels = new Map();
-    for (const [id, value] of stored.channels ?? []) hiddenChannels.set(id, toCutoff(value));
+async function load() {
+    // Only the list itself is waited for: what the messages said is a nicety of the settings
+    // page, and trouble reading it is no reason to leave them showing.
+    void previewsDisk.load();
+    await disk.load();
 }
 
 /**
@@ -629,10 +1011,16 @@ function toCutoff(value: string | string[]): string {
     }
 }
 
-/** Called when the persist setting is switched off, so nothing is left behind on disk */
+/** "Keep after restart" was switched on */
+export function keepSaved() {
+    disk.keep();
+    previewsDisk.keep();
+}
+
+/** "Keep after restart" was switched off, so nothing is left behind on disk */
 export function forgetSaved() {
-    del(KEY);
-    del(PREVIEWS_KEY);
+    disk.forget();
+    previewsDisk.forget();
 }
 
 // ---------------------------------------------------------------- message loads
@@ -643,12 +1031,85 @@ export function forgetSaved() {
  * Only whole-channel hides touch the payload. Individual hides deliberately leave it
  * alone: the messages have to reach the store for Discord's paging anchor to advance.
  */
-/** Whether a message is hidden by any of the three ways one can be */
-function hiddenAnywhere(channelId: string, id: string) {
+/** Goes up whenever what is hidden changes, so a search being paged knows to start its sums again */
+let version = 0;
+export const hidesVersion = () => version;
+
+/** Whether search results need looking at at all */
+export const searchFiltering = () =>
+    enabled && !!(hiddenChannels.size || hiddenMessages.size || hiddenRanges.size || keywords.size || globalWords.length || searchOff.size || searchExcluded.size);
+
+/** Whether a search result is hidden, by any of the ways a message can be, or its chat is left out of search */
+export const hiddenInSearch = (message: any) => enabled && (searchOff.has(message?.channel_id) || searchExcluded.has(message?.channel_id) || hiddenAnywhere(message));
+
+/**
+ * The chats whose results are out of search as a block: the ones left out of search, and the
+ * ones hidden whole, up to the moment they were hidden (`before`, a message id, inclusive).
+ * Search can count these on the server, a chat at a time, which is what keeps its pages full
+ * and its count right however many results they hold.
+ */
+export function searchCuts(): { channelId: string; before?: string; }[] {
+    if (!enabled) return [];
+    const out = new Set([...searchOff, ...searchExcluded]);
+    const cuts: { channelId: string; before?: string; }[] = [...out].map(channelId => ({ channelId }));
+    for (const [channelId, before] of hiddenChannels) if (!out.has(channelId)) cuts.push({ channelId, before });
+    return cuts;
+}
+
+/** Whether a result is out of search because of its chat, as searchCuts() counts it */
+export function cutFromSearch(message: any) {
+    const channelId = message?.channel_id, id = message?.id;
+    if (!enabled || !channelId || !id) return false;
+    if (searchOff.has(channelId) || searchExcluded.has(channelId)) return true;
+    const cutoff = hiddenChannels.get(channelId);
+    return cutoff !== undefined && cmpId(id, cutoff) <= 0;
+}
+
+/** The chats the Not In filter leaves out of the search being looked at */
+export const searchExcludedIds = () => [...searchExcluded];
+
+/** Set the Not In filter. The search runs again, so its sums start again too. */
+export function setSearchExcluded(ids: string[]) {
+    const next = new Set(ids);
+    if (next.size === searchExcluded.size && ids.every(id => searchExcluded.has(id))) return;
+    searchExcluded = next;
+    version++;
+}
+
+/** Whether a conversation is left out of search */
+export const isOffSearch = (channelId: string) => searchOff.has(channelId);
+
+/** Every conversation left out of search, for the settings page */
+export const offSearch = () => [...searchOff];
+
+/** Leave a conversation out of search, or put it back. Nothing in the chat itself changes. */
+export function setOffSearch(channelId: string, off: boolean) {
+    if (off === searchOff.has(channelId)) return;
+    if (off) searchOff.add(channelId);
+    else searchOff.delete(channelId);
+    writeNow();
+}
+
+/**
+ * Whether a search is for a word hidden everywhere. Every result then has the word in it, so
+ * there is nothing to show and no point paging through thousands of results to find that out.
+ */
+export function queryIsHidden(content: unknown) {
+    if (!enabled || typeof content !== "string" || !content || allowedChats.size) return false;
+    const text = content.toLowerCase();
+    // a word with a time frame leaves results outside it to be shown, so those are paged through
+    return globalWords.some(word => !wordTimes.has("*|" + word) && text.includes(word));
+}
+
+/** Whether a message is hidden by any of the ways one can be. Takes the message, for its words. */
+function hiddenAnywhere(message: any) {
+    const channelId = message?.channel_id, id = message?.id;
+    if (!channelId || !id) return false;
+
     const cutoff = hiddenChannels.get(channelId);
     if (cutoff !== undefined && cmpId(id, cutoff) <= 0) return true;
 
-    return isHidden(channelId, id);
+    return isHidden(channelId, id) || matchesWord(channelId, message);
 }
 
 /**
@@ -660,7 +1121,7 @@ function hiddenAnywhere(channelId: string, id: string) {
  */
 function hideFromSearch(action: any) {
     if (!Array.isArray(action?.data)) return;
-    if (!hiddenChannels.size && !hiddenMessages.size && !hiddenRanges.size) return;
+    if (!searchFiltering()) return;
 
     try {
         for (const result of action.data) {
@@ -676,12 +1137,13 @@ function hideFromSearch(action: any) {
                 }
 
                 const hit = group.find(one => one?.hit) ?? group[0];
-                if (hit && hiddenAnywhere(hit.channel_id, hit.id)) {
+                if (hit && hiddenInSearch(hit)) {
                     dropped++;
                     continue;
                 }
 
-                kept.push(group.filter(one => !one || one === hit || !hiddenAnywhere(one.channel_id, one.id)));
+                kept.push(group.filter(one => !one || one === hit || !hiddenAnywhere(one)));
+                for (const one of group) if (one?.channel_id) hideQuote(one.channel_id, one);
             }
 
             result.messages = kept;
@@ -697,6 +1159,11 @@ export function interceptor(action: any) {
     if (!enabled) return false;
     if (action?.type === "SEARCH_MESSAGES_SUCCESS") {
         hideFromSearch(action);
+        return false;
+    }
+    if (action?.type === "MESSAGE_CREATE") return onCreate(action);
+    if (action?.type === "MESSAGE_UPDATE") {
+        onUpdate(action);
         return false;
     }
     if (action?.type !== "LOAD_MESSAGES_SUCCESS") return false;
@@ -716,16 +1183,48 @@ export function interceptor(action: any) {
             action.messages = messages.filter(m => cmpId(m.id, cutoff) > 0);
             // there is nothing older worth fetching, but newer is exactly what we keep
             action.hasMoreBefore = false;
+
+            // A jump into the hidden part - from search, a reply or a link - asks for messages
+            // around one that is hidden, and every one of them is. Left like that, Discord sits
+            // in its "viewing older messages" state over a column of loading placeholders,
+            // waiting for newer messages from a spot that has none to show. Load the chat at
+            // its newest instead, which is where a chat hidden up to now opens anyway.
+            if (!action.messages.length && (action.hasMoreAfter || action.jump?.messageId)) {
+                action.hasMoreAfter = false;
+                action.jump = undefined;
+
+                // once, so a reload that somehow lands the same way cannot go round again
+                const last = rescued.get(channelId) ?? 0;
+                if (Date.now() - last > 3000) {
+                    rescued.set(channelId, Date.now());
+                    setTimeout(() => refresh(channelId), 0);
+                }
+                return false;
+            }
+
+            // and what is kept still answers to the words
+            if (wordsFor(channelId).length) {
+                for (const message of action.messages) {
+                    hideQuote(channelId, message);
+                    if (judge(channelId, message)) addRule(channelId, message.id);
+                }
+            }
             return false;
         }
 
-        if (!hasHidesIn(channelId)) {
+        if (!needsWork(channelId)) {
             blankPages.delete(channelId);
             return false;
         }
 
+        const words = !!wordsFor(channelId).length;
+
         let hidden = 0;
         for (const message of messages) {
+            if (words) {
+                judge(channelId, message);
+                hideQuote(channelId, message);
+            }
             if (!isHidden(channelId, message.id)) continue;
 
             addRule(channelId, message.id);
@@ -749,6 +1248,63 @@ export function interceptor(action: any) {
     }
 
     return false;
+}
+
+/**
+ * A new message that a word catches.
+ *
+ * Someone else's is kept out of the dispatch altogether, the same as on the phone: let through,
+ * it would ping, mark the chat unread and pop a notification with the very text being hidden.
+ * Your own is let through and hidden on screen instead, since Discord is waiting for it to
+ * replace the copy it drew while sending. Returns whether to block the dispatch.
+ */
+function onCreate(action: any): boolean {
+    try {
+        const { message } = action;
+        const channelId = action.channelId ?? message?.channel_id;
+        if (!channelId || !message?.id || !wordsFor(channelId).length) return false;
+
+        hideQuote(channelId, message);
+        if (!judge(channelId, message)) return false;
+
+        const mine = message.author?.id && message.author.id === UserStore.getCurrentUser()?.id;
+        if (!mine && !action.optimistic) {
+            swallowed.add(channelId);
+            return true;
+        }
+
+        addRule(channelId, message.id);
+    } catch (e) {
+        logger.error("Failed to check a new message", e);
+    }
+
+    return false;
+}
+
+/**
+ * An edit, or a link preview arriving. Either can bring a word in or take one out, so the
+ * message is judged again on what it will say once this lands.
+ */
+function onUpdate(action: any) {
+    try {
+        const update = action.message;
+        const channelId = update?.channel_id;
+        if (!channelId || !update?.id || !wordsFor(channelId).length) return;
+
+        const stored: any = MessageStore.getMessage(channelId, update.id);
+        const merged = {
+            id: update.id,
+            content: update.content ?? stored?.content,
+            embeds: update.embeds ?? stored?.embeds,
+            message_snapshots: update.message_snapshots ?? stored?.messageSnapshots
+        };
+
+        hideQuote(channelId, update);
+        if (judge(channelId, merged)) addRule(channelId, update.id);
+        else setTimeout(() => dropShown(channelId), 0);
+    } catch (e) {
+        logger.error("Failed to check an edited message", e);
+    }
 }
 
 /**
@@ -859,7 +1415,7 @@ function releaseBackfill(channelId: string) {
  * is where its rules get applied and the observer follows the new list element.
  */
 export function onChannelSelect(channelId: string | null) {
-    if (!enabled || !channelId || !hasHidesIn(channelId)) return;
+    if (!enabled || !channelId || !needsWork(channelId)) return;
 
     // the list is rebuilt after this dispatch, so look for it on the next frame
     requestAnimationFrame(() => {
@@ -907,10 +1463,18 @@ export function showChannel(channelId: string) {
     hiddenChannels.delete(channelId);
     hiddenMessages.delete(channelId);
     hiddenRanges.delete(channelId);
+    keywords.delete(channelId);
+    allowedChats.delete(channelId);
+    searchOff.delete(channelId);
+    for (const key of [...wordTimes.keys()]) if (key.startsWith(channelId + "|")) wordTimes.delete(key);
+    wordHits.delete(channelId);
+    swallowed.delete(channelId);
     blankPages.delete(channelId);
     dropRulesFor(channelId);
     releaseBackfill(channelId);
     refresh(channelId);
+    // the words for everywhere still reach it once it reloads
+    applyToLoaded(channelId);
 
     writeNow();
 }
@@ -921,8 +1485,11 @@ function unpaint() {
     blankPages.clear();
 
     appliedRules.clear();
+    wordHits.clear();
     rebuildStyle();
     stopObserver();
+    const open = SelectedChannelStore.getChannelId();
+    if (open) regroup(open);
 }
 
 function showEverything() {
@@ -930,6 +1497,11 @@ function showEverything() {
     hiddenMessages.clear();
     hiddenRanges.clear();
     hiddenChannels.clear();
+    keywords.clear();
+    globalWords = [];
+    allowedChats.clear();
+    wordTimes.clear();
+    searchOff.clear();
 
     unpaint();
 }
@@ -938,14 +1510,17 @@ function showEverything() {
 export function clearAll() {
     const open = SelectedChannelStore.getChannelId();
 
+    const kept = [...swallowed];
     showEverything();
+    for (const channelId of kept) if (channelId !== open && enabled) bringBack(channelId, false);
+    swallowed.clear();
 
     // Off, the open chat is already showing all of it - switching off reloaded it - so
     // there is nothing to reload, and nothing should be said to Discord.
     if (open && enabled) refresh(open);
 
     savePreviews();
-    if (settings.store.persist) writeNow();
+    writeNow();
 }
 
 // ---------------------------------------------------------------- one at a time, from settings
@@ -973,7 +1548,7 @@ function forgetPreviews(channelId: string, messageId?: string) {
 }
 
 function savePreviews() {
-    if (settings.store.persist) set(PREVIEWS_KEY, previews);
+    previewsDisk.save();
 }
 
 /** What one hidden message was, from what was written down or from what Discord has loaded */
@@ -1010,6 +1585,7 @@ function dropShown(channelId: string) {
 
     if (!dropped) return;
 
+    regroup(channelId);
     rebuildStyle();
     if (appliedRules.size) scheduleSweep();
     else stopObserver();
@@ -1021,6 +1597,8 @@ export function snapshotChat(channelId: string) {
         messages: new Set(hiddenMessages.get(channelId) ?? []),
         ranges: (hiddenRanges.get(channelId) ?? []).map(range => [...range] as Range),
         cutoff: hiddenChannels.get(channelId),
+        words: wordsOf(channelId),
+        search: searchOff.has(channelId),
         previews: Object.fromEntries(Object.entries(previews).filter(([key]) => key.startsWith(channelId + ":")))
     };
 }
@@ -1035,10 +1613,22 @@ export function restoreChat(channelId: string, snap: ReturnType<typeof snapshotC
     else hiddenRanges.delete(channelId);
     if (snap.cutoff !== undefined) hiddenChannels.set(channelId, snap.cutoff);
     else hiddenChannels.delete(channelId);
+    if (snap.search) searchOff.add(channelId);
+    else searchOff.delete(channelId);
 
     for (const key of Object.keys(previews)) if (key.startsWith(channelId + ":")) delete previews[key];
     Object.assign(previews, snap.previews);
     savePreviews();
+
+    // This chat's words only: the ones for everywhere are not this chat's to put back.
+    // setWords writes the list, and shows or hides whatever the words change.
+    const now = wordsOf(channelId);
+    const ownOf = (words: Words) => JSON.stringify([words.here, words.allowed, Object.entries(words.spans ?? {}).filter(([key]) => key.startsWith("here|"))]);
+    if (snap.words && ownOf(snap.words) !== ownOf(now)) {
+        const allSpans = Object.entries(now.spans ?? {}).filter(([key]) => key.startsWith("all|"));
+        const hereSpans = Object.entries(snap.words.spans ?? {}).filter(([key]) => key.startsWith("here|"));
+        setWords(channelId, { ...snap.words, everywhere: now.everywhere, spans: Object.fromEntries([...allSpans, ...hereSpans]) });
+    }
 
     dropShown(channelId);
     applyToLoaded(channelId);
@@ -1116,7 +1706,8 @@ export function stopStore() {
     enabled = false;
     runs++;
 
-    const whole = [...hiddenChannels.keys()];
+    const whole = [...new Set([...hiddenChannels.keys(), ...swallowed])];
+    swallowed.clear();
     const open = SelectedChannelStore.getChannelId();
 
     // Off the screen, but still on the lists: switching off and on again - by hand, by

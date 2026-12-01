@@ -112,3 +112,64 @@ body:not(.vc-chm-ctrl-down) .vc-chm-ctrl-only {
 .vc-chm-item .vc-chm-round:focus-visible {
     opacity: 1;
 }
+
+/* ---------------------------------------------------------------- Hide Words */
+
+/* Add sits beside the field at the field's height */
+.vc-chm-add {
+    flex: 0 0 auto;
+    justify-content: center;
+    min-width: 72px;
+    font-size: 14px;
+}
+
+.vc-chm-add:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+/* the words on the list, under the field */
+.vc-chm-word-list {
+    margin-top: 10px;
+}
+
+/* a word on the list: clicking it takes it off */
+.vc-chm-word {
+    max-width: 100%;
+}
+
+.vc-chm-word-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-chm-word svg {
+    flex: 0 0 auto;
+    color: var(--icon-subtle, var(--text-muted));
+}
+
+.vc-chm-word:hover svg {
+    color: var(--text-default, var(--text-normal));
+}
+
+.vc-chm-footnote-flush {
+    margin-top: 0;
+}
+
+/* the words in the settings list, under a chat */
+.vc-chm-words {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 8px;
+}
+
+/* a word's time frame, quieter than the word */
+.vc-chm-word-span {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

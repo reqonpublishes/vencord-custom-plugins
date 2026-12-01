@@ -1,0 +1,93 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      tested: ${{ steps.find.outputs.tested }}
+      latest: ${{ steps.find.outputs.latest }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        run: |
+          latest=$(git ls-remote https://github.com/Vendicated/Vencord refs/heads/main | cut -f1)
+          [[ "$latest" =~ ^[0-9a-f]{40}$ ]]
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          echo "tested=$(tr -d '[:space:]' < vencord-version.txt)" >> "$GITHUB_OUTPUT"
+
+  # The Vencord people are given now, and the newest one
+  plugins:
+    needs: versions
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        vencord: [tested, latest]
+    env:
+      VENCORD_DIR: ${{ github.workspace }}/vencord
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ours
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Vendicated/Vencord
+          ref: ${{ needs.versions.outputs[matrix.vencord] }}
+          path: vencord
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - name: Shared files match
+        run: node ours/tools/check/copies.mjs
+      - name: Install and build
+        run: |
+          mkdir -p vencord/src/userplugins
+          cp -r ours/plugins/* vencord/src/userplugins/
+          cd vencord
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Types
+        run: cd vencord && pnpm exec tsc --noEmit
+      - name: Tests
+        run: node --test --test-timeout=20000 ours/tools/check/plugins.test.mjs
+      - name: Patches fit Discord
+        run: node --max-old-space-size=6000 ours/tools/check/patches.mjs "$RUNNER_TEMP/discord"
+
+  # Everything passed with the newest Vencord, so it becomes the one the installer uses. The
+  # only job that can write, and it runs nothing that was downloaded.
+  publish:
+    needs: [versions, plugins]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.versions.outputs.latest != needs.versions.outputs.tested
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      LATEST: ${{ needs.versions.outputs.latest }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          # what was tested has to be what this is added to
+          [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]
+          echo "$LATEST" > vencord-version.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Tested with Vencord ${LATEST:0:7}" vencord-version.txt
+          # refused if anything was pushed meanwhile; the next run picks it up
+          git push origin HEAD:main

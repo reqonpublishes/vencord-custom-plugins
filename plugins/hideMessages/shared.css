@@ -395,3 +395,252 @@
     background: var(--background-mod-normal, rgb(128 128 128 / 16%));
     color: var(--text-default, var(--text-normal));
 }
+
+/* ---------------------------------------------------------------- modal form */
+
+/*
+ * One rhythm for the whole form: every block is a section, every section is separated by
+ * the same gap, and nothing sets its own ad-hoc margins.
+ */
+.vc-chm-section {
+    margin-bottom: 20px;
+}
+
+.vc-chm-section-last {
+    margin-bottom: 0;
+}
+
+.vc-chm-label {
+    margin: 0 0 8px;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 700;
+    font-family: var(--font-display, var(--font-primary));
+    line-height: 16px;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+}
+
+.vc-chm-field {
+    display: flex;
+    gap: 8px;
+}
+
+.vc-chm-input {
+    flex: 1 1 150px;
+    min-width: 0;
+    padding: 8px 8px 8px 11px;
+    border: 1px solid rgb(128 128 128 / 22%);
+    border-radius: 6px;
+    background: rgb(128 128 128 / 18%);
+    color: var(--text-default, var(--text-normal));
+    font-size: 14px;
+    font-family: var(--font-primary);
+    font-variant-numeric: tabular-nums;
+    color-scheme: dark;
+    cursor: text;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+
+.vc-chm-input-time {
+    flex: 0 0 auto;
+    min-width: 158px;
+}
+
+.vc-chm-input:hover {
+    background: rgb(128 128 128 / 26%);
+}
+
+.vc-chm-input:focus {
+    border-color: var(--border-strong, rgb(128 128 128 / 45%));
+    outline: none;
+}
+
+/* ships as a black glyph, so it is inverted to a mid grey that shows on any field */
+.vc-chm-input::-webkit-calendar-picker-indicator {
+    margin-left: 4px;
+    padding: 0;
+    opacity: 1;
+    cursor: pointer;
+    filter: invert(55%);
+}
+
+.vc-chm-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+}
+
+.vc-chm-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.vc-chm-chip {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--background-mod-subtle, rgb(128 128 128 / 10%));
+    color: var(--text-default, var(--text-normal));
+    font-size: 12px;
+    font-weight: 500;
+    font-family: var(--font-primary);
+    font-variant-numeric: tabular-nums;
+    line-height: 16px;
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+
+.vc-chm-chip:hover {
+    background: var(--background-mod-normal, rgb(128 128 128 / 16%));
+}
+
+.vc-chm-chip-on,
+.vc-chm-chip-on:hover {
+    background: var(--background-mod-strong, rgb(128 128 128 / 24%));
+    color: var(--text-strong, var(--header-primary));
+}
+
+/* a choice between people or options: bigger than a chip, one of them always picked */
+.vc-chm-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.vc-chm-choice {
+    display: flex;
+    flex: 1 1 140px;
+    gap: 10px;
+    align-items: center;
+    min-width: 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--background-mod-subtle, rgb(128 128 128 / 10%));
+    color: var(--text-default, var(--text-normal));
+    font-family: var(--font-primary);
+    text-align: start;
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+
+.vc-chm-choice:hover {
+    background: var(--background-mod-normal, rgb(128 128 128 / 16%));
+}
+
+.vc-chm-choice-on,
+.vc-chm-choice-on:hover {
+    background: var(--background-mod-strong, rgb(128 128 128 / 24%));
+    color: var(--text-strong, var(--header-primary));
+}
+
+.vc-chm-choice img,
+.vc-chm-choice-blank {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+}
+
+.vc-chm-choice-blank {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(128 128 128 / 26%);
+    color: var(--text-muted);
+}
+
+.vc-chm-choice-text {
+    min-width: 0;
+}
+
+.vc-chm-choice-name,
+.vc-chm-choice-detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-chm-choice-name {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 18px;
+}
+
+.vc-chm-choice-detail {
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+/* the switches read as one panel, set apart from the plain fields around them */
+.vc-chm-card {
+    padding: 2px 12px;
+    border: 1px solid rgb(128 128 128 / 14%);
+    border-radius: 8px;
+    background: rgb(128 128 128 / 7%);
+}
+
+.vc-chm-switch {
+    margin: 10px 0;
+}
+
+.vc-chm-divider {
+    height: 1px;
+    background: rgb(128 128 128 / 14%);
+}
+
+.vc-chm-hint {
+    margin-top: 6px;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+.vc-chm-footnote {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-top: 14px;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+.vc-chm-footnote svg {
+    flex: 0 0 auto;
+}
+
+/* ---------------------------------------------------------------- time buttons under a date */
+
+/* the nudges share the width evenly, edge to edge with the date above; Now and Original keep their size */
+.vc-chm-shifts {
+    display: flex;
+    gap: 4px;
+    margin-top: 8px;
+}
+
+.vc-chm-shifts > .vc-chm-chip {
+    flex: 1 1 0;
+    justify-content: center;
+    height: 28px;
+    padding: 0 8px;
+}
+
+.vc-chm-shifts > .vc-chm-chip-wide {
+    flex: 0 0 auto;
+}
+
+.vc-chm-shifts-end {
+    justify-content: flex-end;
+}
+
+.vc-chm-shifts-end > .vc-chm-chip {
+    flex: 0 0 auto;
+}

@@ -18,11 +18,13 @@ import { ctrlGated, GatedIcon, startCtrlTracking, stopCtrlTracking } from "./ctr
 import {
     countEdits,
     hasEdits,
+    invalidate,
     loadEdits,
     noteSearch,
     patchRawMessage,
     patchRawMessages,
     patchSearch,
+    problem,
     realTextFor,
     reapplyLoaded,
     restoreVisuals,
@@ -44,7 +46,8 @@ const logger = new Logger("InspectMessages");
 let enabled = false;
 
 /** Whether the plugin is meant to be on. Checked after waiting, in case it was switched off meanwhile */
-let alive = false;
+/** Goes up on every start and stop, so a start that had to wait can tell it was overtaken */
+let runs = 0;
 let interceptorRegistered = false;
 
 /**
@@ -125,6 +128,9 @@ export default definePlugin({
 
     settings,
 
+    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    hubProblem: problem,
+
     /** One line for Additional Settings: how many messages read differently */
     hubSummary() {
         const n = countEdits();
@@ -179,7 +185,12 @@ export default definePlugin({
         }
     },
 
+    /** Told by Cloud Sync that the saved copy was replaced */
+    dataChanged: invalidate,
+
     async start() {
+        const mine = ++runs;
+
         // "shift" was the held key before Ctrl
         // Older choices that no longer exist: Shift became Ctrl, and "Same as right-click
         // buttons" is simply what happens now with Additional Settings
@@ -187,11 +198,10 @@ export default definePlugin({
         startCtrlTracking();
         startStyles();
 
-        alive = true;
         await loadEdits();
 
         // Switched off again while the edits were being read, so it stays off.
-        if (!alive) return;
+        if (mine !== runs) return;
 
         enabled = true;
 
@@ -207,7 +217,7 @@ export default definePlugin({
     },
 
     stop() {
-        alive = false;
+        runs++;
         enabled = false;
         stopCtrlTracking();
         stopStyles();
