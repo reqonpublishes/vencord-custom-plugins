@@ -45,6 +45,21 @@ can still go over each other.
 > [!TIP]
 > The plugins restart themselves after a sync, so what changed is on screen straight away.
 
+## Moving everything with a file
+
+**Save to File** puts your Vencord settings, Quick CSS and everything these plugins hold into
+one file, with the pictures and presets from Inspect Profiles and your bookmarks. Sync does
+not carry those. **Load from File** uses that file in another Discord or on another computer,
+then restarts Discord. It asks first.
+
+- Your sync code is never in the file, and loading one keeps the code you have.
+- Anything a file has nothing for is left as it is.
+- Only plugins that are installed there will work: the file has their settings, not the plugins.
+
+> [!IMPORTANT]
+> Some plugins keep private things in their settings, such as API keys. Do not share the file,
+> and only load one of your own.
+
 ## What gets shared
 
 | Setting | What it covers |

@@ -30,6 +30,8 @@ const kept = new Map<string, any>();
 /** Marks the opens and closes this plugin says, so they can be told from Discord's own */
 const OURS = "__vcHideDMs";
 
+const GROUP_DM = 3;
+
 /** When the last hide happened, so the moment after one can be told apart from a real open */
 let justHid = 0;
 export const hidJustNow = () => Date.now() - justHid < 2000;
@@ -524,7 +526,13 @@ export function forgetFresh(ids: string[]) {
  * as soon as Discord has finished putting it in, with the message still unread for later.
  */
 export function noteReal(action: any) {
-    if (action?.[OURS]) return;
+    if (action?.[OURS]) {
+        // Vencord's RelationshipNotifier would say you were removed from a group that is only
+        // hidden. This is what it is told when you leave one. It only looks at groups.
+        const notifier = (window as any).Vencord?.Plugins?.plugins?.RelationshipNotifier;
+        if (action.type === "CHANNEL_DELETE" && action.channel?.type === GROUP_DM && notifier?.started) notifier.removeGroup?.(action.channel.id);
+        return;
+    }
 
     const channelId = action?.channel?.id;
     if (!channelId || !hidden.has(channelId)) return;

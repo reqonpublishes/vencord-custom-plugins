@@ -20,7 +20,7 @@ import { openInspect } from "./InspectModal";
 import { place } from "./menu";
 import { redrawPresence, startPresence, stopPresence } from "./presence";
 import { ProfilesPanel } from "./ProfilesPanel";
-import { avatarFor, bannerFor, joinedAt, presetAccountId, presetForAccount, profileLoaded, realAccountCount, redraw, startRewriting, stopRewriting } from "./rewrite";
+import { avatarFor, bannerFor, joinedAt, presetAccountId, presetForAccount, profileLoaded, realAccountCount, realUser, redraw, startRewriting, stopRewriting } from "./rewrite";
 import { loadWhole, stealLook } from "./steal";
 import { asRecord, editedIds, freeName, invalidate, load, lookFor, onChange, presetCalled, presetNames, problem, revert, savePreset, setInSwitcher, setLook, wornPreset } from "./store";
 import { About, menuChips } from "./ui";
@@ -370,6 +370,9 @@ export default definePlugin({
 
     /** Told by Cloud Sync that the saved copy was replaced, so the next start reads it again */
     dataChanged: invalidate,
+
+    // For Bookmarks, so it never writes down a name or picture that was changed here
+    realUser,
 
     flux: {
         // the plugin starts before Discord knows who you are, and Discord is busiest just after

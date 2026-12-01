@@ -111,8 +111,24 @@ export default definePlugin({
                 match: /getMessageRequestsCount\(\)\{/,
                 replace: "getMessageRequestsCount(){return $self.shown(\"requests\",this.vcRealRequestsCount());}vcRealRequestsCount(){"
             }
+        },
+        // The same count decides whether Message Requests is there at all, and a badge set to
+        // 0 would leave no way to the real ones. NoPendingCount changes this too, for the same
+        // reason, so there is nothing wrong when it got here first.
+        {
+            find: ".getSpamChannelsCount();return",
+            noWarn: true,
+            replacement: {
+                match: /(?<=getSpamChannelsCount\(\);return )(\i)\.getMessageRequestsCount\(\)/,
+                replace: "$self.waiting($1)"
+            }
         }
     ],
+
+    /** How many requests there are to open Message Requests for: never fewer than there really are */
+    waiting(store: any) {
+        return Math.max(Number(store.getMessageRequestsCount()) || 0, Number(store.vcRealRequestsCount?.()) || 0);
+    },
 
     shown(which: Which, real: number) {
         // The patch is part of Discord's code for as long as the window lives, so stopping

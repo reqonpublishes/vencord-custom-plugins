@@ -17,7 +17,7 @@ import { FluxDispatcher, Menu, React, RelationshipStore, showToast, UserStore } 
 import { BookmarkList } from "./BookmarkList";
 import { BookmarkAddIcon, BookmarkIcon } from "./icons";
 import { filterRows, useVersion } from "./rows";
-import { add, count, isBookmarked, load, problem, remove } from "./store";
+import { add, count, isBookmarked, load, problem, refresh, remove } from "./store";
 import { About } from "./ui";
 
 const FriendsStore: any = findStoreLazy("FriendsStore");
@@ -33,6 +33,7 @@ const settings = definePluginSettings({
 const enabledAtLoad = !!Settings.plugins.Bookmarks?.enabled;
 
 let running = false;
+let refreshing: ReturnType<typeof setInterval> | undefined;
 
 /** Whether the screen is being shared, as Plugin Hub's Screen Share Protection sees it */
 const shared = () => !!(window as any).vcScreenShared;
@@ -272,10 +273,16 @@ export default definePlugin({
         redrawFriends();
 
         await load();
+        if (!running) return;
+
+        refresh();
+        clearInterval(refreshing);
+        refreshing = setInterval(refresh, 5 * 60_000);
     },
 
     stop() {
         running = false;
+        clearInterval(refreshing);
 
         window.removeEventListener("vc-screen-shared", onShared);
         leaveTab();

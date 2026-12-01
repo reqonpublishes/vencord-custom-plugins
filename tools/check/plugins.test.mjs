@@ -292,7 +292,7 @@ test("Bookmarks: one added while loading does not replace the rest", async () =>
     const disk = fakeDisk({ Bookmarks_People: [{ id: "1", username: "old", name: "Old", avatar: null, addedAt: 1 }] });
     const { promise, open } = gate();
     disk.gate = promise;
-    const store = await loadPlugin("bookmarks/store.ts", { modules: { "@api/DataStore": disk } });
+    const store = await loadPlugin("bookmarks/store.ts", { modules: { "@api/DataStore": disk, "@webpack/common": { UserStore: { getUser() { } } } } });
 
     const loading = store.load();
     store.add({ id: "2", username: "new" });
@@ -302,6 +302,38 @@ test("Bookmarks: one added while loading does not replace the rest", async () =>
 
     assert.deepEqual(store.all().map(one => one.id), ["1", "2"]);
     assert.deepEqual(disk.data.get("Bookmarks_People").map(one => one.id), ["1", "2"]);
+});
+
+test("Bookmarks: the newest real name is written down, never one Inspect Profiles made up", async () => {
+    const disk = fakeDisk({ Bookmarks_People: ["1", "2"].map(id => ({ id, username: "old", name: "Old", avatar: null, addedAt: 1 })) });
+    const plugins = { InspectProfiles: { started: true, realUser: id => id === "1" ? { id, username: "new", globalName: "Real", avatar: "a" } : undefined } };
+    const store = await loadPlugin("bookmarks/store.ts", {
+        modules: { "@api/DataStore": disk, "@webpack/common": { UserStore: { getUser: id => ({ id, username: "fake", globalName: "Fake" }) } } },
+        globals: { Vencord: { Plugins: { plugins } } }
+    });
+
+    await store.load();
+    store.refresh();
+    await wait(5);
+    assert.deepEqual(disk.data.get("Bookmarks_People"), [
+        { id: "1", username: "new", name: "Real", avatar: "a", addedAt: 1 },
+        { id: "2", username: "old", name: "Old", avatar: null, addedAt: 1 }
+    ]);
+
+    const { writes } = disk;
+    store.refresh();
+    await wait(5);
+    assert.equal(disk.writes, writes, "nothing changed, so nothing is saved");
+});
+
+test("Fake Notifications: a badge of 0 still leaves a way to real message requests", async () => {
+    const { default: plugin } = await loadPlugin("fakeNotifications/index.tsx");
+    const store = (shown, real) => ({ getMessageRequestsCount: () => shown, vcRealRequestsCount: () => real });
+
+    assert.equal(plugin.waiting(store(0, 3)), 3);
+    assert.equal(plugin.waiting(store(5, 0)), 5);
+    assert.equal(plugin.waiting(store(0, 0)), 0);
+    assert.equal(plugin.waiting({ getMessageRequestsCount: () => 2 }), 2);
 });
 
 test("Hide Messages: everything saved comes back, and what was hidden meanwhile is added", async () => {
@@ -396,7 +428,7 @@ test("Hide Servers: the quick switcher loses hidden servers, and headings left w
 
 // ---------------------------------------------------------------- friends
 
-async function friends({ saved = {}, actions, file = "fakeFriends/friends.ts", globals = {}, disk = fakeDisk(saved) } = {}) {
+async function friends({ saved = {}, actions, file = "fakeFriends/friends.ts", globals = {}, disk = fakeDisk(saved), interceptors = [] } = {}) {
     const calls = [];
     actions ??= {
         addRelationship: (...args) => void calls.push(["add", ...args]),
@@ -410,7 +442,7 @@ async function friends({ saved = {}, actions, file = "fakeFriends/friends.ts", g
             "@webpack": { findByProps: () => actions },
             "@webpack/common": {
                 Flux: {},
-                FluxDispatcher: { addInterceptor() { }, dispatch: action => void shown.push(action) },
+                FluxDispatcher: { addInterceptor: one => void interceptors.push(one), dispatch: action => void shown.push(action) },
                 RelationshipStore: { getMutableRelationships: () => new Map([["9", 1]]), getNickname: () => null, getSince: () => null },
                 UserStore: { getUser: () => null, getCurrentUser: () => ({ id: "me" }) }
             }
@@ -419,6 +451,38 @@ async function friends({ saved = {}, actions, file = "fakeFriends/friends.ts", g
     });
     return { engine, actions, calls, shown, disk };
 }
+
+test("Hide Friends: a hide is never announced as somebody removing you, and a real removal is", async () => {
+    const told = [];
+    const notifier = { started: true, removeFriend: id => void told.push(id) };
+    const interceptors = [];
+    const { engine } = await friends({ file: "hideFriends/friends.ts", interceptors, globals: { Vencord: { Plugins: { plugins: { RelationshipNotifier: notifier } } } } });
+    await engine.load("hide");
+    engine.attach("hide");
+    assert.equal(interceptors.length, 1);
+
+    const remove = (id, more) => interceptors[0]({ type: "RELATIONSHIP_REMOVE", relationship: { id, type: 1 }, ...more });
+    assert.equal(remove("1", { __vcHideFriends: true }), false);
+    remove("2", { __vcHideFriends: true });
+    remove("3");
+    assert.deepEqual(told, ["1", "2"]);
+
+    notifier.started = false;
+    remove("4", { __vcHideFriends: true });
+    assert.deepEqual(told, ["1", "2"], "one that is off would hold on to it, and miss a real removal later");
+});
+
+test("Hide DMs: hiding a group is never announced as being removed from it", async () => {
+    const told = [];
+    const plugins = { RelationshipNotifier: { started: true, removeGroup: id => void told.push(id) } };
+    const { noteReal } = await loadPlugin("hideDMs/store.ts", { globals: { Vencord: { Plugins: { plugins } } } });
+
+    noteReal({ type: "CHANNEL_DELETE", channel: { id: "1", type: 3 }, __vcHideDMs: true });
+    noteReal({ type: "CHANNEL_DELETE", channel: { id: "2", type: 1 }, __vcHideDMs: true });
+    noteReal({ type: "CHANNEL_CREATE", channel: { id: "3", type: 3 }, __vcHideDMs: true });
+    noteReal({ type: "CHANNEL_DELETE", channel: { id: "4", type: 3 } });
+    assert.deepEqual(told, ["1"]);
+});
 
 test("Fake Friends: Accept and Decline on a fake never reach Discord, and real ones do", async () => {
     const { engine, actions, calls } = await friends();
@@ -947,6 +1011,79 @@ async function sync({ disk = fakeDisk(), answers = [], log = [], answerOf } = {}
         disk, log, page
     };
 }
+
+/** Cloud Sync's file, with Vencord's settings as they would be on this computer */
+async function fileOf(saved, settings, { failData = false } = {}) {
+    const data = new Map(Object.entries(saved));
+    const now = { settings, quickCss: "mine" };
+    const order = [];
+    const file = await loadPlugin("cloudSync/file.ts", {
+        modules: {
+            "@api/DataStore": {
+                entries: async () => [...data],
+                del: async key => void (order.push("forget"), data.delete(key)),
+                async setMany(all) {
+                    if (failData) throw new Error("write failed");
+                    order.push("data");
+                    for (const [key, value] of all) data.set(key, value);
+                }
+            },
+            "@api/SettingsSync/offline": {
+                exportSettings: async () => JSON.stringify(now),
+                importSettings: async text => void (order.push("settings"), Object.assign(now, JSON.parse(text)))
+            }
+        }
+    });
+    return { ...file, data, now, order };
+}
+
+test("File: everything comes back on another Discord, pictures too, and each keeps its own code", async () => {
+    const bytes = new Uint8Array(70_000).map((_, i) => i % 256);
+    const from = await fileOf({
+        InspectProfiles_Image_a: new Blob([bytes], { type: "image/webp" }),
+        InspectProfiles_State: { presets: { constructor: { bio: "odd name" } } },
+        InspectMessages_Edits: new Map([["1", { content: "text" }]]),
+        Bookmarks_People: [{ id: "1" }],
+        InspectProfiles_ShopList: "only a cache",
+        CloudSync_Base: { code: "secret-code-secret" },
+        SomebodyElse_Token: "not ours"
+    }, { cloud: { url: "theirs" }, plugins: { CloudSync: { enabled: true, link: "secret-code-secret" }, A: { enabled: true } } });
+
+    const text = await from.makeFile();
+    for (const part of ["secret-code", "not ours", "only a cache", "theirs"]) assert.equal(text.includes(part), false, part);
+
+    const to = await fileOf({ HideDMs_Hidden: ["kept"], CloudSync_Base: { old: true } },
+        { cloud: { url: "here" }, plugins: { CloudSync: { link: "my-own-code-here" }, B: { enabled: true } } });
+    await to.useFile(text);
+
+    const picture = to.data.get("InspectProfiles_Image_a");
+    assert.equal(picture.type, "image/webp");
+    assert.deepEqual(new Uint8Array(await picture.arrayBuffer()), bytes);
+    assert.deepEqual(to.data.get("InspectMessages_Edits"), new Map([["1", { content: "text" }]]));
+    assert.deepEqual(to.data.get("InspectProfiles_State"), { presets: { constructor: { bio: "odd name" } } });
+    assert.deepEqual(to.data.get("HideDMs_Hidden"), ["kept"], "a file with nothing for a plugin leaves it alone");
+    assert.equal(to.data.has("CloudSync_Base"), false, "or the next sync would take things off the cloud");
+    assert.deepEqual(to.now.settings, { cloud: { url: "here" }, plugins: { CloudSync: { enabled: true, link: "my-own-code-here" }, A: { enabled: true } } });
+    assert.deepEqual(to.order, ["forget", "settings", "data"]);
+});
+
+test("File: one that is not right changes nothing", async () => {
+    const good = { customPlugins: 1, settings: { plugins: {} }, quickCss: "", data: {} };
+    const bad = [
+        "", "[]", "null", "{}", JSON.stringify({ settings: {}, quickCss: "" }),
+        JSON.stringify({ ...good, customPlugins: 2 }), JSON.stringify({ ...good, data: [] }), JSON.stringify({ ...good, settings: { plugins: [] } }),
+        JSON.stringify({ ...good, data: { InspectProfiles_Image_a: { __vcKind: "blob", type: "", data: "***" } } })
+    ];
+    for (const text of bad) {
+        const { useFile, order } = await fileOf({ HideDMs_Hidden: ["kept"] }, { plugins: {} });
+        await assert.rejects(useFile(text), undefined, text);
+        assert.deepEqual(order, [], text);
+    }
+
+    const other = await fileOf({}, { plugins: {} });
+    await other.useFile(JSON.stringify({ ...good, data: { SomebodyElse_Token: "x", CloudSync_Base: {} } }));
+    assert.deepEqual([...other.data.keys()], [], "only what belongs to these plugins is ever saved");
+});
 
 const shelf = plugins => ({ status: 200, text: JSON.stringify({ at: "now", data: { version: 1, plugins } }) });
 

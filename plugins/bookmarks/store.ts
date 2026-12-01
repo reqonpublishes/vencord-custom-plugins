@@ -51,7 +51,7 @@ export function openDM(userId?: string) {
 
 export interface Bookmark {
     id: string;
-    /** as they were when bookmarked, for when Discord no longer has them loaded */
+    /** as Discord last had them, for when it no longer has them loaded */
     username: string;
     name: string;
     avatar: string | null;
@@ -109,13 +109,39 @@ export const isBookmarked = (id?: string | null) => !!id && held.some(one => one
 export function add(user: any) {
     if (!user?.id || isBookmarked(user.id)) return;
 
-    held = [...held, {
-        id: user.id,
-        username: user.username ?? "unknown",
-        name: user.globalName ?? user.username ?? "Unknown user",
-        avatar: user.avatar ?? null,
-        addedAt: Date.now()
-    }];
+    held = [...held, { id: user.id, ...detailsOf(realUser(user.id) ?? user), addedAt: Date.now() }];
+    changed();
+}
+
+/** Somebody as they really are: what Inspect Profiles shows them as is not to be written down */
+function realUser(id: string): any {
+    const inspect = (window as any).Vencord?.Plugins?.plugins?.InspectProfiles;
+    return inspect?.started && inspect.realUser ? inspect.realUser(id) : UserStore.getUser(id);
+}
+
+const detailsOf = (user: any) => ({
+    username: user.username ?? "unknown",
+    name: user.globalName ?? user.username ?? "Unknown user",
+    avatar: user.avatar ?? null
+});
+
+/** Write down the newest name and picture of everybody Discord has loaded */
+export function refresh() {
+    let found = false;
+
+    const next = held.map(one => {
+        const user = realUser(one.id);
+        if (!user?.username) return one;
+
+        const now = detailsOf(user);
+        if (now.username === one.username && now.name === one.name && now.avatar === one.avatar) return one;
+
+        found = true;
+        return { ...one, ...now };
+    });
+    if (!found) return;
+
+    held = next;
     changed();
 }
 
@@ -127,10 +153,8 @@ export function remove(id: string) {
 }
 
 /**
- * Somebody on the list as they are now, falling back to how they were when bookmarked.
- *
- * What was written down is brought up to date whenever Discord does have them, so a changed
- * name or picture does not stay stale for ever.
+ * Somebody on the list as they are now, falling back to how Discord last had them - which
+ * refresh() keeps up to date.
  */
 export function describe(bookmark: Bookmark): { name: string; username: string; image: string; } {
     const user: any = UserStore.getUser(bookmark.id);

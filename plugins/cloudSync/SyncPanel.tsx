@@ -6,9 +6,12 @@
 
 import { Settings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
+import { relaunch } from "@utils/native";
+import { chooseFile, saveFile } from "@utils/web";
 import { React, showToast } from "@webpack/common";
 
 import { askFirst } from "./ask";
+import { makeFile, useFile } from "./file";
 import { CheckIcon, CloudDownIcon, CloudUpIcon, CopyIcon, EyeIcon, EyeOffIcon, IconComponent, LinkIcon, RefreshIcon } from "./icons";
 import { Last, PARTS, settings } from "./settings";
 import { codeOf, isCode, makeCode } from "./shelf";
@@ -256,7 +259,62 @@ export function SyncPanel() {
                     />
                 </div>
             )}
+
+            <div className={cl("group-title")}>Move to another Discord or computer</div>
+            <FileButtons />
         </Panel>
+    );
+}
+
+/** Everything, with pictures and settings, to a file and back. Needs no code */
+function FileButtons() {
+    const [busy, setBusy] = React.useState(false);
+
+    const run = async (what: () => Promise<void>) => {
+        setBusy(true);
+        try {
+            await what();
+        } catch (e) {
+            logger.error("The file did not work", e);
+            showToast({ text: e instanceof Error ? e.message : String(e), variant: "critical" });
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const save = () => run(async () => {
+        const name = "custom-plugins.json";
+        const text = await makeFile();
+
+        if (IS_DISCORD_DESKTOP) await DiscordNative.fileManager.saveWithDialog(new TextEncoder().encode(text), name);
+        else saveFile(new File([text], name, { type: "application/json" }));
+    });
+
+    const load = async () => {
+        const file = await chooseFile("application/json,.json");
+        if (!file) return;
+
+        askFirst({
+            title: "Use everything in this file?",
+            text: "Your Vencord settings, Quick CSS and the lists in these plugins are replaced by what is in the file. Your sync code stays. Discord then restarts. Settings can hold things like API keys, and plugins will use them, so only load a file of your own.",
+            confirm: "Load and Restart",
+            run: () => void run(async () => {
+                await useFile(await file.text());
+                relaunch();
+            })
+        });
+    };
+
+    return (
+        <>
+            <div className={cl("file-note")}>
+                Includes your Vencord settings, profile presets, pictures and bookmarks. It can include private things, like API keys, so do not share it.
+            </div>
+            <div className={cl("field")}>
+                <IconButton icon={CloudDownIcon} variant="secondary" disabled={busy} onClick={save}>Save to File</IconButton>
+                <IconButton icon={CloudUpIcon} variant="secondary" disabled={busy} onClick={load}>Load from File</IconButton>
+            </div>
+        </>
     );
 }
 

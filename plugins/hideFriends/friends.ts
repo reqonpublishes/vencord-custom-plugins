@@ -355,6 +355,17 @@ function learnTruth() {
     }
 }
 
+/**
+ * Vencord's RelationshipNotifier would take a hide for somebody really removing you, and say
+ * so on screen. This is what it is told when you remove somebody yourself.
+ *
+ * It remembers one person, so it is told as each change goes out: several can be waiting.
+ */
+function notARemoval(id: string) {
+    const notifier = (window as any).Vencord?.Plugins?.plugins?.RelationshipNotifier;
+    if (notifier?.started) notifier.removeFriend?.(id);
+}
+
 /** Keep the truth up to date from what Discord sends. Called for every action, so it bails on the type first */
 function noteReal(action: any) {
     switch (action?.type) {
@@ -390,10 +401,9 @@ function noteReal(action: any) {
         }
 
         case "RELATIONSHIP_REMOVE": {
-            if (action[OURS]) return;
-
             const id = idOf(action.relationship);
             if (!id) return;
+            if (action[OURS]) return notARemoval(id);
 
             S.truth.delete(id);
             dropAnswered(id);
