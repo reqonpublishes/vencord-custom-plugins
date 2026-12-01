@@ -15,7 +15,7 @@ import { Alerts, React } from "@webpack/common";
 import { settings } from ".";
 import { deleteAllData } from "./data";
 import { applying, Entry, flipAll, installed, isEnabled, isOn, isView, needsRestart, pluginOf, problemOf, SECTIONS, setOn, summaryOf, usable } from "./hub";
-import { ChevronDownIcon, CloudDownIcon, CloudUpIcon, CursorIcon, EyeIcon, EyeOffIcon, GearIcon, IconComponent, MenuIcon, RefreshIcon, ScreenShareIcon, SyncIcon, TrashIcon, UndoIcon, WrenchIcon } from "./icons";
+import { ChevronDownIcon, CursorIcon, EyeIcon, EyeOffIcon, GearIcon, IconComponent, MenuIcon, RefreshIcon, ScreenShareIcon, SyncIcon, TrashIcon, UndoIcon, WrenchIcon } from "./icons";
 import { isProtecting, onProtectionChange, raisedForShare } from "./protect";
 import { say } from "./say";
 import { cl, IconButton } from "./ui";
@@ -73,32 +73,26 @@ function PluginRow({ entry, onChange, sub }: { entry: Entry; onChange(): void; s
 const skippedNote = (skipped?: string[]) =>
     skipped?.length ? `. Skipped ${skipped.join(", ")}: "Keep after restart" is off` : "";
 
-/** Sync without going to find its settings: the two buttons, for whoever already has a link */
+/** Sync without going to find its settings, for whoever already has a code */
 function SyncRow() {
     const sync = pluginOf("CloudSync");
-    const [busy, setBusy] = React.useState<"" | "up" | "down">("");
+    const [busy, setBusy] = React.useState(false);
     const { link } = Settings.plugins.CloudSync ?? {};
 
     if (!sync?.started || !isEnabled("CloudSync")) return null;
 
-    const run = async (which: "up" | "down") => {
-        setBusy(which);
+    const run = async () => {
+        setBusy(true);
 
         try {
-            if (which === "up") {
-                const { sent, skipped } = await sync.sendUp();
-                Settings.plugins.CloudSync.lastUp = { at: Date.now(), what: sent };
-                say("Synced to cloud" + skippedNote(skipped), "success");
-            } else {
-                const { applied, skipped } = await sync.bringDown();
-                Settings.plugins.CloudSync.lastDown = { at: Date.now(), what: applied };
-                say("Synced from cloud" + skippedNote(skipped), "success");
-            }
+            const { synced, skipped } = await sync.syncNow();
+            Settings.plugins.CloudSync.lastSync = { at: Date.now(), what: synced };
+            say((synced.length ? "Synced" : "Nothing to sync yet") + skippedNote(skipped), "success");
         } catch (e) {
             say(e instanceof Error ? e.message : String(e), "critical");
             logger.error("Sync failed", e);
         } finally {
-            setBusy("");
+            setBusy(false);
         }
     };
 
@@ -109,16 +103,13 @@ function SyncRow() {
                 <div className={cl("item-name")}>Sync now</div>
                 <div className={cl("item-detail")}>
                     {link
-                        ? "Send or fetch without opening Cloud Sync."
+                        ? "Keeps what changed here and on your phone."
                         : "Make a sync code in Cloud Sync first."}
                 </div>
             </div>
             <div className={cl("actions")}>
-                <IconButton icon={CloudUpIcon} variant="secondary" disabled={!link || !!busy} onClick={() => run("up")}>
-                    {busy === "up" ? "Syncing..." : "To Cloud"}
-                </IconButton>
-                <IconButton icon={CloudDownIcon} variant="secondary" disabled={!link || !!busy} onClick={() => run("down")}>
-                    {busy === "down" ? "Syncing..." : "From Cloud"}
+                <IconButton icon={SyncIcon} variant="secondary" disabled={!link || busy} onClick={run}>
+                    {busy ? "Syncing..." : "Sync"}
                 </IconButton>
             </div>
         </div>
