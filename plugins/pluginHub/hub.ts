@@ -63,6 +63,13 @@ export const ENTRIES: Entry[] = [
     { plugin: "CloudSync", label: "Cloud Sync", icon: CloudIcon, section: "tools", about: "Sync these plugins with your phone using one private code" }
 ];
 
+/**
+ * The fake plugins: off to start with, left off by a screen share, and left off by Turn On when
+ * it has nothing to bring back. Making things up is something to choose, not something to come
+ * across - and Vencord still has them enabled, so switching one on here needs no reload.
+ */
+export const FAKES = ENTRIES.filter(entry => entry.section === "fake").map(entry => entry.plugin);
+
 /** Whether a plugin changes what Discord shows, rather than being a tool */
 export const isView = (entry: Entry) => entry.section !== "tools";
 
@@ -264,7 +271,8 @@ export const applying = () => usable().filter(entry => isView(entry) && isOn(ent
  * See the real Discord, or go back to yours.
  *
  * Which plugins were on is written down before they go off, so coming back brings back those
- * and not every plugin you own. With nothing written down, on means all of them.
+ * and not every plugin you own. With nothing written down, on means all but the fake ones -
+ * or those too, when they are the only ones here.
  */
 export function flipAll(remembered: string[]): { on: boolean; changed: number; remember: string[]; restart: boolean; } {
     const live = applying();
@@ -280,11 +288,13 @@ export function flipAll(remembered: string[]): { on: boolean; changed: number; r
 
     const views = usable().filter(isView).map(entry => entry.plugin);
     const back = remembered.filter(name => views.includes(name));
+    const real = views.filter(name => !FAKES.includes(name));
+    const usual = real.length ? real : views;
 
     let changed = 0;
     let restart = false;
     batched(() => {
-        for (const name of back.length ? back : views) {
+        for (const name of back.length ? back : usual) {
             const result = setOn(name, true);
             if (result === "done") changed++;
             if (result === "restart") restart = true;
