@@ -218,6 +218,7 @@ export default definePlugin({
     name: "FakeMod",
     description: "Add moderator tools that only look real.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
+    enabledByDefault: true,
 
     settings,
 

@@ -48,6 +48,7 @@ export default definePlugin({
     name: "QuietDMs",
     description: "Message opens the DM in the sidebar without leaving the page you are on.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
+    enabledByDefault: true,
 
     patches: [
         {
