@@ -11,6 +11,7 @@ another. They all come from here - change the one here, never one plugin's copy,
   one it does not have, copy it there by hand the first time.
   - `saved.ts` - reading and saving a plugin's data without losing any. Anything a plugin
     keeps on disk should go through it.
+  - `ask.ts` - asking before something there is no way back from, in Discord's own window.
   - `friends.ts` - who shows as a friend, for Hide Friends and Fake Friends.
   - `guard.ts` - keeping anything made up out of what is sent to Discord. Anything that puts a
     made up message on screen has to go through it.

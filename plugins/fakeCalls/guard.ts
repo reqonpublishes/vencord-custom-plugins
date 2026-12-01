@@ -195,5 +195,16 @@ export function noteFake(id: string, remove: () => void) {
     G.ids.set(id, remove);
 }
 
-/** Said on Additional Settings when the guard could not be put in */
-export const UNGUARDED = "Not shown: it could not be kept from reaching Discord.";
+/** The longest wait between tries, in ms */
+const SLOWEST = 30_000;
+
+/**
+ * Do something as soon as the guard is in: now, nearly always. If Discord is not ready for it
+ * yet, it is tried again without a word, for as long as it is still wanted.
+ */
+export function whenGuarded(wanted: () => boolean, run: () => void, wait = 1000) {
+    if (!wanted()) return;
+    if (guarded()) return run();
+
+    setTimeout(() => whenGuarded(wanted, run, Math.min(wait * 2, SLOWEST)), wait);
+}

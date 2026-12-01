@@ -22,7 +22,7 @@ import { redrawPresence, startPresence, stopPresence } from "./presence";
 import { ProfilesPanel } from "./ProfilesPanel";
 import { avatarFor, bannerFor, joinedAt, presetAccountId, presetForAccount, profileLoaded, realAccountCount, redraw, startRewriting, stopRewriting } from "./rewrite";
 import { loadWhole, stealLook } from "./steal";
-import { asRecord, editedIds, invalidate, load, lookFor, onChange, presetCalled, presetNames, problem, revert, savePreset, setInSwitcher, setLook, wornPreset } from "./store";
+import { asRecord, editedIds, freeName, invalidate, load, lookFor, onChange, presetCalled, presetNames, problem, revert, savePreset, setInSwitcher, setLook, wornPreset } from "./store";
 import { About, menuChips } from "./ui";
 
 /** Discord's own voice actions; disconnect is what the hang-up button runs */
@@ -81,7 +81,9 @@ async function steal(user: User) {
     const look = stealLook(user.id);
     // A name made only of symbols reads as nothing in a list, so the username stands in
     const shown = (user as any).globalName;
-    const called = shown && /[\p{L}\p{N}]/u.test(shown) ? shown : user.username;
+    const theirs = shown && /[\p{L}\p{N}]/u.test(shown) ? shown : user.username;
+    // never over one that is already there
+    const called = look ? freeName(theirs, look) : theirs;
     if (!look || savePreset(called, look) !== "saved") {
         showToast({ text: "Could not read their profile", variant: "critical" });
         return;

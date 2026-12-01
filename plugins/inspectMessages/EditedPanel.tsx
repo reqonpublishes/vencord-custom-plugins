@@ -6,6 +6,7 @@
 
 import { useForceUpdater } from "@utils/react";
 
+import { askFirst } from "./ask";
 import { clearAllEdits, listEdits, resetEdit, restoreEdit, snapshotEdit } from "./edits";
 import { PencilIcon, UndoIcon } from "./icons";
 import { placeOf } from "./places";
@@ -22,7 +23,12 @@ export function EditedPanel() {
             title="Changed messages"
             count={list.length}
             actions={list.length ? (
-                <IconButton icon={UndoIcon} variant="secondary" onClick={() => { clearAllEdits(); update(); }}>Revert All</IconButton>
+                <IconButton icon={UndoIcon} variant="secondary" onClick={() => askFirst({
+                    title: "Revert every message?",
+                    text: "They all go back to what they really say, and your changes are gone for good.",
+                    confirm: "Revert All",
+                    run: () => { clearAllEdits(); update(); }
+                })}>Revert All</IconButton>
             ) : undefined}
         >
             {!list.length ? (

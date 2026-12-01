@@ -17,6 +17,7 @@ import { editFake, startNative, stopNative } from "./discordActions";
 import { openForward } from "./ForwardModal";
 import { ChatAddIcon, PencilIcon, TrashIcon } from "./icons";
 import { place } from "./menu";
+import { whenGuarded } from "./guard";
 import { settings } from "./settings";
 import {
     addMessage,
@@ -162,6 +163,9 @@ migratePluginSettings("FakeMessages", "CustomPluginFakeMessages");
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+/** Goes up on every start, so one still waiting for the guard can tell it was overtaken */
+let starts = 0;
+
 export default definePlugin({
     name: "FakeMessages",
     description: "Add messages nobody sent.",
@@ -228,7 +232,8 @@ export default definePlugin({
 
         // Whatever is already loaded was loaded before this started, so nothing has spliced
         // anything into it. Everything else gets them as its pages arrive.
-        showLoaded(SelectedChannelStore.getChannelId());
+        const mine = ++starts;
+        whenGuarded(() => isRunning() && mine === starts, () => showLoaded(SelectedChannelStore.getChannelId()));
     },
 
     stop() {

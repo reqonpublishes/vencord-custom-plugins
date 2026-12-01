@@ -7,6 +7,7 @@
 import { Button } from "@components/Button";
 import { useForceUpdater } from "@utils/react";
 
+import { askFirst } from "./ask";
 import { clearAll, counts, dismissRequest, hideAllFriends, hideFriend, infoOf, listed, restoreRequest, showAllFriends, showFriend } from "./friends";
 import { EyeIcon, EyeOffIcon, PersonOffIcon } from "./icons";
 import { cl,Empty, IconButton, Panel, Row, Rows } from "./ui";
@@ -77,11 +78,16 @@ export function HiddenList() {
                         <IconButton
                             icon={EyeIcon}
                             variant="secondary"
-                            onClick={() => {
-                                showAllFriends();
-                                clearAll("hide");
-                                update();
-                            }}
+                            onClick={() => askFirst({
+                                title: "Unhide everyone?",
+                                text: "Every friend and request comes back, and the list of who was hidden is gone for good.",
+                                confirm: "Unhide All",
+                                run: () => {
+                                    showAllFriends();
+                                    clearAll("hide");
+                                    update();
+                                }
+                            })}
                         >
                             Unhide All
                         </IconButton>

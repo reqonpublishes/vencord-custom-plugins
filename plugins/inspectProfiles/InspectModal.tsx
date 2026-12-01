@@ -8,18 +8,20 @@ import "./styles.css";
 
 import { ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { findByPropsLazy } from "@webpack";
-import { ColorPicker, Modal, moment, openModal, ScrollerThin, SearchableSelect, showToast, TextArea, TextInput, Tooltip, useEffect, useRef, UserStore, useState } from "@webpack/common";
+import { ColorPicker, Modal, moment, openModal, ScrollerThin, SearchableSelect, showToast, TextArea, TextInput, useEffect, useRef, UserStore, useState } from "@webpack/common";
 
+import { askFirst } from "./ask";
 import { Badge, BADGES, badgesFor, GROUPS, realKeys, withBadge } from "./badges";
 import { CollectiblesTab, decorationPicture } from "./Collectibles";
 import { DateField } from "./DateField";
-import { AccountsIcon, BookmarkIcon, CheckIcon, CloseIcon, CopyIcon, IconComponent, ImageIcon, LinkIcon, MasksIcon, PaletteIcon, PersonIcon, StarIcon, TrashIcon, UndoIcon } from "./icons";
+import { BookmarkIcon, CheckIcon, CloseIcon, CopyIcon, IconComponent, ImageIcon, LinkIcon, MasksIcon, PaletteIcon, PersonIcon, StarIcon, TrashIcon, UndoIcon } from "./icons";
 import { keep } from "./images";
+import { PresetRows } from "./PresetRows";
 import { realActivities, realOutbox, realStatus } from "./presence";
 import { pictureUrl, realProfile, realUser } from "./rewrite";
 import { loadWhole, PARTS, skippedParts, stealLook, toggleStealPart } from "./steal";
 import {
-    Connection, deletePreset, inSwitcher, Look, lookFor, NOTHING, presetCalled, presetNames, revert, savePreset, setInSwitcher, setLook, summary, tidyName,
+    Connection, freeName, Look, lookFor, NOTHING, presetCalled, presetNames, revert, savePreset, setLook, tidyName,
 } from "./store";
 import { cl, IconButton } from "./ui";
 
@@ -673,7 +675,6 @@ function BadgesTab({ userId, look, set }: { userId: string; look: Look; set: Set
 function PresetsTab({ userId, look, replace }: { userId: string; look: Look; replace(next: Look): void; }) {
     const [name, setName] = useState("");
     const [, redraw] = useState(0);
-    const me = UserStore.getCurrentUser()?.id;
     const who = realUser(userId);
     // A name made only of symbols and invisible characters reads as nothing in a list, so the
     // username stands in for it.
@@ -681,7 +682,19 @@ function PresetsTab({ userId, look, replace }: { userId: string; look: Look; rep
     const theirName = visible(who?.globalName) ? who.globalName : who?.username ?? "them";
 
     const keep = (what: Look, fallback: string) => {
-        const called = tidyName(name) || fallback;
+        // A name that was typed is meant, so it is asked about. One made up here just moves on.
+        const typed = tidyName(name);
+        if (!typed || !presetCalled(typed)) return put(typed || freeName(fallback, what), what);
+
+        askFirst({
+            title: `Replace ${typed}?`,
+            text: "There is already a preset with that name. What is in it now is lost.",
+            confirm: "Replace",
+            run: () => put(typed, what)
+        });
+    };
+
+    const put = (called: string, what: Look) => {
         const result = savePreset(called, what);
         if (result === "empty") showToast({ text: "Nothing to save yet", variant: "critical" });
         else showToast({ text: `Saved ${called}`, variant: "success" });
@@ -727,63 +740,9 @@ function PresetsTab({ userId, look, replace }: { userId: string; look: Look; rep
             </Field>
 
             <Field label={`Saved presets${names.length ? ` (${names.length})` : ""}`}>
-                <div className={cl("rows")}>
-                    {!names.length && <div className={cl("empty-line")}>No presets yet</div>}
-                    {names.map(called => {
-                        const preset = presetCalled(called)!;
-                        return (
-                            <div key={called} className={cl("item")}>
-                                <img className={cl("face")} alt="" src={pictureUrl(preset.avatar) ?? plainAvatar(String(called.length))} />
-                                <div className={cl("item-text")}>
-                                    <span className={cl("item-name")}>{called}</span>
-                                    <span className={cl("item-detail")}>{summary(preset)}</span>
-                                </div>
-                                <div className={cl("item-actions")}>
-                                    <IconButton icon={CheckIcon} variant="secondary" onClick={() => replace({ ...preset })}>Use</IconButton>
-                                    {me && me !== userId && (
-                                        <IconButton icon={PersonIcon} variant="secondary" onClick={() => {
-                                            setLook(me, preset);
-                                            showToast({ text: `You now look like ${called}`, variant: "success" });
-                                        }}>Wear</IconButton>
-                                    )}
-                                    <SwitcherToggle name={called} onChange={() => redraw(n => n + 1)} />
-                                    <button className={cl("icon-button", "icon-danger")} aria-label={`Delete ${called}`} onClick={() => { deletePreset(called); redraw(n => n + 1); }}>
-                                        <TrashIcon height={16} width={16} />
-                                    </button>
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
+                <PresetRows use={replace} changes={look} />
             </Field>
         </div>
-    );
-}
-
-/** Put a preset in Switch Accounts, or take it out: choosing it there wears it */
-export function SwitcherToggle({ name, onChange }: { name: string; onChange?(): void; }) {
-    const on = inSwitcher(name);
-    const label = on ? "Remove from Switch Accounts" : "Add to Switch Accounts";
-
-    return (
-        <Tooltip text={label}>
-            {(props: any) => (
-                <button
-                    {...props}
-                    type="button"
-                    aria-label={label}
-                    aria-pressed={on}
-                    className={cl("icon-button", on ? "icon-on" : "")}
-                    onClick={() => {
-                        setInSwitcher(name, !on);
-                        showToast({ text: on ? `${name} is no longer in Switch Accounts` : `${name} is in Switch Accounts. Choose it there to wear it`, variant: "success" });
-                        onChange?.();
-                    }}
-                >
-                    <AccountsIcon height={16} width={16} />
-                </button>
-            )}
-        </Tooltip>
     );
 }
 

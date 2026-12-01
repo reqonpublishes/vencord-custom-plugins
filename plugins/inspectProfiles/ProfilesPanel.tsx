@@ -6,11 +6,13 @@
 
 import { React, UserStore, UserUtils } from "@webpack/common";
 
-import { BookmarkIcon, PencilIcon, PersonIcon, TrashIcon, UndoIcon } from "./icons";
-import { openInspect, SwitcherToggle } from "./InspectModal";
-import { pictureUrl, realUser } from "./rewrite";
-import { deletePreset, editedIds, load, lookFor, onChange, presetCalled, presetNames, revert, revertAll, summary } from "./store";
-import { Empty, IconButton, Panel, Row } from "./ui";
+import { askFirst } from "./ask";
+import { BookmarkIcon, PencilIcon, PersonIcon, UndoIcon } from "./icons";
+import { openInspect } from "./InspectModal";
+import { PresetRows } from "./PresetRows";
+import { realUser } from "./rewrite";
+import { editedIds, load, lookFor, onChange, presetNames, revert, revertAll, summary } from "./store";
+import { cl, Empty, IconButton, Panel, Row } from "./ui";
 
 /** Redraw whenever anything is saved, wherever it was saved from */
 function useChanges() {
@@ -41,14 +43,19 @@ export function ProfilesPanel() {
     }, [ids.join()]);
 
     return (
-        <>
+        <div className={cl("panels")}>
             <Panel
                 title="Changed profiles"
                 count={ids.length}
                 actions={
                     <>
                         {me && <IconButton icon={PersonIcon} variant="primary" onClick={() => openInspect(me)}>Inspect My Profile</IconButton>}
-                        {!!ids.length && <IconButton icon={UndoIcon} variant="secondary" onClick={() => revertAll()}>Show All Real</IconButton>}
+                        {!!ids.length && <IconButton icon={UndoIcon} variant="secondary" onClick={() => askFirst({
+                            title: "Reset every profile?",
+                            text: "Every profile you changed goes back to how it really is, and those changes are gone for good. Your presets are kept.",
+                            confirm: "Reset All",
+                            run: () => void revertAll()
+                        })}>Reset All</IconButton>}
                     </>
                 }
             >
@@ -58,7 +65,7 @@ export function ProfilesPanel() {
                     return (
                         <Row key={id} image={avatarOf(id)} icon={PersonIcon} name={id === me ? `${name} (you)` : name} detail={summary(lookFor(id))}>
                             <IconButton icon={PencilIcon} variant="secondary" onClick={() => openInspect(id)}>Edit</IconButton>
-                            <IconButton icon={UndoIcon} variant="secondary" onClick={() => revert(id)}>Real</IconButton>
+                            <IconButton icon={UndoIcon} variant="secondary" onClick={() => revert(id)}>Reset</IconButton>
                         </Row>
                     );
                 }) : (
@@ -67,17 +74,10 @@ export function ProfilesPanel() {
             </Panel>
 
             <Panel title="Presets" count={presets.length}>
-                {presets.length ? presets.map(called => (
-                    <Row key={called} image={pictureUrl(presetCalled(called)?.avatar)} icon={BookmarkIcon} name={called} detail={summary(presetCalled(called))}>
-                        <SwitcherToggle name={called} />
-                        <button className="vc-cip-icon-button vc-cip-icon-danger" aria-label={`Delete ${called}`} title="Delete" onClick={() => deletePreset(called)}>
-                            <TrashIcon height={16} width={16} />
-                        </button>
-                    </Row>
-                )) : (
+                {presets.length ? <PresetRows /> : (
                     <Empty icon={BookmarkIcon} title="No presets yet" text="Inspect somebody and use Steal in the Presets tab." />
                 )}
             </Panel>
-        </>
+        </div>
     );
 }

@@ -7,6 +7,7 @@
 import { closeAllModals } from "@utils/modal";
 import { ChannelStore, NavigationRouter, useEffect, useState } from "@webpack/common";
 
+import { askFirst } from "./ask";
 import { ChatIcon, ClockIcon, UndoIcon } from "./icons";
 import { placeOf } from "./places";
 import { allMoves, describe, isWhole, Move, movesOf, onChange, removeMove, resetAll, setMoves } from "./store";
@@ -39,7 +40,12 @@ export function ShiftedList() {
             title="Moved"
             count={list.length}
             actions={!!list.length && (
-                <IconButton icon={UndoIcon} variant="dangerSecondary" onClick={resetAll}>Reset All</IconButton>
+                <IconButton icon={UndoIcon} variant="dangerSecondary" onClick={() => askFirst({
+                    title: "Put every conversation back?",
+                    text: "They all go back to their real times, and your changes are gone for good.",
+                    confirm: "Reset All",
+                    run: resetAll
+                })}>Reset All</IconButton>
             )}
         >
             {!list.length ? (

@@ -10,9 +10,10 @@ import { SettingsTab, wrapTab } from "@components/settings/tabs/BaseTab";
 import { openPluginModal } from "@components/settings/tabs/plugins/PluginModal";
 import { Switch } from "@components/Switch";
 import { Logger } from "@utils/Logger";
-import { Alerts, moment, React } from "@webpack/common";
+import { moment, React } from "@webpack/common";
 
 import { settings } from ".";
+import { askFirst } from "./ask";
 import { deleteAllData } from "./data";
 import { applying, Entry, flipAll, installed, isEnabled, isOn, isView, needsRestart, pluginOf, problemOf, resetOn, SECTIONS, setOn, summaryOf, usable } from "./hub";
 import { ChevronDownIcon, CursorIcon, EyeIcon, EyeOffIcon, GearIcon, IconComponent, MenuIcon, RefreshIcon, ScreenShareIcon, SyncIcon, TrashIcon, UndoIcon, WrenchIcon } from "./icons";
@@ -247,13 +248,12 @@ function ResetChoices({ onChange }: { onChange(): void; }) {
                 icon={RefreshIcon}
                 variant="secondary"
                 disabled={isProtecting()}
-                onClick={() => Alerts.show({
+                onClick={() => askFirst({
                     title: "Reset your choices?",
-                    body: "The Fake plugins turn off, the rest turn on, and the buttons and Screen Share Protection go back to how they start. What you have hidden, changed or faked is kept.",
-                    confirmText: "Reset",
-                    cancelText: "Cancel",
+                    text: "The Fake plugins turn off, the rest turn on, and the buttons and Screen Share Protection go back to how they start. What you have hidden, changed or faked is kept.",
+                    confirm: "Reset",
                     // a share can begin while this is open
-                    onConfirm: () => isProtecting() ? say("Not while you share your screen", "critical") : reset()
+                    run: () => isProtecting() ? say("Not while you share your screen", "critical") : reset()
                 })}
             >
                 Reset
@@ -276,12 +276,11 @@ function DeleteData() {
             <IconButton
                 icon={TrashIcon}
                 variant="dangerSecondary"
-                onClick={() => Alerts.show({
+                onClick={() => askFirst({
                     title: "Delete all data?",
-                    body: "Everything these plugins saved is erased for good, and Discord reloads.",
-                    confirmText: "Delete Everything",
-                    cancelText: "Cancel",
-                    onConfirm: () => void deleteAllData()
+                    text: "Everything these plugins saved is erased for good, and Discord reloads.",
+                    confirm: "Delete Everything",
+                    run: () => void deleteAllData()
                 })}
             >
                 Delete

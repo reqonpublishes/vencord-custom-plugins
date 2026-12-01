@@ -246,10 +246,7 @@ export const keepSaved = (part: Part) => disk[part].keep();
 export const forgetSaved = (part: Part) => disk[part].forget();
 
 /** What is wrong with a part right now, for Additional Settings. Empty when nothing is */
-export function problem(part: Part): string {
-    if (part === "fake" && S.wanted.fake && !S.guarded) return "Fakes are not shown: their buttons could not be kept from reaching Discord.";
-    return disk[part].problem();
-}
+export const problem = (part: Part) => disk[part].problem();
 
 // ---------------------------------------------------------------- doing it without a freeze
 
@@ -765,26 +762,26 @@ function tryGuard(): boolean {
     }
 }
 
-/** How often, and how many times, the guard is tried again while fakes wait for it */
-const GUARD_EVERY = 2000;
-const GUARD_TRIES = 15;
+/** How soon the guard is tried again while fakes wait for it, and the longest between tries */
+const GUARD_SOON = 2000;
+const GUARD_SLOWEST = 30_000;
 
 function cancelGuardWait() {
     if (S.guardTimer) clearTimeout(S.guardTimer);
     S.guardTimer = null;
 }
 
-function waitForGuard(left = GUARD_TRIES) {
+/** Try again without a word, for as long as fakes are wanted, and show them once it is in */
+function waitForGuard(wait = GUARD_SOON) {
     cancelGuardWait();
-    if (!left) return void logger.error("Fakes are not shown: the relationship actions could not be guarded");
 
     S.guardTimer = setTimeout(() => {
         S.guardTimer = null;
         if (!S.wanted.fake || S.on.fake) return;
 
         if (tryGuard()) attach("fake");
-        else waitForGuard(left - 1);
-    }, GUARD_EVERY);
+        else waitForGuard(Math.min(wait * 2, GUARD_SLOWEST));
+    }, wait);
 }
 
 /**

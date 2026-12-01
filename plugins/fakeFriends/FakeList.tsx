@@ -8,6 +8,7 @@ import { Button } from "@components/Button";
 import { useForceUpdater } from "@utils/react";
 import { React, UserStore, UserUtils } from "@webpack/common";
 
+import { askFirst } from "./ask";
 import { clearAll, counts, Fake, fakeAs, fakeOf, infoOf, listed, unfake } from "./friends";
 import { CheckIcon, PersonAddIcon, UndoIcon } from "./icons";
 import { cl,Empty, IconButton, Panel, Row, Rows } from "./ui";
@@ -145,10 +146,15 @@ export function FakeList() {
                 <IconButton
                     icon={UndoIcon}
                     variant="dangerSecondary"
-                    onClick={() => {
-                        clearAll("fake");
-                        update();
-                    }}
+                    onClick={() => askFirst({
+                        title: "Remove everything fake?",
+                        text: "Every fake friend, request and block is gone for good. Your real ones are not touched.",
+                        confirm: "Remove All",
+                        run: () => {
+                            clearAll("fake");
+                            update();
+                        }
+                    })}
                 >
                     Remove All
                 </IconButton>

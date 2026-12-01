@@ -6,6 +6,7 @@
 
 import { useForceUpdater } from "@utils/react";
 
+import { askFirst } from "./ask";
 import { PhoneIcon, TrashIcon } from "./icons";
 import { placeOf } from "./places";
 import { clearAll, clearChannel, perChat, total } from "./store";
@@ -24,7 +25,12 @@ export function AddedPanel() {
             title="Fake calls"
             count={n}
             actions={n ? (
-                <IconButton icon={TrashIcon} variant="dangerSecondary" onClick={() => { clearAll(); update(); }}>Remove All</IconButton>
+                <IconButton icon={TrashIcon} variant="dangerSecondary" onClick={() => askFirst({
+                    title: "Remove every fake call?",
+                    text: "All of them are gone for good, in every chat.",
+                    confirm: "Remove All",
+                    run: () => { clearAll(); update(); }
+                })}>Remove All</IconButton>
             ) : undefined}
         >
             {!n ? (

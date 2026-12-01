@@ -455,7 +455,7 @@ test("Fake Friends: nothing fake is shown while its buttons cannot be caught", a
 
         assert.deepEqual(shown, []);
         assert.equal(engine.isOn("fake"), false);
-        assert.notEqual(engine.problem("fake"), "");
+        assert.equal(engine.problem("fake"), "", "it is tried again without a word");
         engine.detach("fake");
         assert.equal(engine.problem("fake"), "");
     }
@@ -684,6 +684,102 @@ test("Guard: all of it goes in or none, and both plugins share one", async () =>
     assert.equal(a.api.post, post, "not put in twice");
 });
 
+test("Guard: when Discord is not ready, it is tried again quietly, and only while wanted", async () => {
+    const api = {};
+    const { whenGuarded } = await guard({ api });
+    const ran = [];
+    let wanted = true;
+
+    whenGuarded(() => true, () => ran.push("a"), 5);
+    whenGuarded(() => wanted, () => ran.push("b"), 5);
+    await wait(40);
+    assert.deepEqual(ran, []);
+
+    wanted = false;
+    for (const name of ["get", "post", "put", "patch", "del"]) api[name] = () => { };
+    await wait(150);
+    assert.deepEqual(ran, ["a"]);
+
+    whenGuarded(() => true, () => ran.push("c"));
+    assert.deepEqual(ran, ["a", "c"], "at once when it is in already");
+});
+
+test("Fake Friends: fakes turn up by themselves once they can be shown safely", async () => {
+    const actions = { addRelationship: null };
+    const timers = [];
+    const { engine, shown } = await friends({ actions, globals: { setTimeout: (run, ms) => timers.push({ run, ms }), clearTimeout() { } } });
+    await engine.load("fake");
+    engine.fakeAs("1", "incoming");
+    engine.attach("fake");
+
+    // long past the half a minute it used to give up after
+    const waits = [];
+    for (let i = 0; i < 25; i++) {
+        const { run, ms } = timers.pop();
+        waits.push(ms);
+        run();
+    }
+    assert.deepEqual(shown, []);
+    assert.deepEqual([waits[0], Math.max(...waits)], [2000, 30000]);
+
+    actions.addRelationship = actions.removeRelationship = () => { };
+    timers.pop().run();
+    assert.equal(engine.isOn("fake"), true);
+    assert.equal(shown.length, 1);
+});
+
+// ---------------------------------------------------------------- presets
+
+async function presets(saved = {}) {
+    const disk = fakeDisk({ InspectProfiles_State: { profiles: {}, presets: {}, switcher: [], ...saved } });
+    const store = await loadPlugin("inspectProfiles/store.ts", { modules: { "@api/DataStore": disk } });
+    await store.load();
+    return { store, disk };
+}
+
+test("Presets: renaming keeps what is in it and its place, and never takes another's name", async () => {
+    const { store, disk } = await presets({ presets: { A: { bio: "a" }, B: { bio: "b" }, C: { bio: "c" } }, switcher: ["C", "A", "B"] });
+
+    assert.equal(store.renamePreset("A", "  New   name "), "renamed");
+    assert.deepEqual(store.presetCalled("New name"), { bio: "a" });
+    assert.equal(store.presetCalled("A"), undefined);
+    assert.deepEqual(store.switcherNames(), ["C", "New name", "B"]);
+
+    assert.equal(store.renamePreset("B", "C"), "taken");
+    assert.equal(store.renamePreset("B", "   "), "unnamed");
+    assert.equal(store.renamePreset("gone", "D"), "unnamed");
+    assert.equal(store.renamePreset("B", "B"), "renamed");
+    await wait(5);
+    assert.deepEqual(disk.data.get("InspectProfiles_State").presets, { "New name": { bio: "a" }, B: { bio: "b" }, C: { bio: "c" } });
+});
+
+test("Presets: one that names itself never goes over another", async () => {
+    const long = "x".repeat(40);
+    const { store } = await presets({ presets: { Sam: { bio: "a" }, "Sam 2": { bio: "b" }, [long]: { bio: "c" } } });
+
+    assert.equal(store.freeName("Sam", { bio: "new" }), "Sam 3");
+    assert.equal(store.freeName("Sam", { bio: "b", pronouns: undefined }), "Sam 2", "the very same look again");
+    assert.equal(store.freeName("Alex", {}), "Alex");
+    assert.equal(store.freeName("constructor", {}), "constructor");
+
+    const next = store.freeName(long, {});
+    assert.ok(next.length <= 40 && next.endsWith(" 2"));
+    assert.equal(store.savePreset(next, { bio: "d" }), "saved");
+    assert.deepEqual(store.presetCalled(next), { bio: "d" });
+});
+
+test("Presets: knows which is worn, and whether a look can be had again", async () => {
+    const { store } = await presets({ presets: { A: { bio: "a" } }, profiles: { me: { bio: "a" } } });
+    assert.equal(store.isWearing("me", "A"), true);
+    assert.equal(store.isPreset(store.lookFor("me")), true);
+
+    store.setLook("me", { bio: "made by hand" });
+    assert.equal(store.isWearing("me", "A"), false);
+    assert.equal(store.isPreset(store.lookFor("me")), false);
+    assert.equal(store.isWearing("nobody", "A"), false);
+    assert.equal(store.isWearing("nobody", "gone"), false);
+});
+
 for (const [plugin, add, one] of [
     ["fakeMessages", "addMessage", { channelId: "10", authorId: "1", content: "x", sentAt: 1.7e12 }],
     ["fakeCalls", "addCall", { channelId: "10", authorId: "1", startedAt: 1.7e12, endedAt: null, participants: [] }]
@@ -717,7 +813,7 @@ for (const [plugin, add, one] of [
             store.interceptor(page);
             assert.equal(said.length, works ? 1 : 0);
             assert.equal(page.messages.length, works ? 2 : 1);
-            assert.equal(store.problem() === "", works);
+            assert.equal(store.problem(), "");
             if (!works) continue;
 
             await api.del({ url: inChat("/" + id) });

@@ -7,6 +7,7 @@
 import { useForceUpdater } from "@utils/react";
 import { SelectedGuildStore } from "@webpack/common";
 
+import { askFirst } from "./ask";
 import { channelCount, channelInfo, hiddenChannels, hideChannel, showAllChannels, showChannel } from "./channels";
 import { EyeIcon, EyeOffIcon, HashIcon } from "./icons";
 import { count, hideAll, hideServer, infoOf, names, showAll, showServer } from "./store";
@@ -45,11 +46,16 @@ export function HiddenList() {
                     {!!(count() + channelCount()) && (<IconButton
                         icon={EyeIcon}
                         variant="secondary"
-                        onClick={() => {
-                            showAll();
-                            showAllChannels();
-                            update();
-                        }}
+                        onClick={() => askFirst({
+                            title: "Unhide every server and channel?",
+                            text: "They all come back, and the list of which were hidden is gone for good.",
+                            confirm: "Unhide All",
+                            run: () => {
+                                showAll();
+                                showAllChannels();
+                                update();
+                            }
+                        })}
                     >
                         Unhide All
                     </IconButton>)}

@@ -11,7 +11,7 @@ GEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gen.py")
 extra = dict(arg.split("=") for arg in sys.argv[1:])  # folder=Icon1,Icon2 to add icons
 
 # Copied as they are, into every plugin that has one. tools/check/copies.mjs checks the same list
-SHARED = ["friends.ts", "guard.ts", "known.ts", "menu.tsx", "saved.ts", "say.ts", "undo.ts"]
+SHARED = ["ask.ts", "friends.ts", "guard.ts", "known.ts", "menu.tsx", "saved.ts", "say.ts", "undo.ts"]
 for name in SHARED:
     for copy in sorted(glob.glob(os.path.join(P, "*", name))):
         shutil.copyfile(os.path.join(os.path.dirname(GEN), name), copy)

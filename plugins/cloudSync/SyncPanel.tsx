@@ -6,8 +6,9 @@
 
 import { Settings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
-import { Alerts, React, showToast } from "@webpack/common";
+import { React, showToast } from "@webpack/common";
 
+import { askFirst } from "./ask";
 import { CheckIcon, CloudDownIcon, CloudUpIcon, CopyIcon, EyeIcon, EyeOffIcon, IconComponent, LinkIcon, RefreshIcon } from "./icons";
 import { Last, PARTS, settings } from "./settings";
 import { codeOf, isCode, makeCode } from "./shelf";
@@ -62,13 +63,13 @@ function Way({ icon: Icon, name, detail, main, disabled, onClick }: {
 const REPLACES = {
     up: {
         title: "Replace what is in the cloud?",
-        body: "The cloud will match this computer, for everything picked under What to sync. Changes from your phone that are not on this computer are lost. To keep both, use Sync.",
-        confirmText: "Upload"
+        text: "The cloud will match this computer, for everything picked under What to sync. Changes from your phone that are not on this computer are lost. To keep both, use Sync.",
+        confirm: "Upload"
     },
     down: {
         title: "Replace what is on this computer?",
-        body: "This computer will match the cloud, for everything picked under What to sync. Changes made here that are not in the cloud are lost. To keep both, use Sync.",
-        confirmText: "Download"
+        text: "This computer will match the cloud, for everything picked under What to sync. Changes made here that are not in the cloud are lost. To keep both, use Sync.",
+        confirm: "Download"
     }
 };
 
@@ -137,20 +138,18 @@ export function SyncPanel() {
 
         if (!ready) return make();
 
-        Alerts.show({
+        askFirst({
             title: "Make a new code?",
-            body: "This computer and your phone stop syncing until your phone has the new code too. What is in the cloud stays under the old code, so copy that first if you may want it.",
-            confirmText: "Make a New Code",
-            cancelText: "Cancel",
-            onConfirm: make
+            text: "This computer and your phone stop syncing until your phone has the new code too. What is in the cloud stays under the old code, so copy that first if you may want it.",
+            confirm: "Make a New Code",
+            run: make
         });
     };
 
     const [more, setMore] = React.useState(false);
-    const replace = (which: "up" | "down") => Alerts.show({
+    const replace = (which: "up" | "down") => askFirst({
         ...REPLACES[which],
-        cancelText: "Cancel",
-        onConfirm: () => void run(which)
+        run: () => void run(which)
     });
 
     // The code works like a password, so it is dots until asked for - and stays dots while the

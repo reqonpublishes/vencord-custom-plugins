@@ -8,6 +8,7 @@ import { Button } from "@components/Button";
 import { useForceUpdater } from "@utils/react";
 import { SelectedChannelStore } from "@webpack/common";
 
+import { askFirst } from "./ask";
 import { EyeIcon, EyeOffIcon, GroupIcon } from "./icons";
 import { count, hideAll, hideChat, infoOf, names, showAll, showChat } from "./store";
 import { Empty, IconButton, Panel, Row, Rows } from "./ui";
@@ -46,10 +47,15 @@ export function HiddenList() {
                     {!!count() && (<IconButton
                         icon={EyeIcon}
                         variant="secondary"
-                        onClick={() => {
-                            showAll();
-                            update();
-                        }}
+                        onClick={() => askFirst({
+                            title: "Unhide every DM?",
+                            text: "They all come back, and the list of which were hidden is gone for good.",
+                            confirm: "Unhide All",
+                            run: () => {
+                                showAll();
+                                update();
+                            }
+                        })}
                     >
                         Unhide All
                     </IconButton>)}

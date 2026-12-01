@@ -483,6 +483,24 @@
     white-space: nowrap;
 }
 
+/* the lists on the settings page, with room between them */
+.vc-cip-panels {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+/* which preset you have on, beside its name */
+.vc-cip-worn {
+    margin-left: 8px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--background-feedback-positive, rgb(35 165 90 / 16%));
+    color: var(--text-feedback-positive, #23a55a);
+    font-size: 11px;
+    font-weight: 600;
+}
+
 .vc-cip-item-detail {
     display: -webkit-box;
     overflow: hidden;

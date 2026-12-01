@@ -7,7 +7,7 @@
 import { Logger } from "@utils/Logger";
 import { Flux, FluxDispatcher, MessageCache, MessageStore, SelectedChannelStore, UserStore } from "@webpack/common";
 
-import { guarded, noteFake, UNGUARDED } from "./guard";
+import { guarded, noteFake } from "./guard";
 import { saved } from "./saved";
 import { settings } from "./settings";
 
@@ -94,8 +94,7 @@ const disk = saved<[string, FakeCall[]][] | Record<string, FakeCall[]>>({
 });
 
 const { save } = disk;
-export const { invalidate } = disk;
-export const problem = () => running && !guarded() ? UNGUARDED : disk.problem();
+export const { invalidate, problem } = disk;
 
 /**
  * Read the list if it has not been, or null when it is already here - not waiting is what

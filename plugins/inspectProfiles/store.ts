@@ -199,7 +199,9 @@ export function revertAll(): number {
 // ---------------------------------------------------------------- presets
 
 export const presetNames = () => Object.keys(state.presets).sort((a, b) => a.localeCompare(b));
-export const presetCalled = (name: string): Look | undefined => state.presets[name];
+export const presetCalled = (name: string): Look | undefined =>
+    // only what was saved: a name like "constructor" is on every object already
+    Object.prototype.hasOwnProperty.call(state.presets, name) ? state.presets[name] : undefined;
 
 /** As long a name as a row can show, tidied the way a name typed in a hurry needs */
 export const tidyName = (name: string) => name.trim().replace(/\s+/g, " ").slice(0, 40);
@@ -214,6 +216,41 @@ export function savePreset(name: string, look: Look): "saved" | "unnamed" | "emp
     state.presets = { ...state.presets, [called]: kept };
     save();
     return "saved";
+}
+
+/** Give a preset another name, keeping its place in Switch Accounts. Never takes the name of another */
+export function renamePreset(from: string, to: string): "renamed" | "unnamed" | "taken" {
+    const called = tidyName(to);
+    if (!called || !presetCalled(from)) return "unnamed";
+    if (called === from) return "renamed";
+    if (presetCalled(called)) return "taken";
+
+    state.presets = Object.fromEntries(Object.entries(state.presets).map(([name, look]) => [name === from ? called : name, look]));
+    state.switcher = (state.switcher ?? []).map(name => name === from ? called : name);
+    save();
+    return "renamed";
+}
+
+const sameLook = (a?: Look, b?: Look) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+
+/** Whether a look is also saved as a preset, and so can be had again */
+export const isPreset = (look?: Look) => Object.values(state.presets).some(preset => sameLook(preset, look));
+export const isWearing = (userId: string, name: string) => sameLook(lookFor(userId), presetCalled(name));
+
+/**
+ * A name nothing else has, for a preset that names itself: "Sam", then "Sam 2". The one that
+ * already has it, when that is the very same look, so stealing twice does not make two.
+ */
+export function freeName(name: string, look: Look): string {
+    const wanted = tidyName(name);
+    const kept = tidy(look);
+
+    for (let n = 1; ; n++) {
+        const end = n === 1 ? "" : ` ${n}`;
+        const called = wanted.slice(0, 40 - end.length).trim() + end;
+        const taken = presetCalled(called);
+        if (!taken || sameLook(taken, kept)) return called;
+    }
 }
 
 export function deletePreset(name: string): boolean {

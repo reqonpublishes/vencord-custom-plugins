@@ -16,6 +16,7 @@ import { openAddCall } from "./AddCallModal";
 import { PhoneAddIcon, TrashIcon } from "./icons";
 import { startLive, stopLive } from "./live";
 import { place } from "./menu";
+import { whenGuarded } from "./guard";
 import { settings } from "./settings";
 import {
     addCall,
@@ -139,6 +140,9 @@ migratePluginSettings("FakeCalls", "CustomPluginFakeCalls");
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+/** Goes up on every start, so one still waiting for the guard can tell it was overtaken */
+let starts = 0;
+
 export default definePlugin({
     name: "FakeCalls",
     description: "Add calls that never happened.",
@@ -201,7 +205,8 @@ export default definePlugin({
         }
 
         // The channel on screen was loaded before this started - see Fake Messages.
-        showLoaded(SelectedChannelStore.getChannelId());
+        const mine = ++starts;
+        whenGuarded(() => isRunning() && mine === starts, () => showLoaded(SelectedChannelStore.getChannelId()));
         startLive();
     },
 
