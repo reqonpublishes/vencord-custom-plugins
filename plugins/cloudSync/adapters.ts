@@ -4,7 +4,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { get, set } from "@api/DataStore";
+import { get, set, update } from "@api/DataStore";
+
+import { recordOf } from "./shelf";
 
 /**
  * What each plugin keeps, translated to and from the shape the shelf holds.
@@ -27,6 +29,14 @@ interface DesktopHides {
     messages: string[];
     ranges: [string, Range[]][];
     channels: [string, string][];
+    /** absent until words are first used on this computer or come from the phone */
+    keywords?: [string, string[]][];
+    globalWords?: string[];
+    allowedChats?: string[];
+    /** "<channel id or *>|<word>" -> [from, to] in ms. The phone keeps this without using it. */
+    wordTimes?: [string, [number | null, number | null]][];
+    /** chats left out of search. PC only: the phone keeps it without using it. */
+    searchOff?: string[];
 }
 
 export interface Adapter {
@@ -46,9 +56,16 @@ export interface Adapter {
      * `held` is whatever is already on the shelf for this plugin, so anything this client
      * has no concept of - words the phone hides everywhere, say - survives the round trip
      * instead of being dropped by the side that cannot show it.
+     *
+     * Only what is there is replaced. Something missing is something nobody has sent - the
+     * other device has that plugin off, say - which is not the same as an empty list, and is
+     * no reason to lose the one here. Says whether there was anything to write.
      */
-    write(held: Record<string, any>): Promise<void>;
+    write(held: Record<string, any>): Promise<boolean>;
 }
+
+/** The entries of a record that are lists. Anything else would trip up whoever reads it */
+const lists = (value: Record<string, any>): [string, any[]][] => Object.entries(value).filter(([, list]) => Array.isArray(list));
 
 const HIDES_KEY = "HideMessages_Hidden";
 const EDITS_KEY = "InspectMessages_Edits";
@@ -82,22 +99,48 @@ const hideMessages: Adapter = {
         return {
             messages: groupHidden(stored.messages ?? []),
             ranges: Object.fromEntries(stored.ranges ?? []),
-            channels: Object.fromEntries(stored.channels ?? [])
+            channels: Object.fromEntries(stored.channels ?? []),
+            // Only once this computer keeps words. Before that, leaving them out is what lets
+            // the phone's words survive a send from here.
+            ...(stored.keywords || stored.globalWords || stored.allowedChats) && {
+                keywords: Object.fromEntries(stored.keywords ?? []),
+                globalWords: stored.globalWords ?? [],
+                allowedChats: Object.fromEntries((stored.allowedChats ?? []).map(id => [id, true])),
+                wordTimes: Object.fromEntries(stored.wordTimes ?? [])
+            },
+            searchOff: stored.searchOff ?? []
         };
     },
 
     async write(held) {
-        const messages: string[] = [];
-        for (const [channelId, ids] of Object.entries(held.messages ?? {})) {
-            for (const id of (ids as string[]) ?? []) messages.push(channelId + ":" + id);
-        }
+        const next: Partial<DesktopHides> = {};
 
-        await set(HIDES_KEY, {
-            messages,
-            ranges: Object.entries(held.ranges ?? {}) as [string, Range[]][],
-            // The phone keeps a cutoff per channel, which is what this client keeps too.
-            channels: Object.entries(held.channels ?? {}).map(([id, cutoff]) => [id, String(cutoff)])
-        } satisfies DesktopHides);
+        const messages = recordOf(held.messages);
+        if (messages) next.messages = lists(messages).flatMap(([channelId, ids]) => ids.map(id => channelId + ":" + id));
+
+        const ranges = recordOf(held.ranges);
+        if (ranges) next.ranges = lists(ranges);
+
+        // The phone keeps a cutoff per channel, which is what this client keeps too.
+        const channels = recordOf(held.channels);
+        if (channels) next.channels = Object.entries(channels).map(([id, cutoff]) => [id, String(cutoff)]);
+
+        // the phone's words: for one chat, for every chat, and the chats let through
+        const keywords = recordOf(held.keywords);
+        if (keywords) next.keywords = lists(keywords);
+        if (Array.isArray(held.globalWords)) next.globalWords = held.globalWords;
+
+        const allowedChats = recordOf(held.allowedChats);
+        if (allowedChats) next.allowedChats = Object.entries(allowedChats).filter(([, on]) => on).map(([id]) => id);
+
+        const wordTimes = recordOf(held.wordTimes);
+        if (wordTimes) next.wordTimes = lists(wordTimes) as DesktopHides["wordTimes"];
+        if (Array.isArray(held.searchOff)) next.searchOff = held.searchOff;
+
+        if (!Object.keys(next).length) return false;
+
+        await update<DesktopHides>(HIDES_KEY, stored => ({ messages: [], ranges: [], channels: [], ...stored, ...next }));
+        return true;
     }
 };
 
@@ -115,8 +158,12 @@ const inspectMessages: Adapter = {
     },
 
     async write(held) {
+        const edits = recordOf(held.edits);
+        if (!edits) return false;
+
         // A Map, because that is what this plugin reads back and what it keeps in memory.
-        await set(EDITS_KEY, new Map(Object.entries(held.edits ?? {})));
+        await set(EDITS_KEY, new Map(Object.entries(edits)));
+        return true;
     }
 };
 
@@ -133,8 +180,12 @@ const fakeMessages: Adapter = {
     },
 
     async write(held) {
+        const messages = recordOf(held.messages);
+        if (!messages) return false;
+
         // Stored as pairs, which is what this client reads back into a Map on the way up.
-        await set(FAKES_KEY, Object.entries(held.messages ?? {}));
+        await set(FAKES_KEY, lists(messages));
+        return true;
     }
 };
 
@@ -151,7 +202,11 @@ const hideDMs: Adapter = {
     },
 
     async write(held) {
-        await set(DMS_KEY, Object.entries(held.chats ?? {}));
+        const chats = recordOf(held.chats);
+        if (!chats) return false;
+
+        await set(DMS_KEY, Object.entries(chats));
+        return true;
     }
 };
 
@@ -178,9 +233,17 @@ const friendParts = (plugin: string, key: string, option: string, label: string,
     },
 
     async write(held) {
+        const next = Object.fromEntries(fields.map(field => [field, recordOf(held[field])]).filter(([, value]) => value));
+        if (!Object.keys(next).length) return false;
+
+        // Until the split's move has happened, the fakes not being replaced here are still
+        // with Hide Friends - and once this key exists, that move takes it that it is done.
+        const old = key === "FakeFriends_State" ? await get<Record<string, any>>("HideFriends_State") : null;
+        const before = Object.fromEntries(fields.filter(field => old?.[field]).map(field => [field, old![field]]));
+
         // Anything else already there is left for whoever owns it
-        const stored = await get<Record<string, any>>(key) ?? {};
-        await set(key, { ...stored, ...Object.fromEntries(fields.map(field => [field, held[field] ?? {}])) });
+        await update<Record<string, any>>(key, stored => ({ ...stored ?? before, ...next }));
+        return true;
     }
 });
 
@@ -200,7 +263,11 @@ const hideServers: Adapter = {
     },
 
     async write(held) {
-        await set("HideServers_Hidden", Object.entries(held.hidden ?? {}));
+        const hidden = recordOf(held.hidden);
+        if (!hidden) return false;
+
+        await set("HideServers_Hidden", Object.entries(hidden));
+        return true;
     }
 };
 
@@ -217,7 +284,11 @@ const fakeCalls: Adapter = {
     },
 
     async write(held) {
-        await set("FakeCalls_Added", Object.entries(held.calls ?? {}));
+        const calls = recordOf(held.calls);
+        if (!calls) return false;
+
+        await set("FakeCalls_Added", lists(calls));
+        return true;
     }
 };
 
@@ -245,10 +316,12 @@ const fakeNotifications: Adapter = {
 
     async write(held) {
         const mine: any = (window as any).Vencord?.Settings?.plugins?.FakeNotifications;
-        if (!mine) return;
+        if (!mine) return false;
 
-        mine.friends = typeof held.friends === "number" ? held.friends : null;
-        mine.requests = typeof held.requests === "number" ? held.requests : null;
+        // null is a real answer here - the badge is not moved - but missing is not
+        const given = ["friends", "requests"].filter(name => held[name] === null || typeof held[name] === "number");
+        for (const name of given) mine[name] = held[name];
+        return !!given.length;
     }
 };
 

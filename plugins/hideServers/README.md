@@ -32,6 +32,7 @@ the row leaves the server exactly as it is, and showing it again is instant.
 | Setting | What it does |
 | --- | --- |
 | **Add "Hide Server" when you right-click a server** | The entry on a server |
+| **Hide from the quick switcher** | Hidden servers, and the channels in them, do not show in <kbd>Ctrl</kbd>+<kbd>K</kbd>. A channel hidden by itself still does |
 | **Keep after restart** | Off means they are back next time you open Discord |
 | **Servers you have hidden** | The list, **Hide All**, and the way back |
 

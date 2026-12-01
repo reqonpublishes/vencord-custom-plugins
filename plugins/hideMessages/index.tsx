@@ -14,8 +14,10 @@ import { Channel, Message, User } from "@vencord/discord-types";
 import { ChannelStore, FluxDispatcher, Menu, SelectedChannelStore } from "@webpack/common";
 
 import { ctrlGated, GatedIcon, startCtrlTracking, stopCtrlTracking } from "./ctrlGate";
-import { ChatOffIcon, CloseIcon, EyeIcon, EyeOffIcon, FlagIcon } from "./icons";
+import { ChatOffIcon, CloseIcon, EyeIcon, EyeOffIcon, FlagIcon, SearchIcon, SearchOffIcon, StrikeIcon } from "./icons";
 import { isShared, place } from "./menu";
+import { applyNotIn, clearNotIn, notInChanged, notInSet, renderNotIn, resetNotIn, useNotIn } from "./notIn";
+import { startSearchFill, stopSearchFill } from "./searchFill";
 import { settings } from "./settings";
 import {
     catchUpAll,
@@ -24,8 +26,13 @@ import {
     hideMessage,
     hideRange,
     interceptor,
+    invalidate,
+    isOffSearch,
+    leftOutOfChat,
     onChannelSelect,
+    problem,
     restoreChat,
+    setOffSearch,
     showChannel,
     snapshotChat,
     startStore,
@@ -34,11 +41,41 @@ import {
 } from "./store";
 import { About } from "./ui";
 import { remember } from "./undo";
+import { openHideWords } from "./WordsModal";
 
 const HideIcon: GatedIcon = EyeOffIcon;
 const ShowIcon: GatedIcon = EyeIcon;
 
 const CtrlHideIcon = ctrlGated(HideIcon);
+
+/** The entry that opens the words for a chat, the same on a message as on the chat itself */
+const wordsEntry = (channelId: string) => (
+    <Menu.MenuItem
+        id="vc-chm-words"
+        key="vc-chm-words"
+        label="Hide Words..."
+        icon={StrikeIcon}
+        leadingAccessory={{ type: "icon", icon: StrikeIcon }}
+        action={() => openHideWords(channelId)}
+    />
+);
+
+/** Leave a chat out of search, or put it back: its messages stay as they are */
+const searchEntry = (channelId: string) => {
+    const off = isOffSearch(channelId);
+    const icon = off ? SearchIcon : SearchOffIcon;
+
+    return (
+        <Menu.MenuItem
+            id="vc-chm-search"
+            key="vc-chm-search"
+            label={off ? "Show In Search" : "Hide From Search"}
+            icon={icon}
+            leadingAccessory={{ type: "icon", icon }}
+            action={() => undoable(channelId, off ? "Show In Search" : "Hide From Search", () => setOffSearch(channelId, !off))}
+        />
+    );
+};
 
 /** Do something to a chat's hides so that Ctrl+Z puts the chat back exactly as it was */
 function undoable(channelId: string, label: string, run: () => void) {
@@ -97,6 +134,9 @@ const messageCtx: NavContextMenuPatchCallback = (children, { message }: { messag
         />
     );
 
+    place(children, 13, wordsEntry(channelId));
+    place(children, 14, searchEntry(channelId));
+
     if (armed) {
         place(children, 12,
             <Menu.MenuItem
@@ -137,6 +177,8 @@ function channelEntries(channelId: string) {
             />
         );
     }
+
+    entries.push(wordsEntry(channelId), searchEntry(channelId));
 
     return entries;
 }
@@ -186,22 +228,28 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export default definePlugin({
     name: "HideMessages",
-    description: "Hide messages, a stretch of them, or a whole chat.",
+    description: "Hide messages, a stretch of them, a whole chat, or any with a word in it.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
 
     settings,
 
+    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    hubProblem: problem,
+
     /** One line for Additional Settings: what is hidden right now */
     hubSummary() {
-        const { messages, ranges, channels } = stats();
+        const { messages, ranges, channels, words, search } = stats();
         const parts = [
             messages && plural(messages, "message"),
             ranges && plural(ranges, "range"),
-            channels && plural(channels, "whole conversation")
+            channels && plural(channels, "whole conversation"),
+            words && plural(words, "word")
         ].filter(Boolean);
 
-        return parts.length ? parts.join(", ") + " hidden" : "";
+        const hidden = parts.length ? parts.join(", ") + " hidden" : "";
+        const off = search ? plural(search, "chat") + " out of search" : "";
+        return [hidden, off].filter(Boolean).join(", ");
     },
 
     settingsAboutComponent: () => (
@@ -212,7 +260,9 @@ export default definePlugin({
             steps={[
                 <>Hover a message, or right-click it, and choose <strong>Hide Message</strong>.</>,
                 <><strong>Hide From Here...</strong> then <strong>Hide Up To Here</strong> hides everything between two messages.</>,
-                <>Right-click a DM, channel or person and choose <strong>Hide Messages</strong> to hide the whole history.</>
+                <>Right-click a DM, channel or person and choose <strong>Hide Messages</strong> to hide the whole history.</>,
+                <>Choose <strong>Hide Words...</strong> to hide every message with a word in it, in one chat or all of them.</>,
+                <>In search's <strong>Filters</strong>, <strong>Not In</strong> leaves DMs out of a search; <strong>Hide From Search</strong> leaves a chat out of every one.</>
             ]}
         />
     ),
@@ -227,7 +277,62 @@ export default definePlugin({
         "user-profile-overflow-menu": profileCtx
     },
 
+    patches: [
+        {
+            // A hidden message from someone blocked or ignored is left out of the chat, rather
+            // than counted in "N blocked messages" and brought back by Show
+            find: "isConversationChannelHeader:!0,flashKey:",
+            replacement: {
+                match: /(\.FORUM_POST_ACTION_BAR\}\),\i\.forEach\((\i)=>\{)/,
+                replace: "$1if($self.leftOutOfChat($2))return;"
+            }
+        },
+        // Not In, in search's Filters window: drawn under In, applied and cleared with the rest
+        {
+            find: ".SEARCH_FILTERS_MODAL}),",
+            // a field that shows but does not apply or clear is worse than none
+            group: true,
+            replacement: [
+                {
+                    // redraw the window when the field changes
+                    match: /let\{transitionState:\i,onClose:\i,searchContext:\i\}=\i,/,
+                    replace: "$&vcNotIn=$self.useNotIn(),"
+                },
+                {
+                    // the field itself, under In, drawn with In's own component
+                    match: /(\i&&\(0,\i\.jsx\)\((\i),\{label:[^{}]{0,80}?,sublabel:(\i)\.type===\i\.\i\.DMS\?.{0,400}?filterType:\i\.\i\.FILTER_IN,validateFilter:\i,onBlur:\i\}\))/,
+                    replace: "$1,$self.renderNotIn($3,$2)"
+                },
+                {
+                    // Apply Filters: on for a change to Not In alone, and it takes Not In with it
+                    match: /(variant:"primary",text:[^,]{0,60},onClick:\i,disabled:)!(\i)\}/,
+                    replace: "$1!$2&&!$self.notInChanged()}"
+                },
+                {
+                    match: /(\i\.\i\.dispatchSetSearchQuery\(\{query:\i,anchor:0,focus:0,performSearch:!0,replace:!0,searchQuerySource:\i\.\i\.SEARCH_FILTERS_MODAL\}\))/,
+                    replace: "($self.applyNotIn(),$1)"
+                },
+                {
+                    // Clear Filters clears Not In too
+                    match: /(actionBarInput:\(0,\i\.jsx\)\(\i\.\i,\{variant:"primary",text:\i,onClick:)(\i),disabled:0===(\i)\}/,
+                    replace: "$1()=>{$self.clearNotIn();$2()},disabled:0===$3&&!$self.notInSet()}"
+                }
+            ]
+        }
+    ],
+
+    leftOutOfChat,
+    useNotIn,
+    renderNotIn,
+    notInChanged,
+    notInSet,
+    applyNotIn,
+    clearNotIn,
+
     flux: {
+        // clearing the search clears what it left out
+        SEARCH_QUERY_TEXT_CLEAR: resetNotIn,
+        SEARCH_MESSAGES_CLEAR_ALL: resetNotIn,
         CHANNEL_SELECT({ channelId }: { channelId: string | null; }) {
             // a channel unhidden while you weren't looking reloads when you open it
             onChannelSelect(channelId);
@@ -257,6 +362,9 @@ export default definePlugin({
         }
     },
 
+    /** Told by Cloud Sync that the saved copy was replaced */
+    dataChanged: invalidate,
+
     async start() {
         // "shift" was the held key before Ctrl
         // Older choices that no longer exist: Shift became Ctrl, and "Same as right-click
@@ -273,12 +381,14 @@ export default definePlugin({
             FluxDispatcher.addInterceptor(interceptor);
         }
 
+        startSearchFill();
         await startStore();
     },
 
     stop() {
         anchor = null;
         stopCtrlTracking();
+        stopSearchFill();
         stopStore();
     }
 });

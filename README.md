@@ -94,12 +94,8 @@ Then:
 corepack enable
 git clone https://github.com/Vendicated/Vencord ~/Vencord
 git clone https://github.com/reqonpublishes/vencord-custom-plugins ~/vc-plugins
-cd ~/Vencord
-pnpm install --frozen-lockfile
-mkdir -p src/userplugins
-cp -r ~/vc-plugins/plugins/* src/userplugins/
-pnpm build
-pnpm inject
+node ~/vc-plugins/tools/install.mjs
+cd ~/Vencord && pnpm inject
 ```
 
 </details>
@@ -120,11 +116,8 @@ Close PowerShell, open it again, then:
 corepack enable
 git clone https://github.com/Vendicated/Vencord "$HOME\Vencord"
 git clone https://github.com/reqonpublishes/vencord-custom-plugins "$HOME\vc-plugins"
+node "$HOME\vc-plugins\tools\install.mjs"
 cd "$HOME\Vencord"
-pnpm install --frozen-lockfile
-New-Item -ItemType Directory -Force src\userplugins | Out-Null
-Copy-Item -Recurse -Force "$HOME\vc-plugins\plugins\*" src\userplugins\
-pnpm build
 ```
 
 Quit Discord from the system tray, then `pnpm inject`.
@@ -137,15 +130,20 @@ Quit Discord from the system tray, then `pnpm inject`.
 
 ## Update
 
-Run `install.bat` again. It updates both folders and rebuilds.
+Run `install.bat` again, or this, which does the same without the questions:
 
-On macOS and Linux:
-
-```sh
-git -C ~/vc-plugins pull
-cp -r ~/vc-plugins/plugins/* ~/Vencord/src/userplugins/
-cd ~/Vencord && pnpm build
+```powershell
+node "$HOME\vc-plugins\tools\update.mjs"
 ```
+
+On macOS and Linux it is `node ~/vc-plugins/tools/update.mjs`.
+
+To have Windows do it once a day, add `--on` to the end. `--off` stops it again.
+
+Update this way rather than with Vencord's own updater. Every day, the newest Vencord is
+checked against these plugins and Discord, and it is only used here once everything works. Your
+other plugins in `src/userplugins` are left alone. If you have changed Vencord itself, the
+update stops and says so rather than losing your changes.
 
 Then reload Discord with <kbd>Ctrl</kbd>+<kbd>R</kbd>.
 
@@ -161,6 +159,7 @@ Vencord itself, run `pnpm uninject` from the `Vencord` folder.
 | `git`, `node` or `pnpm` not recognised | Close the window and run `install.bat` again |
 | It says Discord is running | Quit it from the system tray, not just the window |
 | Plugins don't show up in Discord | Run `install.bat` again, then reload Discord |
+| It says Vencord has changes of your own | Undo or commit them in the `Vencord` folder, then update again |
 | Build fails with "could not resolve" | Only plugin *folders* may sit in `src/userplugins` — remove any loose files |
 | "name too long" during install | Your Vencord folder is nested too deep — keep it at `C:\Users\you\Vencord` |
 

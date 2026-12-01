@@ -4,10 +4,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { get, set } from "@api/DataStore";
 import { Logger } from "@utils/Logger";
 import { findByPropsLazy } from "@webpack";
 import { IconUtils, UserStore } from "@webpack/common";
+
+import { saved } from "./saved";
 
 const KEY = "Bookmarks_People";
 
@@ -58,7 +59,6 @@ export interface Bookmark {
 }
 
 let held: Bookmark[] = [];
-let loaded = false;
 
 const listeners = new Set<() => void>();
 
@@ -68,19 +68,31 @@ export function onChange(listener: () => void) {
     return () => void listeners.delete(listener);
 }
 
-function changed() {
-    set(KEY, held);
+function tell() {
     for (const listener of listeners) listener();
 }
 
-export async function load() {
-    if (loaded) return;
-    loaded = true;
+const disk = saved<Bookmark[]>({
+    key: KEY,
+    logger,
+    keeps: () => true,
+    take(stored) {
+        if (!Array.isArray(stored)) return;
 
-    const stored = await get<Bookmark[]>(KEY);
-    if (Array.isArray(stored)) held = stored;
+        // anybody bookmarked while this was being read goes after the rest, not instead of them
+        const ids = new Set(held.map(one => one.id));
+        held = [...stored.filter(one => one?.id && !ids.has(one.id)), ...held];
+        tell();
+    },
+    current: () => held,
+    clear: () => void (held = [])
+});
 
-    for (const listener of listeners) listener();
+export const { load, problem } = disk;
+
+function changed() {
+    disk.save();
+    tell();
 }
 
 export const all = () => held;

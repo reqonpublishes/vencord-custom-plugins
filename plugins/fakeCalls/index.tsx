@@ -27,6 +27,7 @@ import {
     isFake,
     isRunning,
     load,
+    problem,
     removeCall,
     setRunning,
     showLoaded,
@@ -144,6 +145,9 @@ export default definePlugin({
     authors: [{ name: "reqon", id: 497562304498368513n }],
 
     settings,
+
+    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    hubProblem: problem,
 
     /** One line for Additional Settings: how many there are */
     hubSummary() {

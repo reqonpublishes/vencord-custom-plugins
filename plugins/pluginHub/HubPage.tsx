@@ -14,7 +14,7 @@ import { Alerts, React } from "@webpack/common";
 
 import { settings } from ".";
 import { deleteAllData } from "./data";
-import { applying, Entry, flipAll, installed, isEnabled, isOn, isView, needsRestart, pluginOf, SECTIONS, setOn, summaryOf, usable } from "./hub";
+import { applying, Entry, flipAll, installed, isEnabled, isOn, isView, needsRestart, pluginOf, problemOf, SECTIONS, setOn, summaryOf, usable } from "./hub";
 import { ChevronDownIcon, CloudDownIcon, CloudUpIcon, CursorIcon, EyeIcon, EyeOffIcon, GearIcon, IconComponent, MenuIcon, RefreshIcon, ScreenShareIcon, SyncIcon, TrashIcon, UndoIcon, WrenchIcon } from "./icons";
 import { isProtecting, onProtectionChange, raisedForShare } from "./protect";
 import { say } from "./say";
@@ -40,7 +40,7 @@ function PluginRow({ entry, onChange, sub }: { entry: Entry; onChange(): void; s
             <div className={cl("item-text")}>
                 <div className={cl(sub ? "sub-name" : "item-name")}>{label}</div>
                 <div className={cl("item-detail")}>
-                    {waiting ? "Turns on after a reload." : pluginOf(plugin)?.description ?? entry.about}
+                    {waiting ? "Turns on after a reload." : problemOf(plugin) || (pluginOf(plugin)?.description ?? entry.about)}
                 </div>
             </div>
             {tag && <span className={cl("tag")}>{tag}</span>}

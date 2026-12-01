@@ -8,7 +8,7 @@ import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
 import { FakeList } from "./FakeList";
-import { forgetSaved } from "./friends";
+import { forgetSaved, keepSaved } from "./friends";
 import { menuChips } from "./ui";
 
 export const settings = definePluginSettings({
@@ -34,7 +34,7 @@ export const settings = definePluginSettings({
         description: "Fake friends, requests and blocks stay after a restart.",
         default: true,
         // switching it off should not leave the old list sitting on disk
-        onChange: (value: boolean) => void (value || forgetSaved("fake"))
+        onChange: (value: boolean) => value ? keepSaved("fake") : forgetSaved("fake")
     },
     people: {
         type: OptionType.COMPONENT,

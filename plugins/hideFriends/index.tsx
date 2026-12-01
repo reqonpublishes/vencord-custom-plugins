@@ -28,11 +28,13 @@ import {
     isLoaded,
     load,
     PENDING_INCOMING,
+    problem,
     realList,
     realType,
     reapply,
     release,
     restoreRequest,
+    searchPatch,
     showFriend
 } from "./friends";
 import { EyeIcon, IconComponent, PersonOffIcon, PersonRemoveIcon } from "./icons";
@@ -150,6 +152,12 @@ export default definePlugin({
     enabledByDefault: true,
 
     settings,
+
+    // Search keeps its own copy of who is a friend - see searchPatch
+    patches: [searchPatch()],
+
+    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    hubProblem: () => problem("hide"),
 
     /** One line for Additional Settings: how many people are hidden */
     hubSummary() {

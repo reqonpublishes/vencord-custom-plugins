@@ -7,9 +7,9 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { forgetSavedChannels } from "./channels";
+import { forgetSavedChannels, keepSavedChannels } from "./channels";
 import { HiddenList } from "./HiddenList";
-import { forgetSaved } from "./store";
+import { forgetSaved, keepSaved } from "./store";
 import { menuChips } from "./ui";
 
 export const settings = definePluginSettings({
@@ -35,6 +35,12 @@ export const settings = definePluginSettings({
         description: "Servers joined while it was off are hidden too.",
         default: false
     },
+    switcher: {
+        type: OptionType.BOOLEAN,
+        displayName: "Hide from the quick switcher",
+        description: "Hidden servers and their channels do not show in Ctrl+K.",
+        default: true
+    },
     persist: {
         type: OptionType.BOOLEAN,
         displayName: "Keep after restart",
@@ -42,9 +48,13 @@ export const settings = definePluginSettings({
         default: true,
         // switching it off should not leave the old list sitting on disk
         onChange: (value: boolean) => {
-            if (value) return;
-            forgetSaved();
-            forgetSavedChannels();
+            if (value) {
+                keepSaved();
+                keepSavedChannels();
+            } else {
+                forgetSaved();
+                forgetSavedChannels();
+            }
         }
     },
     hidden: {
