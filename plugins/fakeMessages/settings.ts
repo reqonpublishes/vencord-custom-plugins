@@ -7,7 +7,7 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { AddedPanel } from "./AddedPanel";
+import { AddedSetting } from "./AddedPanel";
 import { forgetSaved, keepSaved } from "./store";
 import { menuChips } from "./ui";
 
@@ -40,6 +40,6 @@ export const settings = definePluginSettings({
     },
     clearAll: {
         type: OptionType.COMPONENT,
-        component: AddedPanel
+        component: AddedSetting
     }
 });

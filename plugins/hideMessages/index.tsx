@@ -21,6 +21,7 @@ import { startSearchFill, stopSearchFill } from "./searchFill";
 import { settings } from "./settings";
 import {
     catchUpAll,
+    countHidden,
     hasHidesIn,
     hideChannel,
     hideMessage,
@@ -39,6 +40,7 @@ import {
     stats,
     stopStore
 } from "./store";
+import { HiddenPanel } from "./HiddenPanel";
 import { About } from "./ui";
 import { remember } from "./undo";
 import { openHideWords } from "./WordsModal";
@@ -236,6 +238,9 @@ export default definePlugin({
 
     /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
+
+    /** The list, for the Messages page of Reqord Settings */
+    hubList: { label: "Hidden", count: countHidden, Panel: HiddenPanel },
 
     /** One line for Reqord Settings: what is hidden right now */
     hubSummary() {

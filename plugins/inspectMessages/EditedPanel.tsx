@@ -8,8 +8,8 @@ import { useForceUpdater } from "@utils/react";
 import { IconUtils, UserStore } from "@webpack/common";
 
 import { askFirst } from "./ask";
-import { ChatGroups, JumpIcon, openChat } from "./chats";
-import { clearAllEdits, listEdits, resetEdit, restoreEdit, snapshotEdit } from "./edits";
+import { ChatGroups, JumpIcon, ListOrLink, openChat } from "./chats";
+import { clearAllEdits, countEdits, listEdits, resetEdit, restoreEdit, snapshotEdit } from "./edits";
 import { PencilIcon, UndoIcon } from "./icons";
 import { Empty, IconButton, Panel, RoundButton } from "./ui";
 import { remember } from "./undo";
@@ -33,6 +33,13 @@ function revert(id: string) {
     resetEdit(id);
     remember("Revert Message", () => restoreEdit(id, before));
 }
+
+/** In the plugin's own window: a way to the list on Reqord Settings, or the list itself */
+export const EditedSetting = () => (
+    <ListOrLink plugin="InspectMessages" label={countEdits() ? plural(countEdits(), "changed message") : "No changed messages"}>
+        <EditedPanel />
+    </ListOrLink>
+);
 
 /** Every changed message, by chat: what it says now, what it really says, and a way back for each */
 export function EditedPanel() {

@@ -8,10 +8,11 @@ import { closeAllModals } from "@utils/modal";
 import { useForceUpdater } from "@utils/react";
 import { ChannelStore, NavigationRouter, React, UserStore } from "@webpack/common";
 
+import { ListOrLink } from "./chats";
 import { ChatIcon, ChevronDownIcon, EyeIcon, EyeOffIcon, StrikeIcon } from "./icons";
 import { placeOf } from "./places";
 import { timeOf } from "./snowflake";
-import { clearAll, detailsFor, everywhereSpans, everywhereWords, isOffSearch, perChat, previewOf, restoreChat, setOffSearch, setWords, showChannel, showMessage, showRange, showWhole, snapshotChat, Span, wordsOf } from "./store";
+import { clearAll, countHidden, detailsFor, everywhereSpans, everywhereWords, isOffSearch, perChat, previewOf, restoreChat, setOffSearch, setWords, showChannel, showMessage, showRange, showWhole, snapshotChat, Span, wordsOf } from "./store";
 import { cl,Empty, IconButton, Panel, RoundButton, Row, Rows } from "./ui";
 import { remember } from "./undo";
 import { WordChip } from "./WordsModal";
@@ -151,6 +152,13 @@ function Inside({ channelId, onChange }: { channelId: string; onChange(): void; 
  * Each opens to what is hidden inside - who sent it, when, and what it said - with a way back
  * for each one, and for the whole conversation at once.
  */
+/** In the plugin's own window: a way to the list on Reqord Settings, or the list itself */
+export const HiddenSetting = () => (
+    <ListOrLink plugin="HideMessages" label={countHidden() ? `${countHidden()} hidden` : "Nothing hidden"}>
+        <HiddenPanel />
+    </ListOrLink>
+);
+
 export function HiddenPanel() {
     const update = useForceUpdater();
     const [open, setOpen] = React.useState<string | null>(null);

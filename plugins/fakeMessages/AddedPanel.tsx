@@ -8,7 +8,7 @@ import { useForceUpdater } from "@utils/react";
 import { IconUtils, UserStore } from "@webpack/common";
 
 import { askFirst } from "./ask";
-import { ChatGroups, JumpIcon, openChat } from "./chats";
+import { ChatGroups, JumpIcon, ListOrLink, openChat } from "./chats";
 import { ChatIcon, TrashIcon } from "./icons";
 import { addMessage, asRecord, clearAll, clearChannel, FakeMessage, removeMessage, total } from "./store";
 import { Empty, IconButton, Panel, RoundButton } from "./ui";
@@ -27,6 +27,13 @@ function who(one: FakeMessage) {
 /** Put them back as they were, for Ctrl+Z - without what the list added to each */
 const putBack = (list: (FakeMessage & { key?: string; search?: string; })[]) =>
     list.forEach(({ id: _id, key: _key, search: _search, ...again }) => addMessage(again));
+
+/** In the plugin's own window: a way to the list on Reqord Settings, or the list itself */
+export const AddedSetting = () => (
+    <ListOrLink plugin="FakeMessages" label={total() ? plural(total(), "fake message") : "No fake messages"}>
+        <AddedPanel />
+    </ListOrLink>
+);
 
 /** Every fake message, by chat, newest first: who it is from, when, and what it says */
 export function AddedPanel() {

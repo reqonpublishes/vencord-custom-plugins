@@ -7,7 +7,7 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { EditedPanel } from "./EditedPanel";
+import { EditedSetting } from "./EditedPanel";
 import { forgetSaved, keepSaved } from "./edits";
 import { hoverChoice, menuChips } from "./ui";
 
@@ -48,6 +48,6 @@ export const settings = definePluginSettings({
     },
     clearAll: {
         type: OptionType.COMPONENT,
-        component: EditedPanel
+        component: EditedSetting
     }
 });

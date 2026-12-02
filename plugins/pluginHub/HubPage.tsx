@@ -538,7 +538,69 @@ function SettingsPage() {
     );
 }
 
+/** The plugins with a list of what they did to messages, in the order their tabs show */
+const LISTS = ["InspectMessages", "FakeMessages", "HideMessages"];
+
+/** The lists there are right now: their plugin is on and has one */
+export function lists() {
+    return LISTS
+        .filter(name => isEnabled(name) && isOn(name) && pluginOf(name)?.hubList?.Panel)
+        .map(name => ({ name, ...pluginOf(name).hubList as { label: string; count(): number; Panel: React.ComponentType; } }));
+}
+
+/** Which tab to open on, when a plugin's own window sent you here */
+let wanted: string | null = null;
+export const openOn = (plugin: string) => void (wanted = plugin);
+
+/** Messages: every changed, fake and hidden message, each kind on a tab, with the page to itself */
+function MessagesPage() {
+    const all = lists();
+    const [tab, setTab] = React.useState(() => {
+        const first = wanted;
+        wanted = null;
+        return first;
+    });
+    const current = all.find(one => one.name === tab) ?? all[0];
+
+    return (
+        <SettingsTab>
+            <div className={cl("page")}>
+                {!current ? (
+                    <div className={cl("item-detail")}>Turn on Inspect Messages, Fake Messages or Hide Messages to see their messages here.</div>
+                ) : (
+                    <>
+                        {all.length > 1 && (
+                            <div className={cl("tabs")} role="tablist">
+                                {all.map(one => {
+                                    const n = one.count();
+                                    return (
+                                        <button
+                                            key={one.name}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={one === current}
+                                            className={cl("tab", one === current ? "tab-on" : "")}
+                                            onClick={() => setTab(one.name)}
+                                        >
+                                            {one.label}
+                                            {n > 0 && <span className={cl("tab-count")}>{n}</span>}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                        <div className={cl("list-page")} key={current.name}>
+                            <current.Panel />
+                        </div>
+                    </>
+                )}
+            </div>
+        </SettingsTab>
+    );
+}
+
 export const Pages = {
+    Messages: wrapTab(MessagesPage, "Messages"),
     Home: wrapTab(HomePage, "Reqord"),
     Tools: wrapTab(ToolsPage, "Tools"),
     Settings: wrapTab(SettingsPage, "Settings"),

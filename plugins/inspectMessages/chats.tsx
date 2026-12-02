@@ -47,6 +47,29 @@ export function openChat(channelId: string, messageId?: string) {
     NavigationRouter.transitionTo(`/channels/${channel?.guild_id ?? "@me"}/${channelId}${messageId ? "/" + messageId : ""}`);
 }
 
+/**
+ * In a plugin's own window the list gets a line saying how many there are and a button to the
+ * Messages page of Reqord Settings, where it has the whole page. Without Reqord Settings, or
+ * while it is hidden for a screen share, the list itself shows here as before.
+ */
+export function ListOrLink({ plugin, label, children }: { plugin: string; label: string; children: ReactNode; }) {
+    const open = (window as any).vcOpenList as ((plugin: string) => void) | undefined;
+    if (typeof open !== "function") return <>{children}</>;
+
+    return (
+        <div className={cl("link")}>
+            <div className={cl("head-text")}>
+                <div className={cl("name")}>{label}</div>
+                <div className={cl("detail")}>Listed under Reqord Settings, on Messages.</div>
+            </div>
+            <button type="button" className={cl("link-button")} onClick={() => open(plugin)}>
+                Open List
+                <JumpIcon height={16} width={16} />
+            </button>
+        </div>
+    );
+}
+
 const timeOfDay = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 /** A day heading, the way Discord writes one in a chat */

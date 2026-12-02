@@ -25,7 +25,8 @@ another. They all come from here - change the one here, never one plugin's copy,
   - `menu.tsx`, `say.ts`, `undo.ts` - right-click entries, messages and Ctrl+Z.
   - `DateField.tsx`, `places.ts` - the date and time picker, and the names of chats and people.
   - `chats.tsx`, `chats.css` - a long list grouped by chat, with a search: the changed messages in
-    Inspect Messages and the fake ones in Fake Messages.
+    Inspect Messages and the fake ones in Fake Messages. Also the line in each plugin's own window
+    that leads to its list on the Messages page of Reqord Settings.
   - `snowflake.ts` - Discord ids: the id for a moment, when an id was made, and which is older.
 - `date.css` and `ctrlGate.tsx` are the same in every plugin but for the class prefix. They are
   not generated: change one, then the rest the same way. `tools/check/copies.mjs` checks them.

@@ -38,6 +38,7 @@ import {
     takeAllOffScreen,
     total
 } from "./store";
+import { AddedPanel } from "./AddedPanel";
 import { About } from "./ui";
 import { remember } from "./undo";
 
@@ -181,6 +182,9 @@ export default definePlugin({
     hubProblem: problem,
 
     /** One line for Reqord Settings: how many there are */
+    /** The list, for the Messages page of Reqord Settings */
+    hubList: { label: "Fake", count: total, Panel: AddedPanel },
+
     hubSummary() {
         const n = total();
         return n ? plural(n, "fake message") : "";

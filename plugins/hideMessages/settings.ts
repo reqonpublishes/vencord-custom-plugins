@@ -7,7 +7,7 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { HiddenPanel } from "./HiddenPanel";
+import { HiddenSetting } from "./HiddenPanel";
 import { forgetSaved, keepSaved } from "./store";
 import { hoverChoice, menuChips } from "./ui";
 
@@ -76,6 +76,6 @@ export const settings = definePluginSettings({
     },
     clearAll: {
         type: OptionType.COMPONENT,
-        component: HiddenPanel
+        component: HiddenSetting
     }
 });

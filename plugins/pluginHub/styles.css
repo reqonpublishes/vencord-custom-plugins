@@ -312,3 +312,65 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+/* ---------------------------------------------------------------- Messages */
+
+/* the kinds of list, as tabs along the top like Discord's own */
+.vc-hub-tabs {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--border-subtle, rgb(128 128 128 / 20%));
+}
+
+.vc-hub-tab {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: -1px;
+    padding: 0 0 10px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--text-muted);
+    font-size: 16px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.vc-hub-tab:hover {
+    color: var(--text-default, var(--text-normal));
+}
+
+.vc-hub-tab-on,
+.vc-hub-tab-on:hover {
+    border-bottom-color: var(--text-strong, var(--header-primary));
+    color: var(--text-strong, var(--header-primary));
+}
+
+.vc-hub-tab-count {
+    min-width: 16px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--background-mod-strong, rgb(128 128 128 / 24%));
+    color: var(--text-default, var(--text-normal));
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
+}
+
+/* with the page to itself the list grows with it, instead of scrolling in a box */
+.vc-hub-list-page .vc-chats-inside {
+    max-height: none;
+    overflow: visible;
+}
+
+/* an open chat keeps its name in view while you scroll through it */
+.vc-hub-list-page .vc-chats-chat-open > .vc-chats-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    border-radius: var(--radius-sm, 8px) var(--radius-sm, 8px) 0 0;
+    background: var(--background-base-lower, var(--background-secondary));
+}

@@ -120,13 +120,16 @@ export function forgetSaved() {
 export const hasEdits = () => edits.size > 0;
 export const countEdits = () => edits.size;
 
+/** The time box goes down to the second, so anything closer than that is the same time */
+const sameSecond = (a: number, b: number) => Math.floor(a / 1000) === Math.floor(b / 1000);
+
 /** Every changed message: where it is, what it says now and what it really says, newest first */
 export const listEdits = () => [...edits].map(([id, edit]) => ({
     id,
     channelId: edit.channelId,
     now: edit.content ?? edit.original.content,
     was: edit.original.content,
-    retimed: edit.timestamp != null && edit.timestamp !== edit.original.timestamp,
+    retimed: edit.timestamp != null && !sameSecond(edit.timestamp, edit.original.timestamp),
     /** when it shows as sent */
     at: edit.timestamp ?? edit.original.timestamp,
     author: edit.author,
@@ -471,9 +474,8 @@ function render(id: string, entry: StoredEdit) {
         fields.mentioned = pingsMe(entry.content);
         fields.mentionEveryone = EVERYONE_OR_HERE.test(entry.content);
     }
-    if (entry.timestamp !== undefined) {
-        fields.timestamp = likeTimestamp(live.timestamp, new Date(entry.timestamp));
-    }
+    // a time put back to the real one has to be drawn back too, not just left as it was
+    fields.timestamp = likeTimestamp(live.timestamp, new Date(entry.timestamp ?? entry.original.timestamp));
     if (entry.editedTimestamp !== undefined) {
         fields.editedTimestamp = entry.editedTimestamp === null
             ? null
@@ -518,10 +520,15 @@ export function applyEdit(message: Message, patch: EditPatch) {
     const live = MessageStore.getMessage(channelId, message.id) ?? message;
     const existing = edits.get(message.id);
 
+    const sent = toDate(live.timestamp).getTime();
+    // the time box drops the milliseconds, so a time left as it was is no change at all
+    const at = patch.timestamp?.getTime();
+    const was = existing?.original.timestamp ?? sent;
+
     const entry: StoredEdit = {
         channelId,
         content: patch.content ?? existing?.content,
-        timestamp: patch.timestamp ? patch.timestamp.getTime() : existing?.timestamp,
+        timestamp: at === undefined ? existing?.timestamp : sameSecond(at, was) ? undefined : at,
         editedTimestamp: patch.editedTimestamp !== undefined
             ? (patch.editedTimestamp === null ? null : patch.editedTimestamp.getTime())
             : existing?.editedTimestamp,
@@ -531,7 +538,7 @@ export function applyEdit(message: Message, patch: EditPatch) {
         // capture the pristine values once, on the first edit only
         original: existing?.original ?? {
             content: live.content,
-            timestamp: toDate(live.timestamp).getTime(),
+            timestamp: sent,
             editedTimestamp: live.editedTimestamp ? toDate(live.editedTimestamp).getTime() : null,
             mentioned: !!(live as any).mentioned
         }

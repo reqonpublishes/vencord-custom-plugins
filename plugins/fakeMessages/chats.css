@@ -6,6 +6,37 @@
     gap: 6px;
 }
 
+/* ---------------------------------------------------------------- the line that leads to the list */
+
+.vc-chats-link {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 12px 14px;
+    border: 1px solid var(--border-subtle, rgb(128 128 128 / 14%));
+    border-radius: var(--radius-sm, 8px);
+    background: var(--background-mod-subtle, rgb(128 128 128 / 8%));
+}
+
+.vc-chats-link-button {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 6px;
+    align-items: center;
+    padding: 7px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--background-mod-strong, rgb(128 128 128 / 24%));
+    color: var(--text-strong, var(--header-primary));
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.vc-chats-link-button:hover {
+    background: var(--background-mod-muted, rgb(128 128 128 / 32%));
+}
+
 /* ---------------------------------------------------------------- search and tools */
 
 .vc-chats-search {

@@ -474,6 +474,12 @@ export function perChat(): { channelId: string; messages: number; ranges: number
 export const everywhereWords = () => [...globalWords];
 
 /** What is hidden right now, for the settings page */
+/** Everything hidden, counted as one number for a tab */
+export function countHidden() {
+    const { messages, ranges, channels, words } = stats();
+    return messages + ranges + channels + words;
+}
+
 export function stats() {
     let messages = 0;
     for (const set of hiddenMessages.values()) messages += set.size;

@@ -14,8 +14,8 @@ import definePlugin, { OptionType } from "@utils/types";
 import { SettingsRouter } from "@webpack/common";
 
 import { applyOffList, FAKES, installed } from "./hub";
-import { Pages } from "./HubPage";
-import { GearIcon, SyncIcon, TuneIcon, WrenchIcon } from "./icons";
+import { lists, openOn, Pages } from "./HubPage";
+import { ChatIcon, GearIcon, SyncIcon, TuneIcon, WrenchIcon } from "./icons";
 import { onProtectionChange, pageHidden, refresh, startProtection, stopProtection } from "./protect";
 import { About, IconButton } from "./ui";
 
@@ -148,12 +148,21 @@ export function publishMenuMode(on = true) {
 }
 
 const SECTION = "reqord_section";
+const MESSAGES = "reqord_messages";
+
+/** Go from a plugin's own window to its list on the Messages page */
+function openList(plugin: string) {
+    openOn(plugin);
+    closeAllModals();
+    SettingsRouter.openUserSettings(MESSAGES + "_panel");
+}
 
 /** The pages of Reqord's own section in Discord's settings, under Vencord's */
 function pages() {
     return [
         // the key the page has always had, so links to it still land here
         { key: KEY, title: "Home", panelTitle: "Reqord", Component: Pages.Home, Icon: TuneIcon },
+        lists().length > 0 && { key: MESSAGES, title: "Messages", Component: Pages.Messages, Icon: ChatIcon },
         { key: "reqord_tools", title: "Tools", Component: Pages.Tools, Icon: WrenchIcon },
         { key: "reqord_settings", title: "Settings", Component: Pages.Settings, Icon: GearIcon },
         installed().some(entry => entry.plugin === "CloudSync") && { key: "reqord_sync", title: "Sync", Component: Pages.Sync, Icon: SyncIcon }
@@ -187,6 +196,8 @@ function withSection(this: any, builder: any) {
 /** Put the section in Discord's settings sidebar, or take it out */
 function listed(on: boolean) {
     shown = on;
+    // the plugins' own windows show a way here only while here is there to go to
+    (window as any).vcOpenList = on ? openList : undefined;
     if (on && !realBuildLayout) {
         realBuildLayout = SettingsPlugin.buildLayout;
         SettingsPlugin.buildLayout = withSection;
@@ -196,6 +207,7 @@ function listed(on: boolean) {
 /** Give Vencord its own sidebar builder back, unless something has since put its own on top */
 function unlist() {
     shown = false;
+    (window as any).vcOpenList = undefined;
     if (realBuildLayout && SettingsPlugin.buildLayout === withSection) SettingsPlugin.buildLayout = realBuildLayout;
     realBuildLayout = null;
 }

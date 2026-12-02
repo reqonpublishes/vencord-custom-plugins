@@ -36,6 +36,7 @@ import { openInspectModal } from "./InspectModal";
 import { isShared, place } from "./menu";
 import { watchSearches } from "./searchWatch";
 import { settings } from "./settings";
+import { EditedPanel } from "./EditedPanel";
 import { About } from "./ui";
 
 const InspectIcon: GatedIcon = InspectGlyph;
@@ -131,6 +132,9 @@ export default definePlugin({
 
     /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
+
+    /** The list, for the Messages page of Reqord Settings */
+    hubList: { label: "Changed", count: countEdits, Panel: EditedPanel },
 
     /** One line for Reqord Settings: how many messages read differently */
     hubSummary() {
