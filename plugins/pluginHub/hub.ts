@@ -51,6 +51,7 @@ export const ENTRIES: Entry[] = [
     { plugin: "HideDMs", label: "Hide DMs", icon: MailOffIcon, section: "hide", about: "Hide conversations from your DM list" },
     { plugin: "HideFriends", label: "Hide Friends", icon: PersonOffIcon, section: "hide", about: "Hide friends and friend requests" },
     { plugin: "HideServers", label: "Hide Servers", icon: ServerIcon, section: "hide", about: "Hide servers and channels from your lists" },
+    { plugin: "HideCall", label: "Hide Call", icon: PhoneAddIcon, section: "hide", about: "Hide the call you are in, for screenshots - Ctrl+Shift+H" },
     { plugin: "FakeMessages", label: "Fake Messages", icon: ChatAddIcon, section: "fake", about: "Add messages nobody sent" },
     { plugin: "FakeFriends", label: "Fake Friends", icon: PersonAddIcon, section: "fake", about: "Add friends, requests and blocks that are not real" },
     { plugin: "FakeCalls", label: "Fake Calls", icon: PhoneAddIcon, section: "fake", about: "Add calls that never happened" },
