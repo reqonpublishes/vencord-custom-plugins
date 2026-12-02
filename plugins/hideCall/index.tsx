@@ -163,6 +163,9 @@ export default definePlugin({
 
     settings,
 
+    /** One line for Additional Settings: whether the call is hidden right now */
+    hubSummary: () => settings.store.hiding ? "Call hidden" : "",
+
     patches: [
         {
             // Whether a DM shows its call box. Asked as a hook, so switching redraws it at once.

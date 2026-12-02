@@ -26,6 +26,79 @@ const logger = new Logger("PluginHub");
 /** Enabled in Vencord but waiting on a restart before it can do anything */
 const isWaiting = (plugin: string) => !isOn(plugin) && isEnabled(plugin) && needsRestart(plugin);
 
+/** Switch a plugin from this page, and say so when it could not be done there and then */
+function flip(plugin: string, label: string, next: boolean, onChange: () => void) {
+    const result = setOn(plugin, next);
+
+    if (result === "failed") say(`Could not turn ${label} ${next ? "on" : "off"}`, "critical");
+    if (result === "restart") say(`${label} turns on after a reload`, "default");
+
+    onChange();
+}
+
+/**
+ * A plugin as a tile, for the tiles layout: what it is doing right now on its face, its switch
+ * in the corner, and a click anywhere else opens its settings.
+ */
+function PluginCard({ entry, onChange }: { entry: Entry; onChange(): void; }) {
+    const { plugin, label, icon: Icon } = entry;
+    const on = isEnabled(plugin) && isOn(plugin);
+    const waiting = isWaiting(plugin);
+    const problem = on ? problemOf(plugin) : "";
+    const status = waiting ? "Turns on after a reload" : problem || (on ? summaryOf(entry) || "On" : "Off");
+    const open = () => openPluginModal(pluginOf(plugin));
+
+    return (
+        <div
+            className={cl("card", on || waiting ? "card-on" : "", problem ? "card-problem" : "")}
+            role="button"
+            tabIndex={0}
+            aria-label={`${label} settings`}
+            title={pluginOf(plugin)?.description ?? entry.about}
+            onClick={open}
+            onKeyDown={e => {
+                if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    open();
+                }
+            }}
+        >
+            <div className={cl("card-top")}>
+                <Icon className={cl("card-icon")} height={22} width={22} />
+                {/* the switch is its own control: flipping it should not open the settings too */}
+                <div onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
+                    <Switch checked={on || waiting} onChange={next => flip(plugin, label, next, onChange)} />
+                </div>
+            </div>
+            <div className={cl("card-name")}>{label}</div>
+            <div className={cl("card-status")} role={problem ? "alert" : undefined}>{status}</div>
+        </div>
+    );
+}
+
+/** Tiles or the classic list - the same page either way, only laid out differently */
+function LayoutChoice() {
+    const { layout } = settings.use(["layout"]);
+    const current = layout === "list" ? "list" : "tiles";
+
+    return (
+        <div className={cl("choice")} role="radiogroup" aria-label="Layout">
+            {(["tiles", "list"] as const).map(value => (
+                <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={current === value}
+                    className={cl("choice-option", current === value ? "choice-on" : "")}
+                    onClick={() => void (settings.store.layout = value)}
+                >
+                    {value === "tiles" ? "Tiles" : "List"}
+                </button>
+            ))}
+        </div>
+    );
+}
+
 function PluginRow({ entry, onChange, sub }: { entry: Entry; onChange(): void; sub?: boolean; }) {
     const { plugin, label, icon: Icon } = entry;
     const enabled = isEnabled(plugin);
@@ -58,14 +131,7 @@ function PluginRow({ entry, onChange, sub }: { entry: Entry; onChange(): void; s
             </Button>
             <Switch
                 checked={on || waiting}
-                onChange={next => {
-                    const result = setOn(plugin, next);
-
-                    if (result === "failed") say(`Could not turn ${label} ${next ? "on" : "off"}`, "critical");
-                    if (result === "restart") say(`${label} turns on after a reload`, "default");
-
-                    onChange();
-                }}
+                onChange={next => flip(plugin, label, next, onChange)}
             />
         </div>
     );
@@ -214,7 +280,7 @@ function Tweaks({ entries, onChange }: { entries: Entry[]; onChange(): void; }) 
 /** What Reset Choices puts back: every choice made on this page */
 const CHOICES = [
     "shareProtection", "streamerMode", "shareHideNew", "shareHideMenus", "shareHidePage", "sharePlain",
-    "shareRestore", "shareSkip", "menuButtons", "hoverButtons", "undo", "paused"
+    "shareRestore", "shareSkip", "menuButtons", "hoverButtons", "undo", "paused", "layout"
 ] as const;
 
 /**
@@ -357,7 +423,8 @@ function HubPage() {
     const [shareOpen, setShareOpen] = React.useState(false);
     const update = () => redraw(n => n + 1);
 
-    const { shareProtection } = settings.use(["shareProtection"]);
+    const { shareProtection, layout } = settings.use(["shareProtection", "layout"]);
+    const tiles = layout !== "list";
     const protecting = isProtecting();
 
     // A share starting or ending switches plugins behind this page's back.
@@ -373,7 +440,10 @@ function HubPage() {
             <div className={cl("page")}>
                 {/* where things stand, the one switch for all of it, and the protection you reach for before a call */}
                 <section className={cl("section")}>
-                    <h2 className={cl("heading")}>Overview</h2>
+                    <div className={cl("heading-row")}>
+                        <h2 className={cl("heading")}>Overview</h2>
+                        <LayoutChoice />
+                    </div>
                     <div className={cl("item")}>
                         <div className={cl("tile")}><EyeIcon height={20} width={20} /></div>
                         <div className={cl("item-text")}>
@@ -461,9 +531,13 @@ function HubPage() {
                     return (
                         <section className={cl("section")} key={id}>
                             <h2 className={cl("heading")}>{title}</h2>
-                            {rows.map(entry => (
-                                <PluginRow key={entry.plugin} entry={entry} onChange={update} />
-                            ))}
+                            {tiles
+                                ? !!rows.length && (
+                                    <div className={cl("cards")}>
+                                        {rows.map(entry => <PluginCard key={entry.plugin} entry={entry} onChange={update} />)}
+                                    </div>
+                                )
+                                : rows.map(entry => <PluginRow key={entry.plugin} entry={entry} onChange={update} />)}
                             {/* folded away, after the tools with a row of their own */}
                             {!!tweaks.length && <Tweaks entries={tweaks} onChange={update} />}
                             {id === "sync" && <SyncRow />}

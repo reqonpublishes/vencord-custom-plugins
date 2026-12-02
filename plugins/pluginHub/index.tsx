@@ -118,6 +118,13 @@ export const settings = definePluginSettings({
         default: "ctrl" as "always" | "ctrl" | "never",
         onChange: () => publishMenuMode()
     },
+    // How the page lays the plugins out: tiles, or the list it had before. Switched on the page.
+    layout: {
+        type: OptionType.STRING,
+        description: "Tiles or list, on Additional Settings",
+        hidden: true,
+        default: "tiles"
+    },
     // Whether Ctrl+Z takes back the last hide or fake. Switched on the page.
     undo: {
         type: OptionType.BOOLEAN,

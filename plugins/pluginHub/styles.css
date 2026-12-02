@@ -197,3 +197,100 @@
     flex: 0 0 auto;
     color: var(--icon-subtle, var(--text-muted));
 }
+
+/* ---------------------------------------------------------------- tiles layout */
+
+.vc-hub-heading-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+}
+
+.vc-hub-heading-row .vc-hub-heading {
+    margin: 0;
+}
+
+.vc-hub-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 8px;
+}
+
+/* a plugin that is on is tinted with Discord's own accent, so what is on reads at a glance */
+.vc-hub-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 108px;
+    padding: 12px 14px;
+    box-sizing: border-box;
+    border: 1px solid var(--border-subtle, rgb(128 128 128 / 16%));
+    border-radius: var(--radius-md, 12px);
+    background: var(--background-mod-subtle, rgb(128 128 128 / 8%));
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease, transform .1s ease;
+}
+
+.vc-hub-card:hover {
+    background: var(--background-mod-normal, rgb(128 128 128 / 14%));
+}
+
+.vc-hub-card:active {
+    transform: scale(.98);
+}
+
+.vc-hub-card:focus-visible {
+    outline: 2px solid var(--focus-primary, #00b0f4);
+    outline-offset: 2px;
+}
+
+.vc-hub-card-on {
+    border-color: color-mix(in srgb, var(--brand-500, #5865f2) 45%, transparent);
+    background: color-mix(in srgb, var(--brand-500, #5865f2) 16%, transparent);
+}
+
+.vc-hub-card-on:hover {
+    background: color-mix(in srgb, var(--brand-500, #5865f2) 24%, transparent);
+}
+
+.vc-hub-card-problem {
+    border-color: var(--status-danger, #da373c);
+}
+
+.vc-hub-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: auto;
+}
+
+.vc-hub-card-icon {
+    color: var(--interactive-normal, var(--text-muted));
+}
+
+.vc-hub-card-on .vc-hub-card-icon {
+    color: var(--text-strong, var(--header-primary));
+}
+
+.vc-hub-card-name {
+    margin-top: 10px;
+    color: var(--text-default);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 19px;
+}
+
+.vc-hub-card-status {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-hub-card-problem .vc-hub-card-status {
+    color: var(--text-danger, var(--status-danger, #da373c));
+}
