@@ -10,6 +10,7 @@ import { ChannelStore, NavigationRouter, React, UserStore } from "@webpack/commo
 
 import { ChatIcon, ChevronDownIcon, EyeIcon, EyeOffIcon, StrikeIcon } from "./icons";
 import { placeOf } from "./places";
+import { timeOf } from "./snowflake";
 import { clearAll, detailsFor, everywhereSpans, everywhereWords, isOffSearch, perChat, previewOf, restoreChat, setOffSearch, setWords, showChannel, showMessage, showRange, showWhole, snapshotChat, Span, wordsOf } from "./store";
 import { cl,Empty, IconButton, Panel, RoundButton, Row, Rows } from "./ui";
 import { remember } from "./undo";
@@ -70,7 +71,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /** When a message was sent, read off its id */
 function sentAt(id: string): string {
     try {
-        const at = new Date(Number(BigInt(id) >> 22n) + 1420070400000);
+        const at = new Date(timeOf(id));
         return at.toLocaleString(undefined, { day: "numeric", month: "short", year: at.getFullYear() === new Date().getFullYear() ? undefined : "numeric", hour: "numeric", minute: "2-digit" });
     } catch {
         return "";

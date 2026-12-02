@@ -24,6 +24,7 @@ import { FluxDispatcher, MessageStore } from "@webpack/common";
 import { reloadChat } from "./chat";
 import { saved } from "./saved";
 import { settings } from "./settings";
+import { timeOf } from "./snowflake";
 
 const logger = new Logger("FakeTime");
 
@@ -253,7 +254,6 @@ export function resetAll() {
 
 // ---------------------------------------------------------------- reading real times
 
-const fromId = (id: string) => Number(BigInt(id) >> 22n) + 1420070400000;
 const loaded = (channelId: string): any[] => (MessageStore.getMessages(channelId) as any)?._array ?? [];
 
 /** When one message was really sent: what is shown, less the move on it - or its id's own time */
@@ -262,7 +262,7 @@ export function realTimeOf(channelId: string, messageId: string): number {
     if (shown?.timestamp) return new Date(shown.timestamp).getTime() - msFor(channelId, messageId);
 
     try {
-        return fromId(messageId);
+        return timeOf(messageId);
     } catch {
         return Date.now();
     }
@@ -279,7 +279,7 @@ export function latestReal(channelId: string, lastMessageId?: string | null): nu
     if (newest?.id) return realTimeOf(channelId, newest.id);
 
     try {
-        if (lastMessageId) return fromId(lastMessageId);
+        if (lastMessageId) return timeOf(lastMessageId);
     } catch { /* fall through */ }
 
     return Date.now();

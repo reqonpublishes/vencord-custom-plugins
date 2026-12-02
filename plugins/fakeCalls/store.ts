@@ -11,6 +11,7 @@ import { guarded, noteFake } from "./guard";
 import { placeIn } from "./placeIn";
 import { saved } from "./saved";
 import { settings } from "./settings";
+import { idAt } from "./snowflake";
 
 const logger = new Logger("FakeCalls");
 
@@ -35,17 +36,6 @@ export interface FakeCall {
 
 /** channelId -> the calls invented in it, oldest first */
 let added = new Map<string, FakeCall[]>();
-
-const DISCORD_EPOCH = 1420070400000n;
-
-/** The id a call started at that moment would have had - see the same note in Fake Messages */
-function idAt(at: number): string {
-    try {
-        return String((BigInt(Math.floor(at)) - DISCORD_EPOCH) << 22n);
-    } catch {
-        return String((BigInt(Date.now()) - DISCORD_EPOCH) << 22n);
-    }
-}
 
 /** An added call with no end: one that should look as though it is still going */
 export const isLive = (channelId: string, messageId: string) =>

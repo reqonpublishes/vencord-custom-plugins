@@ -17,6 +17,7 @@ import { ChannelStore, FluxDispatcher, MessageStore, React, SelectedChannelStore
 
 import { TimerIcon } from "./icons";
 import panelFix from "./panelFix.css?managed";
+import { timeOf } from "./snowflake";
 import { About, choiceChips } from "./ui";
 
 const CallStore: any = findStoreLazy("CallStore");
@@ -47,8 +48,6 @@ const settings = definePluginSettings({
     }
 });
 
-/** When an id was made: a call message's id is when the call began */
-const timeOfId = (id: string) => Number(BigInt(id) >> 22n) + 1420070400000;
 
 /**
  * When each call was last asked about, and how many times. Asked again every so often until
@@ -75,12 +74,12 @@ function callStartedAt(channelId: string): number | null {
         if (!channel || channel.guild_id) return null;
 
         const messageId = CallStore.getMessageId?.(channelId);
-        if (messageId) return timeOfId(messageId);
+        if (messageId) return timeOf(messageId);
 
         // the "started a call" message, when the chat is loaded and the call has not ended
         const loaded: any[] = (MessageStore.getMessages(channelId) as any)?._array ?? [];
         const ongoing = loaded.findLast(message => message.type === 3 && message.call && !message.call.endedTimestamp && !message.call.ended_timestamp);
-        if (ongoing) return timeOfId(ongoing.id);
+        if (ongoing) return timeOf(ongoing.id);
 
         const last = asked.get(channelId);
         if (!last || (Date.now() - last.at > ASK_EVERY && last.times < ASK_TIMES)) {

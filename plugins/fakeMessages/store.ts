@@ -13,6 +13,7 @@ import { placeIn } from "./placeIn";
 import { saved } from "./saved";
 import { searchStarted } from "./searchWatch";
 import { settings } from "./settings";
+import { idAt } from "./snowflake";
 
 const logger = new Logger("FakeMessages");
 
@@ -46,23 +47,6 @@ export interface FakeMessage {
 
 /** channelId -> the messages invented in it, oldest first */
 let added = new Map<string, FakeMessage[]>();
-
-const DISCORD_EPOCH = 1420070400000n;
-
-/**
- * The id a message sent at that moment would have had.
- *
- * Discord sorts a channel by id, not by timestamp, so an invented message needs an id that
- * puts it where its clock says it belongs. Built from the time rather than at random, which
- * is also what makes the order survive a reload: the same moment is always the same id.
- */
-function idAt(sentAt: number): string {
-    try {
-        return String((BigInt(Math.floor(sentAt)) - DISCORD_EPOCH) << 22n);
-    } catch {
-        return String((BigInt(Date.now()) - DISCORD_EPOCH) << 22n);
-    }
-}
 
 /** A time as Discord holds it - a moment, a Date or text - in ms, or NaN */
 function msOf(time: any): number {

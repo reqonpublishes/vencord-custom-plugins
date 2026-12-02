@@ -11,6 +11,7 @@ import { UserStore } from "@webpack/common";
 import { badgesFor, realKeys } from "./badges";
 import { isStored, urlOf } from "./images";
 import { realActivities, realOutbox, realStatus, realWidgets } from "./presence";
+import { timeOf } from "./snowflake";
 import { changes, Look, lookFor, NOTHING, presetCalled, switcherNames, wornPreset } from "./store";
 
 const logger = new Logger("InspectProfiles");
@@ -405,7 +406,7 @@ export function wholeLookOf(userId: string): Look | null {
     const look: Look = {
         globalName: user.globalName ?? user.username,
         username: user.username,
-        memberSince: new Date(Number(BigInt(userId) >> 22n) + 1420070400000).getTime(),
+        memberSince: timeOf(userId),
         avatar: user.avatar ? pictureAt("avatars", userId, user.avatar, 512) : NOTHING,
     };
 

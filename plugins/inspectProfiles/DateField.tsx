@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import "./date.css";
+
 import { findByPropsLazy } from "@webpack";
 import { moment, Popout, useRef, useState } from "@webpack/common";
 
@@ -66,6 +68,8 @@ function TimeBox({ val, min, max, label, onSet }: { val: number; min: number; ma
  * or Escape. The time, when there is one, is hours and minutes you can type or nudge with the
  * arrow keys, and AM or PM. Nothing here is the operating system's own picker, which looks like
  * nothing else in Discord.
+ *
+ * The same field as Inspect Profiles', copied so neither plugin depends on the other.
  */
 export function DateField({ value, onChange, withTime, maxToday = true }: {
     value: number;

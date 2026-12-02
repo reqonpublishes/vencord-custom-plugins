@@ -11,6 +11,7 @@ import { FluxDispatcher, MessageCache, MessageStore, SelectedChannelStore, UserS
 
 import { saved } from "./saved";
 import { settings } from "./settings";
+import { compareIds, idNow, timeOf } from "./snowflake";
 
 /**
  * Every module that might know how to load a channel.
@@ -204,23 +205,12 @@ let enabled = false;
 
 const keyFor = (channelId: string, messageId: string) => `${channelId}:${messageId}`;
 
-/** Discord's epoch: snowflakes count milliseconds from the start of 2015, shifted up 22 */
-const DISCORD_EPOCH = 1420070400000n;
-
-/** The snowflake a message sent right now would have, give or take the counter bits */
-const snowflakeNow = () => String((BigInt(Date.now()) - DISCORD_EPOCH) << 22n);
-
-/** Snowflakes are numeric strings of varying length, so compare length first */
-function cmpId(a: string, b: string) {
-    if (a.length !== b.length) return a.length - b.length;
-    return a < b ? -1 : a > b ? 1 : 0;
-}
 
 function inRanges(ranges: Range[] | undefined, id: string) {
     if (!ranges) return false;
 
     for (const [from, to] of ranges) {
-        if (cmpId(id, from) >= 0 && cmpId(id, to) <= 0) return true;
+        if (compareIds(id, from) >= 0 && compareIds(id, to) <= 0) return true;
     }
 
     return false;
@@ -268,7 +258,7 @@ const ruleKey = ({ word, span }: Rule) => `${word}|${span?.[0] ?? ""}|${span?.[1
 /** When a message was sent, read off its id, which counts milliseconds from Discord's epoch */
 function sentAt(message: any): number {
     try {
-        return Number(BigInt(message.id) >> 22n) + 1420070400000;
+        return timeOf(message.id);
     } catch {
         const parsed = Date.parse(message?.timestamp);
         return isNaN(parsed) ? Date.now() : parsed;
@@ -508,14 +498,14 @@ function addHidden(channelId: string, messageId: string) {
 
 /** Keep spans sorted and non-overlapping, so the list can't grow without bound */
 function mergeRanges(ranges: Range[]) {
-    ranges.sort((a, b) => cmpId(a[0], b[0]));
+    ranges.sort((a, b) => compareIds(a[0], b[0]));
 
     const merged: Range[] = [];
     for (const range of ranges) {
         const last = merged[merged.length - 1];
 
-        if (last && cmpId(range[0], last[1]) <= 0) {
-            if (cmpId(range[1], last[1]) > 0) last[1] = range[1];
+        if (last && compareIds(range[0], last[1]) <= 0) {
+            if (compareIds(range[1], last[1]) > 0) last[1] = range[1];
         } else {
             merged.push(range);
         }
@@ -526,7 +516,7 @@ function mergeRanges(ranges: Range[]) {
 
 function addRange(channelId: string, a: string, b: string) {
     // whichever end was picked first, store it oldest to newest
-    const range: Range = cmpId(a, b) <= 0 ? [a, b] : [b, a];
+    const range: Range = compareIds(a, b) <= 0 ? [a, b] : [b, a];
 
     hiddenRanges.set(channelId, mergeRanges([...(hiddenRanges.get(channelId) ?? []), range]));
 }
@@ -860,7 +850,7 @@ function catchUpChannel(channelId: string) {
 
     if (cutoff !== undefined) {
         // only when it's actually holding something it shouldn't be
-        if (loadedIn(channelId).some(m => cmpId(m.id, cutoff) <= 0)) refresh(channelId);
+        if (loadedIn(channelId).some(m => compareIds(m.id, cutoff) <= 0)) refresh(channelId);
         else if (wordsFor(channelId).length) applyToLoaded(channelId);
         return;
     }
@@ -1001,17 +991,17 @@ async function load() {
  */
 function toCutoff(value: string | string[]): string {
     if (typeof value === "string") return value;
-    if (!Array.isArray(value) || !value.length) return snowflakeNow();
+    if (!Array.isArray(value) || !value.length) return idNow();
 
     let earliest = value[0];
     for (const id of value) {
-        if (cmpId(id, earliest) < 0) earliest = id;
+        if (compareIds(id, earliest) < 0) earliest = id;
     }
 
     try {
         return String(BigInt(earliest) - 1n);
     } catch {
-        return snowflakeNow();
+        return idNow();
     }
 }
 
@@ -1066,7 +1056,7 @@ export function cutFromSearch(message: any) {
     if (!enabled || !channelId || !id) return false;
     if (searchOff.has(channelId) || searchExcluded.has(channelId)) return true;
     const cutoff = hiddenChannels.get(channelId);
-    return cutoff !== undefined && cmpId(id, cutoff) <= 0;
+    return cutoff !== undefined && compareIds(id, cutoff) <= 0;
 }
 
 /** The chats the Not In filter leaves out of the search being looked at */
@@ -1111,7 +1101,7 @@ function hiddenAnywhere(message: any) {
     if (!channelId || !id) return false;
 
     const cutoff = hiddenChannels.get(channelId);
-    if (cutoff !== undefined && cmpId(id, cutoff) <= 0) return true;
+    if (cutoff !== undefined && compareIds(id, cutoff) <= 0) return true;
 
     return isHidden(channelId, id) || matchesWord(channelId, message);
 }
@@ -1184,7 +1174,7 @@ export function interceptor(action: any) {
         const cutoff = hiddenChannels.get(channelId);
         if (cutoff !== undefined) {
             // keep whatever was sent after you hid it, so the chat carries on as normal
-            action.messages = messages.filter(m => cmpId(m.id, cutoff) > 0);
+            action.messages = messages.filter(m => compareIds(m.id, cutoff) > 0);
             // there is nothing older worth fetching, but newer is exactly what we keep
             action.hasMoreBefore = false;
 
@@ -1451,7 +1441,7 @@ export function hideRange(channelId: string, fromId: string, toId: string) {
 
 export function hideChannel(channelId: string) {
     // everything already sent goes; everything after this moment carries on as normal
-    hiddenChannels.set(channelId, snowflakeNow());
+    hiddenChannels.set(channelId, idNow());
     clearLoadedMessages(channelId);
     writeNow();
 }
@@ -1569,7 +1559,7 @@ export function previewOf(channelId: string, messageId: string): Preview | null 
 /** Everything hidden in one conversation, oldest first, for the list in settings */
 export function detailsFor(channelId: string) {
     return {
-        messages: [...(hiddenMessages.get(channelId) ?? [])].sort(cmpId),
+        messages: [...(hiddenMessages.get(channelId) ?? [])].sort(compareIds),
         ranges: [...(hiddenRanges.get(channelId) ?? [])],
         since: hiddenChannels.get(channelId) ?? null
     };

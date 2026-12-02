@@ -9,6 +9,7 @@ import { find } from "@webpack";
 import { ChannelStore, RestAPI } from "@webpack/common";
 
 import { settings } from "./settings";
+import { compareIds } from "./snowflake";
 import { cutFromSearch, hiddenInSearch, hidesVersion, queryIsHidden, searchCuts, searchFiltering } from "./store";
 
 /**
@@ -66,12 +67,6 @@ const isTabs = (m: any) => typeof m === "function" && m.prototype?.getEndpoint &
     && String(m.prototype.getEndpoint).includes("SEARCH_TABS") && String(m.prototype.makeRequest).includes(".post(");
 const isLegacy = (m: any) => typeof m === "function" && m.prototype?.getEndpoint && m.prototype?.makeRequest
     && String(m.prototype.getEndpoint).includes("SEARCH_CHANNEL") && String(m.prototype.makeRequest).includes(".get(");
-
-/** Snowflakes are numeric strings of varying length, so compare length first */
-function cmpId(a: string, b: string) {
-    if (a.length !== b.length) return a.length - b.length;
-    return a < b ? -1 : a > b ? 1 : 0;
-}
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -212,7 +207,7 @@ function groupsFor(req: any, query: any): Group[] | null {
         if (channel?.guild_id) continue;
 
         const last = channel?.lastMessageId ?? channel?.last_message_id;
-        groups.push(!before || (last && cmpId(last, before) <= 0) ? { ids: [channelId] } : { ids: [channelId], before });
+        groups.push(!before || (last && compareIds(last, before) <= 0) ? { ids: [channelId] } : { ids: [channelId], before });
     }
 
     return groups.length ? groups : null;
@@ -233,10 +228,10 @@ async function countGroup(req: any, name: string, group: Group, newer?: string):
 
     // the search's own date filters still apply, and ours narrow them
     let min: string | undefined = tab.min_id, max: string | undefined = tab.max_id;
-    if (newer && (!min || cmpId(newer, min) > 0)) min = newer;
+    if (newer && (!min || compareIds(newer, min) > 0)) min = newer;
     const end = group.before && String(BigInt(group.before) + 1n);
-    if (end && (!max || cmpId(end, max) < 0)) max = end;
-    if (min && max && cmpId(min, max) >= 0) return none;
+    if (end && (!max || compareIds(end, max) < 0)) max = end;
+    if (min && max && compareIds(min, max) >= 0) return none;
 
     // the rest of what was searched for - the words, from, has, mentions - asked the same way
     const { sort_by: _b, sort_order: _o, offset: _f, limit: _l, cursor: _c, min_id: _n, max_id: _x, ...filters } = tab;
@@ -296,15 +291,15 @@ async function countCut(session: Session, req: any, name: string, newer?: string
 
     try {
         const counts = await Promise.all(groups.map(async group => {
-            if (group.doneBy && cmpId(newer, group.doneBy) <= 0) return group.total!;
+            if (group.doneBy && compareIds(newer, group.doneBy) <= 0) return group.total!;
             // every result newer than the oldest one known is known
             const known = group.known ?? [];
-            if (known.length && (known.length >= group.total! || cmpId(newer, known[known.length - 1]) >= 0))
-                return known.filter(id => cmpId(id, newer) > 0).length;
+            if (known.length && (known.length >= group.total! || compareIds(newer, known[known.length - 1]) >= 0))
+                return known.filter(id => compareIds(id, newer) > 0).length;
             const { total: count } = await countGroup(req, name, group, newer);
             // more newer than some result than there are in all: the two searches disagree
             if (count > group.total!) throw new Error("a count came out over the chat's total");
-            if (count === group.total && (!group.doneBy || cmpId(newer, group.doneBy) > 0)) group.doneBy = newer;
+            if (count === group.total && (!group.doneBy || compareIds(newer, group.doneBy) > 0)) group.doneBy = newer;
             return count;
         }));
         return counts.reduce((a, b) => a + b, 0);
