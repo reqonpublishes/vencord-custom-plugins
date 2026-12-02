@@ -12,6 +12,7 @@ import { findCssClassesLazy } from "@webpack";
 import { ChannelStore, MessageStore, moment, UserStore } from "@webpack/common";
 
 import { saved } from "./saved";
+import { searchStarted } from "./searchWatch";
 import { settings } from "./settings";
 
 const KEY = "InspectMessages_Edits";
@@ -36,6 +37,32 @@ interface StoredEdit {
     highlight?: boolean;
     /** what the message looked like before we ever touched it, so Revert has somewhere to go */
     original: Snapshot;
+    /** who sent it, so search can show it while its conversation is not loaded */
+    author?: Author;
+}
+
+/** The author the way the server sends one */
+interface Author {
+    id: string;
+    username: string;
+    global_name: string | null;
+    discriminator: string;
+    avatar: string | null;
+    bot: boolean;
+    public_flags: number;
+}
+
+function authorOf(user: any): Author | undefined {
+    if (!user?.id) return undefined;
+    return {
+        id: String(user.id),
+        username: user.username ?? "unknown",
+        global_name: user.globalName ?? user.global_name ?? null,
+        discriminator: user.discriminator ?? "0",
+        avatar: user.avatar ?? null,
+        bot: !!user.bot,
+        public_flags: user.publicFlags ?? user.public_flags ?? 0
+    };
 }
 
 /**
@@ -379,6 +406,12 @@ export function patchRawMessage(raw: any) {
     const entry = raw && edits.get(raw.id);
     if (!entry) return;
 
+    // Edits made before the author was kept learn it the first time the message loads
+    if (!entry.author && raw.author?.id) {
+        entry.author = authorOf(raw.author);
+        save();
+    }
+
     if (entry.content !== undefined) {
         raw.content = entry.content;
         applyMentionState(raw, entry.content);
@@ -456,6 +489,7 @@ export function applyEdit(message: Message, patch: EditPatch) {
             ? (patch.editedTimestamp === null ? null : patch.editedTimestamp.getTime())
             : existing?.editedTimestamp,
         highlight: patch.highlight ?? existing?.highlight,
+        author: authorOf(live.author) ?? existing?.author,
         // capture the pristine values once, on the first edit only
         original: existing?.original ?? {
             content: live.content,
@@ -536,7 +570,9 @@ const asked = new Map<string, { query: any; offset?: number; }>();
 
 /** The filters this can answer for. A search using any other is left exactly as the server answered it */
 const UNDERSTOOD = new Set([
-    "content", "author_id", "channel_id", "min_id", "max_id", "sort_by", "sort_order", "offset", "cursor", "limit", "include_nsfw"
+    "content", "author_id", "channel_id", "min_id", "max_id", "sort_by", "sort_order", "offset", "cursor", "limit", "include_nsfw",
+    // which search this was, for Discord's own counting
+    "search_session_id", "search_query_id"
 ]);
 
 const listOf = (value: any): string[] => value == null ? [] : (Array.isArray(value) ? value : [value]).map(String);
@@ -586,45 +622,50 @@ function inScope(searchId: string, channelId: string): boolean {
     return searchId === "DMS" ? !channel.guild_id : channel.guild_id === searchId;
 }
 
-/** Remember what a search asked for. Cheap, and done whether or not anything is edited yet */
+/**
+ * Remember what a search asked for. Cheap, and done whether or not anything is edited yet.
+ * Discord's start says only which searches started; what they asked for was heard a moment
+ * before, in searchWatch.ts.
+ */
 export function noteSearch(action: any) {
-    asked.set(String(action.id), { query: action.query, offset: action.offset });
+    const started = searchStarted();
+    if (!started || !Array.isArray(action?.ids)) return;
+
+    for (const id of action.ids) asked.set(String(id), started);
 }
 
-/** A loaded message, put back into the shape the server sends, with our changes on it */
+/**
+ * A rewritten message, in the shape the server sends, with our changes on it. Built from the
+ * message where it is loaded, and from what was kept of it where it is not.
+ */
 function rawFrom(id: string, entry: StoredEdit): any | null {
     const message: any = MessageStore.getMessage(entry.channelId, id);
-    const author = message?.author;
-    if (!message || !author) return null;
+    const author = authorOf(message?.author) ?? entry.author;
+    if (!author) return null;
 
     // An embed is rebuilt by the client into a shape it cannot be handed back in, so a
     // message carrying one is left for the server to find.
-    if (message.embeds?.length) return null;
+    if (message?.embeds?.length) return null;
 
+    const { original } = entry;
     const raw = {
         id,
-        type: message.type ?? 0,
+        type: message?.type ?? 0,
         channel_id: entry.channelId,
-        content: message.content ?? "",
-        timestamp: toDate(message.timestamp).toISOString(),
-        edited_timestamp: message.editedTimestamp ? toDate(message.editedTimestamp).toISOString() : null,
-        author: {
-            id: author.id,
-            username: author.username,
-            global_name: author.globalName ?? null,
-            discriminator: author.discriminator ?? "0",
-            avatar: author.avatar ?? null,
-            bot: !!author.bot,
-            public_flags: author.publicFlags ?? 0
-        },
-        attachments: message.attachments ?? [],
+        content: message?.content ?? original.content ?? "",
+        timestamp: toDate(message?.timestamp ?? original.timestamp).toISOString(),
+        edited_timestamp: message
+            ? (message.editedTimestamp ? toDate(message.editedTimestamp).toISOString() : null)
+            : (original.editedTimestamp ? new Date(original.editedTimestamp).toISOString() : null),
+        author,
+        attachments: message?.attachments ?? [],
         embeds: [],
         mentions: [],
         mention_roles: [],
         mention_everyone: false,
-        pinned: !!message.pinned,
+        pinned: !!message?.pinned,
         tts: false,
-        flags: message.flags ?? 0,
+        flags: message?.flags ?? 0,
         components: [],
         hit: true
     };
@@ -684,9 +725,9 @@ export function patchSearch(action: any) {
             for (const [id, entry] of edits) {
                 if (entry.content === undefined || found.has(id) || !inScope(searchId, entry.channelId)) continue;
 
-                const message: any = MessageStore.getMessage(entry.channelId, id);
-                if (!message) continue;
-                if (!wouldMatch(query, { id, channelId: entry.channelId, authorId: message.author?.id ?? "", content: entry.content })) continue;
+                const authorId = MessageStore.getMessage(entry.channelId, id)?.author?.id ?? entry.author?.id;
+                if (!authorId) continue;
+                if (!wouldMatch(query, { id, channelId: entry.channelId, authorId, content: entry.content })) continue;
 
                 const raw = rawFrom(id, entry);
                 if (raw) extra.push([raw]);

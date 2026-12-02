@@ -34,6 +34,7 @@ import {
 import { InspectIcon as InspectGlyph } from "./icons";
 import { openInspectModal } from "./InspectModal";
 import { isShared, place } from "./menu";
+import { watchSearches } from "./searchWatch";
 import { settings } from "./settings";
 import { About } from "./ui";
 
@@ -59,7 +60,7 @@ let interceptorRegistered = false;
  */
 function interceptor(action: any) {
     // Noted even with nothing edited yet: the edit may come before the results do.
-    if (action?.type === "SEARCH_RESULTS_QUERY_UPDATE") noteSearch(action);
+    if (action?.type === "SEARCH_MESSAGES_START") noteSearch(action);
 
     if (!enabled || !hasEdits()) return false;
 
@@ -190,6 +191,7 @@ export default definePlugin({
 
     async start() {
         const mine = ++runs;
+        watchSearches();
 
         // "shift" was the held key before Ctrl
         // Older choices that no longer exist: Shift became Ctrl, and "Same as right-click

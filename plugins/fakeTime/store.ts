@@ -138,6 +138,12 @@ const forChannel = (raw: any, channelId?: string) => {
 };
 
 /**
+ * One message moved the way it would have been had it arrived. For Fake Messages and Fake
+ * Calls, which put theirs straight into a conversation and so never pass by here.
+ */
+export const moveRaw = (raw: any) => running && moves.size ? forChannel(raw) : raw;
+
+/**
  * Lay the moves on whatever Discord is about to store: a page of a chat, a new or edited
  * message, and search results. Answers false always: nothing is ever held back.
  */
@@ -159,8 +165,10 @@ function interceptor(action: any): boolean {
                 break;
 
             case "SEARCH_MESSAGES_SUCCESS":
-                if (Array.isArray(action.messages)) {
-                    action.messages = action.messages.map((group: any) => Array.isArray(group) ? group.map((raw: any) => forChannel(raw)) : forChannel(group));
+                // one result per search, each holding its own page of messages
+                for (const result of Array.isArray(action.data) ? action.data : []) {
+                    if (!Array.isArray(result?.messages)) continue;
+                    result.messages = result.messages.map((group: any) => Array.isArray(group) ? group.map((raw: any) => forChannel(raw)) : forChannel(group));
                 }
                 break;
         }

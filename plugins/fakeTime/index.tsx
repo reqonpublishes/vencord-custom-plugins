@@ -15,7 +15,7 @@ import { ChannelStore, Menu } from "@webpack/common";
 import { ClockIcon, CloseIcon, FlagIcon } from "./icons";
 import { place } from "./menu";
 import { settings } from "./settings";
-import { covers, isWhole, load, movedChats, movesOf, problem, shiftOf, start, stop } from "./store";
+import { covers, isWhole, load, movedChats, movesOf, moveRaw, problem, shiftOf, start, stop } from "./store";
 import { openFakeTime } from "./TimeModal";
 import { About } from "./ui";
 
@@ -91,6 +91,9 @@ export default definePlugin({
 
     /** What is wrong right now, for Additional Settings. Empty when nothing is */
     hubProblem: problem,
+
+    /** For Fake Messages and Fake Calls: one of theirs moved like the rest of its conversation */
+    moveRaw,
 
     /** One line for Additional Settings */
     hubSummary() {

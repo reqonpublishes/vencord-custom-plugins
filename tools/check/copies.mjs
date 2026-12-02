@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const SHARED = ["ask.ts", "friends.ts", "guard.ts", "known.ts", "menu.tsx", "saved.ts", "say.ts", "undo.ts"];
+const SHARED = ["ask.ts", "friends.ts", "guard.ts", "known.ts", "menu.tsx", "placeIn.ts", "saved.ts", "say.ts", "searchWatch.ts", "undo.ts"];
 
 const read = path => readFileSync(path, "utf8").replaceAll("\r\n", "\n");
 

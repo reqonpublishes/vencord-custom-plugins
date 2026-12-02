@@ -5,9 +5,10 @@
  */
 
 import { Logger } from "@utils/Logger";
-import { Flux, FluxDispatcher, MessageCache, MessageStore, SelectedChannelStore, UserStore } from "@webpack/common";
+import { Flux, FluxDispatcher, UserStore } from "@webpack/common";
 
 import { guarded, noteFake } from "./guard";
+import { placeIn } from "./placeIn";
 import { saved } from "./saved";
 import { settings } from "./settings";
 
@@ -135,15 +136,7 @@ export function addCall(call: Omit<FakeCall, "id">): FakeCall {
     added.set(one.channelId, list);
 
     save();
-
-    // Only the conversation on screen is told a call arrived; anywhere else it would mark
-    // the chat unread and move it up the list. See the same note in Fake Messages.
-    if (one.channelId === SelectedChannelStore.getChannelId()) {
-        showNow(one);
-        settle(one.channelId);
-    } else {
-        slipIn(one.channelId, [one]);
-    }
+    show(one.channelId, [one]);
 
     return one;
 }
@@ -242,70 +235,6 @@ function rawCall(one: FakeCall) {
     };
 }
 
-/** Whether two ids are in the order the conversation is, oldest first */
-function inOrder(a: string, b: string) {
-    try {
-        return BigInt(a) <= BigInt(b);
-    } catch {
-        // not a number, so not something that can be placed: leave it where it is
-        return true;
-    }
-}
-
-/**
- * Put a conversation back in date order after something was added to it.
- *
- * Discord takes a message that has just arrived to be the newest and puts it at the bottom,
- * whatever its date. That is right for a real one. One made to look a week old belongs a
- * week up - and left at the bottom it reads as sent today, under a date that says otherwise.
- * So once it is in, the loaded messages are put back in the order their ids give, which is
- * the order of their dates.
- *
- * Nothing is fetched, and nothing moves at all when it was already the newest.
- */
-function settle(channelId: string) {
-    try {
-        const cache: any = MessageCache.getOrCreate(channelId);
-        const list: any[] = cache?._array;
-        if (!Array.isArray(list) || list.length < 2) return;
-
-        let ordered = true;
-        for (let i = 1; i < list.length; i++) {
-            if (!inOrder(list[i - 1].id, list[i].id)) {
-                ordered = false;
-                break;
-            }
-        }
-        if (ordered) return;
-
-        const next = cache.mutate((copy: any) => {
-            copy._array = [...copy._array].sort((a: any, b: any) => (a.id === b.id ? 0 : inOrder(a.id, b.id) ? -1 : 1));
-        }, true);
-
-        MessageCache.commit(next);
-        MessageStore.emitChange();
-    } catch (e) {
-        logger.error("Could not put the conversation back in order", e);
-    }
-}
-
-function showNow(one: FakeCall) {
-    if (!guarded()) return;
-
-    try {
-        FluxDispatcher.dispatch({
-            type: "MESSAGE_CREATE",
-            channelId: one.channelId,
-            message: rawCall(one),
-            optimistic: false,
-            isPushNotification: false,
-            [SYNTHETIC]: true
-        } as any);
-    } catch (e) {
-        logger.error("Could not show the call straight away", e);
-    }
-}
-
 function hideNow(channelId: string, messageId: string) {
     try {
         FluxDispatcher.dispatch({
@@ -334,15 +263,6 @@ export function takeAllOffScreen() {
             for (const one of list) hideNow(channelId, one.id);
         }
     });
-}
-
-/** Put the ones belonging to a channel on screen now, for a channel that is already open */
-export function showIn(channelId: string) {
-    batched(() => {
-        for (const one of added.get(channelId) ?? []) showNow(one);
-    });
-
-    settle(channelId);
 }
 
 // ---------------------------------------------------------------- message loads
@@ -390,49 +310,20 @@ export function interceptor(action: any) {
 }
 
 /**
- * Put them on screen in every conversation that is already loaded, not only the open one.
- *
- * A conversation you have visited keeps its messages, and is not asked for again when you go
- * back to it - so one that was loaded before these arrived would not show them until it was
- * closed and reopened. That is what a sync from the cloud looked like: nothing, until you
- * left the chat and came back.
- *
- * The open one is told as a message arriving, which is what redraws it. The others have the
- * calls slipped into what they are holding, quietly: telling Discord a message had arrived
- * in a chat you are not looking at would mark it unread and could ping.
+ * Put them into every conversation that is already loaded, not only the open one. One loaded
+ * before these arrived is not asked for again, so would not show them until Discord was
+ * restarted - see Fake Messages.
  */
-export function showLoaded(open?: string | null) {
-    for (const [channelId, list] of added) {
-        if (channelId === open) showIn(channelId);
-        else slipIn(channelId, list);
-    }
+export function showLoaded() {
+    for (const [channelId, list] of added) show(channelId, list);
 }
 
-/**
- * Put some into a conversation you are not looking at, without telling anything they arrived.
- *
- * Only where its messages are already loaded. Where they are not, the interceptor adds them
- * when the conversation is opened.
- */
-function slipIn(channelId: string, list: FakeCall[]) {
+/** Put some into a conversation Discord holds, quietly: nothing is told they arrived */
+function show(channelId: string, list: FakeCall[]) {
     if (!guarded()) return;
 
     try {
-        let cache: any = (MessageCache as any).get?.(channelId);
-        if (!cache?.ready) return;
-
-        let put = false;
-        for (const one of list) {
-            if (cache.has(one.id)) continue;
-
-            cache = cache.receiveMessage(rawCall(one));
-            put = true;
-        }
-        if (!put) return;
-
-        MessageCache.commit(cache);
-        settle(channelId);
-        MessageStore.emitChange();
+        placeIn(channelId, list, rawCall);
     } catch (e) {
         logger.error("Could not add to a conversation that was already loaded", e);
     }

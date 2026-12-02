@@ -10,7 +10,7 @@ import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { Channel, Message, User } from "@vencord/discord-types";
-import { ChannelStore, FluxDispatcher, Menu, SelectedChannelStore } from "@webpack/common";
+import { ChannelStore, FluxDispatcher, Menu } from "@webpack/common";
 
 import { openAddCall } from "./AddCallModal";
 import { PhoneAddIcon, TrashIcon } from "./icons";
@@ -206,7 +206,7 @@ export default definePlugin({
 
         // The channel on screen was loaded before this started - see Fake Messages.
         const mine = ++starts;
-        whenGuarded(() => isRunning() && mine === starts, () => showLoaded(SelectedChannelStore.getChannelId()));
+        whenGuarded(() => isRunning() && mine === starts, showLoaded);
         startLive();
     },
 

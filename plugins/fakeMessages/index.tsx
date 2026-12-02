@@ -10,7 +10,7 @@ import { findGroupChildrenByChildId, NavContextMenuPatchCallback } from "@api/Co
 import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { Channel, Message } from "@vencord/discord-types";
-import { FluxDispatcher, Menu, MessageStore, React, SelectedChannelStore } from "@webpack/common";
+import { FluxDispatcher, Menu, MessageStore, React } from "@webpack/common";
 
 import { openAddMessage } from "./AddMessageModal";
 import { editFake, startNative, stopNative } from "./discordActions";
@@ -18,6 +18,7 @@ import { openForward } from "./ForwardModal";
 import { ChatAddIcon, PencilIcon, TrashIcon } from "./icons";
 import { place } from "./menu";
 import { whenGuarded } from "./guard";
+import { watchSearches } from "./searchWatch";
 import { settings } from "./settings";
 import {
     addMessage,
@@ -208,6 +209,8 @@ export default definePlugin({
     dataChanged: invalidate,
 
     async start() {
+        watchSearches();
+
         // Only the first start reads from disk. After that the list is already in memory,
         // and not waiting is what lets switching back on happen at once. A start that comes
         // while that first read is still going waits for the same read.
@@ -233,7 +236,7 @@ export default definePlugin({
         // Whatever is already loaded was loaded before this started, so nothing has spliced
         // anything into it. Everything else gets them as its pages arrive.
         const mine = ++starts;
-        whenGuarded(() => isRunning() && mine === starts, () => showLoaded(SelectedChannelStore.getChannelId()));
+        whenGuarded(() => isRunning() && mine === starts, showLoaded);
     },
 
     stop() {

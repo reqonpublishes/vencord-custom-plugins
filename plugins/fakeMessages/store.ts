@@ -5,10 +5,12 @@
  */
 
 import { Logger } from "@utils/Logger";
-import { ChannelStore, Flux, FluxDispatcher, MessageCache, MessageStore, SelectedChannelStore, UserStore } from "@webpack/common";
+import { ChannelStore, Flux, FluxDispatcher, MessageCache, UserStore } from "@webpack/common";
 
 import { guarded, noteFake } from "./guard";
+import { placeIn } from "./placeIn";
 import { saved } from "./saved";
+import { searchStarted } from "./searchWatch";
 import { settings } from "./settings";
 
 const logger = new Logger("FakeMessages");
@@ -56,6 +58,47 @@ function idAt(sentAt: number): string {
     } catch {
         return String((BigInt(Date.now()) - DISCORD_EPOCH) << 22n);
     }
+}
+
+/** A time as Discord holds it - a moment, a Date or text - in ms, or NaN */
+function msOf(time: any): number {
+    if (time == null) return NaN;
+    if (typeof time === "string") return Date.parse(time);
+    return Number(time.valueOf());
+}
+
+/**
+ * The id for one added at that moment, placed by the times the conversation shows.
+ *
+ * The id is what places a message, and a real message's id says when it was really sent. What
+ * the conversation shows can say otherwise: times rewritten with Inspect Messages, or the chat
+ * moved with Fake Time. One added at 4:53 belongs after what shows 4:52 and before what shows
+ * 4:54, whatever their ids say - so where what is loaded tells a different story, the id is
+ * picked from between the two messages it shows between.
+ */
+function idFor(channelId: string, sentAt: number): string {
+    const natural = idAt(sentAt);
+
+    try {
+        const cache: any = (MessageCache as any).get?.(channelId);
+        if (!cache?.ready) return natural;
+
+        const loaded: any[] = [...cache._before?._messages ?? [], ...cache._array ?? [], ...cache._after?._messages ?? []]
+            .filter(m => /^\d+$/.test(String(m?.id)) && !isNaN(msOf(m.timestamp)));
+
+        const at = loaded.findIndex(m => msOf(m.timestamp) > sentAt);
+        const before = at === -1 ? loaded[loaded.length - 1] : loaded[at - 1];
+        const after = at === -1 ? undefined : loaded[at];
+
+        const id = BigInt(natural);
+        const fits = (!before || id > BigInt(before.id)) && (!after || id < BigInt(after.id));
+        if (fits) return natural;
+
+        if (before) return String(BigInt(before.id) + 1n);
+        if (after) return String(BigInt(after.id) - 4096n);
+    } catch { /* placed by its own time, which is right whenever nothing was moved */ }
+
+    return natural;
 }
 
 export const isFake = (channelId: string, messageId: string) =>
@@ -139,7 +182,7 @@ function batched(run: () => void) {
 // ---------------------------------------------------------------- adding and removing
 
 export function addMessage(message: Omit<FakeMessage, "id">): FakeMessage {
-    const one: FakeMessage = { ...message, id: idAt(message.sentAt) };
+    const one: FakeMessage = { ...message, id: idFor(message.channelId, message.sentAt) };
 
     const list = added.get(one.channelId) ?? [];
 
@@ -154,17 +197,7 @@ export function addMessage(message: Omit<FakeMessage, "id">): FakeMessage {
     added.set(one.channelId, list);
 
     save();
-
-    // Only the conversation you are looking at is told a message arrived. Telling any other
-    // would mark it unread, move it up the DM list and could ping - and opening it then would
-    // tell Discord you had read a message it has never heard of. Anywhere else it is slipped
-    // into what is loaded, or left for the interceptor to add when the chat is opened.
-    if (one.channelId === SelectedChannelStore.getChannelId()) {
-        showNow(one);
-        settle(one.channelId);
-    } else {
-        slipIn(one.channelId, [one]);
-    }
+    show(one.channelId, [one]);
 
     return one;
 }
@@ -297,71 +330,6 @@ function rawMessage(one: FakeMessage) {
     return raw;
 }
 
-/** Whether two ids are in the order the conversation is, oldest first */
-function inOrder(a: string, b: string) {
-    try {
-        return BigInt(a) <= BigInt(b);
-    } catch {
-        // not a number, so not something that can be placed: leave it where it is
-        return true;
-    }
-}
-
-/**
- * Put a conversation back in date order after something was added to it.
- *
- * Discord takes a message that has just arrived to be the newest and puts it at the bottom,
- * whatever its date. That is right for a real one. One made to look a week old belongs a
- * week up - and left at the bottom it reads as sent today, under a date that says otherwise.
- * So once it is in, the loaded messages are put back in the order their ids give, which is
- * the order of their dates.
- *
- * Nothing is fetched, and nothing moves at all when it was already the newest.
- */
-function settle(channelId: string) {
-    try {
-        const cache: any = MessageCache.getOrCreate(channelId);
-        const list: any[] = cache?._array;
-        if (!Array.isArray(list) || list.length < 2) return;
-
-        let ordered = true;
-        for (let i = 1; i < list.length; i++) {
-            if (!inOrder(list[i - 1].id, list[i].id)) {
-                ordered = false;
-                break;
-            }
-        }
-        if (ordered) return;
-
-        const next = cache.mutate((copy: any) => {
-            copy._array = [...copy._array].sort((a: any, b: any) => (a.id === b.id ? 0 : inOrder(a.id, b.id) ? -1 : 1));
-        }, true);
-
-        MessageCache.commit(next);
-        MessageStore.emitChange();
-    } catch (e) {
-        logger.error("Could not put the conversation back in order", e);
-    }
-}
-
-/** Show one straight away, rather than waiting for the channel to be opened again */
-function showNow(one: FakeMessage) {
-    if (!guarded()) return;
-
-    try {
-        FluxDispatcher.dispatch({
-            type: "MESSAGE_CREATE",
-            channelId: one.channelId,
-            message: rawMessage(one),
-            optimistic: false,
-            isPushNotification: false,
-            [SYNTHETIC]: true
-        } as any);
-    } catch (e) {
-        logger.error("Could not show the message straight away", e);
-    }
-}
-
 /** Take one off the screen, touching nothing on the server */
 function hideNow(channelId: string, messageId: string) {
     try {
@@ -393,15 +361,6 @@ export function takeAllOffScreen() {
     });
 }
 
-/** Put the ones belonging to a channel on screen now, for a channel that is already open */
-export function showIn(channelId: string) {
-    batched(() => {
-        for (const one of added.get(channelId) ?? []) showNow(one);
-    });
-
-    settle(channelId);
-}
-
 // ---------------------------------------------------------------- message loads
 
 /**
@@ -412,8 +371,8 @@ export function showIn(channelId: string) {
  * so they are spliced into the page as it arrives, in id order, as if it had.
  */
 export function interceptor(action: any) {
-    if (action?.type === "SEARCH_RESULTS_QUERY_UPDATE") {
-        asked.set(String(action.id), { query: action.query, offset: action.offset });
+    if (action?.type === "SEARCH_MESSAGES_START") {
+        noteSearch(action);
         return false;
     }
     if (action?.type === "SEARCH_MESSAGES_SUCCESS") {
@@ -472,9 +431,22 @@ export function interceptor(action: any) {
 /** What each open search asked for, by the id Discord gives the search (a channel, a server or "DMS") */
 const asked = new Map<string, { query: any; offset?: number; }>();
 
+/**
+ * Remember what a search asked for. Discord's start says only which searches started; what
+ * they asked for was heard a moment before, in searchWatch.ts.
+ */
+function noteSearch(action: any) {
+    const started = searchStarted();
+    if (!started || !Array.isArray(action?.ids)) return;
+
+    for (const id of action.ids) asked.set(String(id), started);
+}
+
 /** The filters this can answer for. A search using any other is left exactly as the server answered it */
 const UNDERSTOOD = new Set([
-    "content", "author_id", "channel_id", "min_id", "max_id", "sort_by", "sort_order", "offset", "cursor", "limit", "include_nsfw"
+    "content", "author_id", "channel_id", "min_id", "max_id", "sort_by", "sort_order", "offset", "cursor", "limit", "include_nsfw",
+    // which search this was, for Discord's own counting
+    "search_session_id", "search_query_id"
 ]);
 
 const listOf = (value: any): string[] => value == null ? [] : (Array.isArray(value) ? value : [value]).map(String);
@@ -649,49 +621,22 @@ function addToSearch(action: any) {
 }
 
 /**
- * Put them on screen in every conversation that is already loaded, not only the open one.
+ * Put them into every conversation that is already loaded, not only the open one.
  *
  * A conversation you have visited keeps its messages, and is not asked for again when you go
- * back to it - so one that was loaded before these arrived would not show them until it was
- * closed and reopened. That is what a sync from the cloud looked like: nothing, until you
- * left the chat and came back.
- *
- * The open one is told as a message arriving, which is what redraws it. The others have the
- * messages slipped into what they are holding, quietly: telling Discord a message had arrived
- * in a chat you are not looking at would mark it unread and could ping.
+ * back to it - so one that was loaded before these arrived would not show them until Discord
+ * was restarted. That is what a sync from the cloud looked like.
  */
-export function showLoaded(open?: string | null) {
-    for (const [channelId, list] of added) {
-        if (channelId === open) showIn(channelId);
-        else slipIn(channelId, list);
-    }
+export function showLoaded() {
+    for (const [channelId, list] of added) show(channelId, list);
 }
 
-/**
- * Put some into a conversation you are not looking at, without telling anything they arrived.
- *
- * Only where its messages are already loaded. Where they are not, there is nothing to put them
- * in, and nothing needed: the interceptor adds them when the conversation is opened.
- */
-function slipIn(channelId: string, list: FakeMessage[]) {
+/** Put some into a conversation Discord holds, quietly: nothing is told they arrived */
+function show(channelId: string, list: FakeMessage[]) {
     if (!guarded()) return;
 
     try {
-        let cache: any = (MessageCache as any).get?.(channelId);
-        if (!cache?.ready) return;
-
-        let put = false;
-        for (const one of list) {
-            if (cache.has(one.id)) continue;
-
-            cache = cache.receiveMessage(rawMessage(one));
-            put = true;
-        }
-        if (!put) return;
-
-        MessageCache.commit(cache);
-        settle(channelId);
-        MessageStore.emitChange();
+        placeIn(channelId, list, rawMessage);
     } catch (e) {
         logger.error("Could not add to a conversation that was already loaded", e);
     }

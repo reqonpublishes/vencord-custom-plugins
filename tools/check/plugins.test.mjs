@@ -844,13 +844,41 @@ test("Presets: knows which is worn, and whether a look can be had again", async 
     assert.equal(store.isWearing("nobody", "gone"), false);
 });
 
+/** Enough of a conversation Discord holds for placeIn.ts: what is on screen, and nothing set aside */
+function heldChat(messages) {
+    const stretch = () => ({ _messages: [], _map: {}, has: () => false });
+    return {
+        ready: true,
+        hasMoreBefore: false,
+        hasMoreAfter: false,
+        _array: messages,
+        _map: Object.fromEntries(messages.map(message => [message.id, message])),
+        _before: stretch(),
+        _after: stretch(),
+        mutate(change) {
+            const next = heldChat([...this._array]);
+            change(next);
+            return next;
+        },
+        receiveMessage(raw) {
+            return this.mutate(next => {
+                next._array.push(raw);
+                next._map[raw.id] = raw;
+            });
+        },
+        get(id) {
+            return this._map[id];
+        }
+    };
+}
+
 for (const [plugin, add, one] of [
     ["fakeMessages", "addMessage", { channelId: "10", authorId: "1", content: "x", sentAt: 1.7e12 }],
     ["fakeCalls", "addCall", { channelId: "10", authorId: "1", startedAt: 1.7e12, endedAt: null, participants: [] }]
 ]) {
     test(`${plugin}: only on screen behind the guard, and still known once removed`, async () => {
         for (const works of [true, false]) {
-            const said = [];
+            const shown = [];
             const sent = [];
             const api = Object.fromEntries(["get", "post", "put", "patch", "del"].map(name => [name, async request => void sent.push(request)]));
             const store = await loadPlugin(plugin + "/store.ts", {
@@ -860,9 +888,9 @@ for (const [plugin, add, one] of [
                     "@webpack/common": {
                         RestAPI: works ? api : Object.freeze(api),
                         Flux: {},
-                        FluxDispatcher: { dispatch: action => void said.push(action) },
+                        FluxDispatcher: { dispatch() { } },
                         MessageStore: { getMessages: () => ({ _array: [{ id: "5" }] }), emitChange() { } },
-                        MessageCache: { getOrCreate: () => null },
+                        MessageCache: { get: () => heldChat([{ id: "5" }]), commit: chat => void shown.push(chat) },
                         SelectedChannelStore: { getChannelId: () => "10" },
                         ChannelStore: { getChannel: () => null },
                         UserStore: { getUser: () => null, getCurrentUser: () => ({ id: "me" }) }
@@ -875,7 +903,8 @@ for (const [plugin, add, one] of [
 
             const page = { type: "LOAD_MESSAGES_SUCCESS", channelId: "10", messages: [{ id: "5" }] };
             store.interceptor(page);
-            assert.equal(said.length, works ? 1 : 0);
+            assert.equal(shown.length, works ? 1 : 0);
+            if (works) assert.deepEqual(shown[0]._array.map(message => message.id), ["5", id], "put in where its date puts it");
             assert.equal(page.messages.length, works ? 2 : 1);
             assert.equal(store.problem(), "");
             if (!works) continue;
@@ -1383,4 +1412,38 @@ test("Sync: badge numbers take null as an answer, and missing as none", async ()
     assert.equal(await badges.write({ friends: null }), true);
     assert.deepEqual(page.Vencord.Settings.plugins.FakeNotifications, { friends: null, requests: 6 });
     assert.equal(await badges.write({}), false);
+});
+
+test("fakeMessages: one added at 4:53 goes before what shows 4:54, even sent at 4:52", async () => {
+    const idAt = time => String((BigInt(Date.parse(time)) - 1420070400000n) << 22n);
+    const chat = [
+        { id: idAt("2025-09-09T04:51:00Z"), timestamp: "2025-09-09T04:51:00Z" },
+        // really sent at 4:52, shown at 4:54: its time was changed
+        { id: idAt("2025-09-09T04:52:00Z"), timestamp: "2025-09-09T04:54:00Z" }
+    ];
+    const shown = [];
+    const store = await loadPlugin("fakeMessages/store.ts", {
+        modules: {
+            "@api/DataStore": fakeDisk(),
+            "@api/Settings": { definePluginSettings: () => ({ store: { persist: true } }) },
+            "@webpack/common": {
+                RestAPI: Object.fromEntries(["get", "post", "put", "patch", "del"].map(name => [name, async () => { }])),
+                Flux: {},
+                FluxDispatcher: { dispatch() { } },
+                MessageStore: { getMessages: () => ({ _array: chat }), emitChange() { } },
+                MessageCache: { get: () => heldChat(chat), commit: held => void shown.push(held) },
+                ChannelStore: { getChannel: () => null },
+                UserStore: { getUser: () => null, getCurrentUser: () => ({ id: "me" }) }
+            }
+        }
+    });
+    store.setRunning(true);
+    await store.load();
+
+    const { id } = store.addMessage({ channelId: "10", authorId: "1", content: "x", sentAt: Date.parse("2025-09-09T04:53:00Z") });
+    assert.deepEqual(shown.at(-1)._array.map(message => message.id), [chat[0].id, id, chat[1].id]);
+
+    // with nothing moved, its own time places it
+    const later = store.addMessage({ channelId: "10", authorId: "1", content: "y", sentAt: Date.parse("2025-09-09T05:10:00Z") });
+    assert.equal(later.id, idAt("2025-09-09T05:10:00Z"));
 });
