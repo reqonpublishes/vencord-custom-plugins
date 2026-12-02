@@ -113,9 +113,38 @@ function apply() {
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 }
 
+/**
+ * Keep the chat on the message you were reading. Hiding or showing the call makes the chat
+ * taller or shorter, and Discord answers that by jumping it - so the message at the top of
+ * what you see is noted first and put back where it was, for a moment after.
+ */
+function keepPlace(change: () => void) {
+    const list = document.querySelector('[data-list-id="chat-messages"]');
+    const scroller = list?.closest('[class*="scroller"]') as HTMLElement | null;
+    if (!list || !scroller) return change();
+
+    const top = scroller.getBoundingClientRect().top;
+    const anchor = [...list.querySelectorAll<HTMLElement>('li[id^="chat-messages-"]')]
+        .find(row => row.getBoundingClientRect().bottom > top);
+    if (!anchor) return change();
+
+    const id = anchor.id;
+    const offset = anchor.getBoundingClientRect().top - top;
+    change();
+
+    const until = performance.now() + 600;
+    const put = () => {
+        const row = document.getElementById(id);
+        const box = row?.closest('[class*="scroller"]') as HTMLElement | null;
+        if (row && box) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - offset;
+        if (performance.now() < until) requestAnimationFrame(put);
+    };
+    requestAnimationFrame(put);
+}
+
 function flip() {
     settings.store.hiding = !settings.store.hiding;
-    apply();
+    keepPlace(apply);
     showToast({ text: settings.store.hiding ? "Call hidden" : "Call shown", variant: "default" });
 }
 
