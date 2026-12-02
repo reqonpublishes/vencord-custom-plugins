@@ -12,24 +12,25 @@ import { Menu, showToast } from "@webpack/common";
 /**
  * Hide the call you are in, so a screenshot does not show it.
  *
- * Only what is on screen changes: the call keeps going, and nothing is sent to Discord. Hidden
- * are the call above the chat, the "Voice Connected" panel in the corner, and every "In a call"
- * beside a name.
+ * Only what is on screen changes: the call keeps going, and nothing is sent to Discord.
+ *
+ * A DM shows its call box whenever someone is in the call, and while it does, the bar with the
+ * name and the search is drawn inside it. So rather than covering the box, the DM is told there
+ * is no call to show: Discord then draws it exactly as it does without one, its own bar and all.
+ * The "Voice Connected" panel in the corner, with the call timer, is hidden too.
  */
 
 const STYLE_ID = "vc-hide-call";
 const MARK = "data-vc-hide-call";
 
 const CSS = `
-[class*="callContainer_"] { display: none !important; }
-:has(> [class*="callContainer_"]) { min-height: 0 !important; height: auto !important; }
 [${MARK}] { display: none !important; }
 `;
 
 /**
- * The whole box around something, up to where the rest of the screen starts. The call sits in
- * a box of its own height, and the timer and Voice Connected in a panel of their own - hiding
- * only the inside would leave an empty black space where it was.
+ * The whole box around something, up to where the rest of the screen starts. The timer and
+ * Voice Connected sit in a panel of their own - hiding only the inside would leave an empty
+ * space where it was.
  */
 function outerBox(el: Element, stop: (parent: Element) => boolean) {
     let box = el;
@@ -38,12 +39,6 @@ function outerBox(el: Element, stop: (parent: Element) => boolean) {
 }
 
 function markBoxes() {
-    // the call above the chat: everything up to the box that also holds the chat, or the
-    // bar with the name and search, which sits in the same box during a call
-    for (const call of document.querySelectorAll('[class*="callContainer_"]')) {
-        outerBox(call, parent => !!parent.querySelector('form, main, [class*="chatContent_"], [class*="channelChatWrapper_"], [class*="headerWrapper_"], [class*="toolbar_"], [class*="search_"]'))
-            .setAttribute(MARK, "");
-    }
     // Voice Connected and the timer: the whole panel, up to the corner holding your name
     for (const status of document.querySelectorAll('[class*="rtcConnectionStatus_"]')) {
         outerBox(status, parent => /panels_/.test(String(parent.className)) || !!parent.querySelector('[class*="avatarWrapper_"]'))
@@ -159,6 +154,8 @@ const entry: NavContextMenuPatchCallback = children => {
     );
 };
 
+let running = false;
+
 export default definePlugin({
     name: "HideCall",
     description: "Hide the call you are in, for screenshots. Right-click a DM or channel: Hide Current Call.",
@@ -166,6 +163,23 @@ export default definePlugin({
     enabledByDefault: true,
 
     settings,
+
+    patches: [
+        {
+            // Whether a DM shows its call box. Asked as a hook, so switching redraws it at once.
+            find: '"Missing channel in Channel.renderCall"',
+            replacement: {
+                match: /showCall:(!\i&&\i),isStageUnifiedCall:/,
+                replace: "showCall:$self.useHidden()?!1:$1,isStageUnifiedCall:"
+            }
+        }
+    ],
+
+    /** Whether the call is being hidden right now, for the DM deciding to show its call box */
+    useHidden() {
+        const { hiding } = settings.use(["hiding"]);
+        return running && hiding;
+    },
 
     contextMenus: {
         "channel-context": entry,
@@ -175,10 +189,12 @@ export default definePlugin({
     },
 
     start() {
+        running = true;
         apply();
     },
 
     stop() {
+        running = false;
         document.getElementById(STYLE_ID)?.remove();
         observer?.disconnect();
         observer = null;
