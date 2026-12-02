@@ -9,6 +9,7 @@ import "./forward.css";
 import { ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { ChannelStore, Modal, openModal, showToast, TextArea, UserStore, useState } from "@webpack/common";
 
+import { PickedFile } from "./files";
 import { ChatIcon, LockIcon } from "./icons";
 import { addMessage } from "./store";
 import { cl } from "./ui";
@@ -37,6 +38,8 @@ export interface ForwardOf {
     /** what it says, as it reads on screen - rewritten, if it has been */
     content: string;
     sentAt: number;
+    /** its pictures and files */
+    files?: PickedFile[];
 }
 
 /**

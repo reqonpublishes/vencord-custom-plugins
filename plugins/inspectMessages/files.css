@@ -1,0 +1,109 @@
+.vc-files-field {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px;
+    border: 1px dashed var(--border-subtle, var(--background-modifier-accent));
+    border-radius: 8px;
+    transition: border-color .15s, background-color .15s;
+}
+
+.vc-files-field-over {
+    border-color: var(--brand-500, var(--brand-experiment));
+    background: var(--background-modifier-hover);
+}
+
+.vc-files-tile {
+    position: relative;
+    width: 72px;
+    height: 72px;
+    overflow: hidden;
+    border-radius: 6px;
+    background: var(--background-secondary);
+}
+
+.vc-files-tile img,
+.vc-files-tile video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.vc-files-doc {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    height: 100%;
+    padding: 6px;
+    box-sizing: border-box;
+}
+
+.vc-files-doc-kind {
+    color: var(--text-normal);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.vc-files-doc-name {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 10px;
+    line-height: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-files-remove {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 70%);
+    color: #fff;
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity .1s;
+}
+
+.vc-files-tile:hover .vc-files-remove,
+.vc-files-remove:focus-visible {
+    opacity: 1;
+}
+
+.vc-files-add {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: 72px;
+    height: 72px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: var(--background-secondary);
+    color: var(--text-muted);
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.vc-files-add:hover {
+    background: var(--background-modifier-active);
+    color: var(--text-normal);
+}
+
+.vc-files-plus {
+    font-size: 22px;
+    line-height: 22px;
+}

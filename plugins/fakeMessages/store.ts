@@ -7,6 +7,7 @@
 import { Logger } from "@utils/Logger";
 import { ChannelStore, Flux, FluxDispatcher, MessageCache, UserStore } from "@webpack/common";
 
+import { attachmentsFor, PickedFile } from "./files";
 import { guarded, noteFake } from "./guard";
 import { placeIn } from "./placeIn";
 import { saved } from "./saved";
@@ -31,12 +32,15 @@ export interface FakeMessage {
     edited?: boolean;
     /** paint it as though it had mentioned you */
     highlight?: boolean;
+    /** pictures, videos and files on it, in order */
+    files?: PickedFile[];
     /** a forward of another message, shown the way Discord shows a forwarded message */
     forward?: {
         channelId: string;
         messageId: string;
         content: string;
         sentAt: number;
+        files?: PickedFile[];
     };
 }
 
@@ -288,7 +292,7 @@ function rawMessage(one: FakeMessage) {
             : [],
         mention_roles: [],
         mention_everyone: false,
-        attachments: [],
+        attachments: attachmentsFor(one.files ?? [], undefined),
         embeds: [],
         reactions: [],
         pinned: false,
@@ -307,7 +311,7 @@ function rawMessage(one: FakeMessage) {
             message: {
                 type: 0,
                 content: one.forward.content,
-                attachments: [],
+                attachments: attachmentsFor(one.forward.files ?? [], undefined),
                 embeds: [],
                 mentions: [],
                 mention_roles: [],

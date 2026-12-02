@@ -11,6 +11,7 @@ import { Message } from "@vencord/discord-types";
 import { findCssClassesLazy } from "@webpack";
 import { ChannelStore, MessageStore, moment, UserStore } from "@webpack/common";
 
+import { attachmentsFor, PickedFile } from "./files";
 import { saved } from "./saved";
 import { searchStarted } from "./searchWatch";
 import { settings } from "./settings";
@@ -35,6 +36,8 @@ interface StoredEdit {
     editedTimestamp?: number | null;
     /** explicit "paint this as a ping", rather than guessing from the text */
     highlight?: boolean;
+    /** the pictures and files it shows instead of its own, in order */
+    files?: PickedFile[];
     /** what the message looked like before we ever touched it, so Revert has somewhere to go */
     original: Snapshot;
     /** who sent it, so search can show it while its conversation is not loaded */
@@ -146,6 +149,21 @@ export function realTextFor(id: string, seeded: unknown): string | null {
 /** The highlight choice already saved for this message, if one was made */
 export const getHighlight = (id: string) => edits.get(id)?.highlight;
 
+/**
+ * The attachments each message really has, by id, from the last time Discord sent it. Only for
+ * messages whose pictures were swapped, so Revert has them to put back and a picture kept from
+ * the message shows with its current link. Never saved: Discord's links run out, and it sends
+ * the message again on every load.
+ */
+const realFiles = new Map<string, any[]>();
+
+/** The pictures and files picked for this message, if they were changed */
+export const getFiles = (id: string) => edits.get(id)?.files;
+
+/** What the message itself has, whatever is shown on it */
+export const ownFiles = (message: Message): any[] =>
+    realFiles.get(message.id) ?? (edits.get(message.id)?.files !== undefined ? [] : (message as any).attachments ?? []);
+
 export interface EditPatch {
     content?: string;
     timestamp?: Date;
@@ -153,6 +171,8 @@ export interface EditPatch {
     highlight?: boolean;
     /** a Date adds the "(edited)" marker, null removes it, undefined leaves it alone */
     editedTimestamp?: Date | null;
+    /** the pictures and files to show, or null for its own again */
+    files?: PickedFile[] | null;
 }
 
 // @everyone and @here are parsed straight out of plain text, unlike user mentions
@@ -402,9 +422,14 @@ function likeTimestamp(reference: any, date: Date) {
  * already shows the edit, instead of painting the real message and correcting it a frame
  * later. Raw payloads are snake_case and carry ISO strings, unlike the records.
  */
-export function patchRawMessage(raw: any) {
+export function patchRawMessage(raw: any, fromDiscord = true) {
     const entry = raw && edits.get(raw.id);
     if (!entry) return;
+
+    if (entry.files !== undefined) {
+        if (fromDiscord && Array.isArray(raw.attachments)) realFiles.set(raw.id, raw.attachments);
+        raw.attachments = attachmentsFor(entry.files, realFiles.get(raw.id));
+    }
 
     // Edits made before the author was kept learn it the first time the message loads
     if (!entry.author && raw.author?.id) {
@@ -451,6 +476,12 @@ function render(id: string, entry: StoredEdit) {
             : likeTimestamp(live.timestamp, new Date(entry.editedTimestamp));
     }
 
+    // Its own attachments are noted before the first time they are swapped, for Revert
+    if (entry.files !== undefined) {
+        if (!realFiles.has(id)) realFiles.set(id, (live as any).attachments ?? []);
+        fields.attachments = attachmentsFor(entry.files, realFiles.get(id));
+    } else if (realFiles.has(id)) fields.attachments = realFiles.get(id);
+
     syncHighlight(id, entry);
     updateMessage(entry.channelId, id, fields);
 }
@@ -471,6 +502,8 @@ function renderOriginal(id: string, entry: StoredEdit) {
             : likeTimestamp(live.timestamp, new Date(entry.original.editedTimestamp))
     };
 
+    if (realFiles.has(id)) fields.attachments = realFiles.get(id);
+
     clearHighlight(entry.channelId, id);
     updateMessage(entry.channelId, id, fields);
 }
@@ -489,6 +522,7 @@ export function applyEdit(message: Message, patch: EditPatch) {
             ? (patch.editedTimestamp === null ? null : patch.editedTimestamp.getTime())
             : existing?.editedTimestamp,
         highlight: patch.highlight ?? existing?.highlight,
+        files: patch.files === null ? undefined : patch.files ?? existing?.files,
         author: authorOf(live.author) ?? existing?.author,
         // capture the pristine values once, on the first edit only
         original: existing?.original ?? {
@@ -670,7 +704,7 @@ function rawFrom(id: string, entry: StoredEdit): any | null {
         hit: true
     };
 
-    patchRawMessage(raw);
+    patchRawMessage(raw, false);
     return raw;
 }
 

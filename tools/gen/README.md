@@ -18,6 +18,8 @@ another. They all come from here - change the one here, never one plugin's copy,
   - `known.ts` - noticing what turned up while a plugin was off.
   - `placeIn.ts` - putting made up messages into a conversation Discord already holds,
     including the parts set aside above and below what is on screen.
+  - `files.tsx`, `files.css` - pictures, videos and files put on a message, and the picker for
+    them. Fake Messages and Inspect Messages both use it.
   - `searchWatch.ts` - hearing what each search asks for, which Discord's search start no
     longer says. Fake Messages and Inspect Messages both need it.
   - `menu.tsx`, `say.ts`, `undo.ts` - right-click entries, messages and Ctrl+Z.

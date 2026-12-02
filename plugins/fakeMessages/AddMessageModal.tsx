@@ -9,6 +9,7 @@ import { ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { ChannelStore, Modal, openModal, TextArea, UserStore, useState } from "@webpack/common";
 
 import { DateField } from "./DateField";
+import { FilesField, PickedFile } from "./files";
 import { LockIcon, PersonIcon } from "./icons";
 import { addMessage, removeMessage } from "./store";
 import { cl } from "./ui";
@@ -99,6 +100,7 @@ function AddMessageModal({ rootProps, seed }: { rootProps: RenderModalProps; see
     const [authorId, setAuthorId] = useState(seed.authorId ?? people[0] ?? me?.id ?? "");
     const [other, setOther] = useState(false);
     const [content, setContent] = useState("");
+    const [files, setFiles] = useState<PickedFile[]>([]);
     const [sentAt, setSentAt] = useState(toInputValue(new Date(seed.sentAt ?? Date.now())));
     const [edited, setEdited] = useState(false);
     const [highlight, setHighlight] = useState(false);
@@ -115,7 +117,7 @@ function AddMessageModal({ rootProps, seed }: { rootProps: RenderModalProps; see
         const when = fromInputValue(sentAt);
         if (!when) return setError("Pick a valid date and time.");
         if (!authorId.trim()) return setError("Choose who the message is from.");
-        if (!content.trim()) return setError("Type what the message says.");
+        if (!content.trim() && !files.length) return setError("Type what the message says, or add a file.");
 
         const made = addMessage({
             channelId: seed.channelId,
@@ -123,7 +125,8 @@ function AddMessageModal({ rootProps, seed }: { rootProps: RenderModalProps; see
             content,
             sentAt: when.getTime(),
             edited: edited || undefined,
-            highlight: highlight || undefined
+            highlight: highlight || undefined,
+            files: files.length ? files : undefined
         });
         remember("Add Fake Message", () => removeMessage(made.channelId, made.id));
 
@@ -255,6 +258,10 @@ function AddMessageModal({ rootProps, seed }: { rootProps: RenderModalProps; see
                         if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) add();
                     }}
                 />
+
+                <h3 className={cl("label")} style={{ marginTop: 16 }}>Pictures and files</h3>
+                <FilesField files={files} onChange={setFiles} onError={setError} />
+                <div className={cl("hint")}>Pick them, paste them or drop them here.</div>
 
                 <div className={cl("footnote")}>
                     <LockIcon height={14} width={14} />

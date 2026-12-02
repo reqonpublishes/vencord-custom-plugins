@@ -75,13 +75,15 @@ const messageCtx: NavContextMenuPatchCallback = (children, { message }: { messag
             const live = MessageStore.getMessage(channelId, message.id) ?? message;
             // A forward has no text of its own - what it says is the message inside it, and
             // forwarding it on carries that, the way Discord's own does.
-            const inner = getFake(channelId, message.id)?.forward;
+            const fake = getFake(channelId, message.id);
+            const inner = fake?.forward;
             group[at] = React.cloneElement(group[at] as React.ReactElement<any>, {
                 action: () => openForward({
                     channelId,
                     messageId: message.id,
                     content: live.content || inner?.content || "",
-                    sentAt: inner && !live.content ? inner.sentAt : new Date(live.timestamp as any).getTime()
+                    sentAt: inner && !live.content ? inner.sentAt : new Date(live.timestamp as any).getTime(),
+                    files: (inner && !live.content ? inner.files : fake?.files) ?? undefined
                 })
             });
         }

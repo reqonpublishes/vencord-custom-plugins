@@ -10,7 +10,8 @@ import { Message, ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { Modal, openModal, TextArea, useState } from "@webpack/common";
 
 import { DateField } from "./DateField";
-import { applyEdit, getHighlight, getOriginal, isEdited, looksLikePing, resetEdit, restoreEdit, snapshotEdit, toDate } from "./edits";
+import { applyEdit, getFiles, getHighlight, getOriginal, isEdited, looksLikePing, ownFiles, resetEdit, restoreEdit, snapshotEdit, toDate } from "./edits";
+import { FilesField, fromAttachment, PickedFile } from "./files";
 import { LockIcon } from "./icons";
 import { remember } from "./undo";
 
@@ -68,6 +69,9 @@ function InspectModal({ rootProps, message }: { rootProps: RenderModalProps; mes
     );
     const [error, setError] = useState<string | null>(null);
 
+    // what it shows now: the ones picked before, or its own
+    const [files, setFiles] = useState<PickedFile[]>(() => getFiles(message.id) ?? ownFiles(message).map(fromAttachment));
+
     // a choice you already made is kept; otherwise seed it from the text
     const savedHighlight = getHighlight(message.id);
     const [highlight, setHighlight] = useState(
@@ -95,8 +99,12 @@ function InspectModal({ rootProps, message }: { rootProps: RenderModalProps; mes
             if (!edited) return setError("Pick a valid edited date and time.");
         }
 
+        // Its own, untouched and in order, is no change at all
+        const own = ownFiles(message).map(one => String(one?.id));
+        const same = files.length === own.length && files.every((file, i) => file.keep === own[i]);
+
         const before = snapshotEdit(message.id);
-        applyEdit(message, { content, timestamp: date, editedTimestamp: edited, highlight });
+        applyEdit(message, { content, timestamp: date, editedTimestamp: edited, highlight, files: same ? null : files });
         remember("Inspect Message", () => restoreEdit(message.id, before));
         rootProps.onClose();
     }
@@ -207,6 +215,10 @@ function InspectModal({ rootProps, message }: { rootProps: RenderModalProps; mes
                         if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) apply();
                     }}
                 />
+
+                <h3 className={cl("label")} style={{ marginTop: 16 }}>Pictures and files</h3>
+                <FilesField files={files} onChange={setFiles} onError={setError} />
+                <div className={cl("hint")}>Take any off, or pick, paste or drop new ones here.</div>
 
                 <div className={cl("footnote")}>
                     <LockIcon height={14} width={14} />
