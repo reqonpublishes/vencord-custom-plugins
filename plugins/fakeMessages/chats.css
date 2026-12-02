@@ -1,4 +1,4 @@
-/* A list grouped by chat, with a search over it. See chats.tsx */
+/* A list grouped by chat and laid out like one. See chats.tsx */
 
 .vc-chats-list {
     display: flex;
@@ -6,11 +6,12 @@
     gap: 6px;
 }
 
+/* ---------------------------------------------------------------- search and tools */
+
 .vc-chats-search {
     display: flex;
     gap: 8px;
     align-items: center;
-    margin-bottom: 4px;
     padding: 0 10px;
     border: 1px solid var(--border-subtle, rgb(128 128 128 / 20%));
     border-radius: var(--radius-sm, 8px);
@@ -44,12 +45,51 @@
     font-size: 12px;
 }
 
+.vc-chats-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: space-between;
+    margin-bottom: 4px;
+}
+
+.vc-chats-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.vc-chats-chip {
+    padding: 4px 10px;
+    border: 1px solid var(--border-subtle, rgb(128 128 128 / 20%));
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color .15s ease, color .15s ease;
+}
+
+.vc-chats-chip:hover {
+    color: var(--text-default, var(--text-normal));
+}
+
+.vc-chats-chip-on,
+.vc-chats-chip-on:hover {
+    border-color: transparent;
+    background: var(--background-mod-strong, rgb(128 128 128 / 24%));
+    color: var(--text-strong, var(--header-primary));
+}
+
 .vc-chats-none {
     padding: 16px;
     color: var(--text-muted);
     font-size: 14px;
     text-align: center;
 }
+
+/* ---------------------------------------------------------------- a chat */
 
 .vc-chats-chat {
     border: 1px solid var(--border-subtle, rgb(128 128 128 / 14%));
@@ -136,47 +176,107 @@
 .vc-chats-inside {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    margin: 0 8px 8px;
-    padding-top: 6px;
+    max-height: 520px;
+    margin: 0 4px 6px;
+    padding: 4px 0;
     border-top: 1px solid var(--border-subtle, rgb(128 128 128 / 16%));
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thin-thumb, rgb(128 128 128 / 40%)) transparent;
 }
 
 .vc-chats-more {
-    align-self: flex-start;
-    margin: 4px 6px 2px;
-    padding: 0;
+    align-self: center;
+    margin: 4px 0 6px;
+    padding: 4px 10px;
     border: 0;
-    background: none;
-    color: var(--text-link, var(--text-brand, #00a8fc));
-    font-size: 13px;
+    border-radius: 999px;
+    background: var(--background-mod-normal, rgb(128 128 128 / 14%));
+    color: var(--text-default, var(--text-normal));
+    font-size: 12px;
     cursor: pointer;
 }
 
 .vc-chats-more:hover {
-    text-decoration: underline;
+    background: var(--background-mod-strong, rgb(128 128 128 / 22%));
 }
 
-.vc-chats-item {
+/* the day, as a line across with the date on it, like in a chat */
+.vc-chats-day {
     display: flex;
-    gap: 10px;
+    gap: 8px;
+    align-items: center;
+    margin: 10px 10px 2px;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.vc-chats-day::before,
+.vc-chats-day::after {
+    content: "";
+    flex: 1 1 auto;
+    height: 1px;
+    background: var(--border-subtle, rgb(128 128 128 / 20%));
+}
+
+/* ---------------------------------------------------------------- one message */
+
+.vc-chats-item {
+    position: relative;
+    display: flex;
+    gap: 12px;
     align-items: flex-start;
-    padding: 8px 6px;
-    border-radius: 6px;
+    margin-top: 8px;
+    padding: 3px 8px;
+    border-radius: 4px;
+}
+
+/* the next from the same person: no name or face, closer, its time in the margin on hover */
+.vc-chats-item-joined {
+    margin-top: 0;
+    padding-top: 1px;
+    padding-bottom: 1px;
 }
 
 .vc-chats-item:hover {
     background: var(--background-mod-subtle, rgb(128 128 128 / 8%));
 }
 
+.vc-chats-item-picking {
+    cursor: pointer;
+    user-select: none;
+}
+
+.vc-chats-item-picked,
+.vc-chats-item-picked:hover {
+    background: var(--background-mod-normal, rgb(128 128 128 / 16%));
+}
+
 .vc-chats-item-face {
     flex: 0 0 auto;
-    width: 28px;
-    height: 28px;
-    margin-top: 1px;
+    width: 32px;
+    height: 32px;
+    margin-top: 2px;
     border-radius: 50%;
     object-fit: cover;
     font-size: 12px;
+}
+
+.vc-chats-gutter {
+    flex: 0 0 auto;
+    width: 32px;
+    padding-top: 2px;
+    color: var(--text-muted);
+    font-size: 10px;
+    line-height: 18px;
+    text-align: right;
+    white-space: nowrap;
+    visibility: hidden;
+}
+
+.vc-chats-item:hover .vc-chats-gutter {
+    visibility: visible;
 }
 
 .vc-chats-item-text {
@@ -186,32 +286,22 @@
 
 .vc-chats-item-head {
     display: flex;
-    flex-wrap: wrap;
     gap: 6px;
     align-items: baseline;
 }
 
 .vc-chats-item-name {
-    color: var(--text-default, var(--text-normal));
-    font-size: 14px;
+    color: var(--text-strong, var(--header-primary));
+    font-size: 15px;
     font-weight: 600;
-    line-height: 18px;
+    line-height: 20px;
 }
 
 .vc-chats-item-time {
     color: var(--text-muted);
     font-size: 12px;
-    line-height: 18px;
+    line-height: 20px;
     white-space: nowrap;
-}
-
-.vc-chats-tag {
-    padding: 0 6px;
-    border-radius: 4px;
-    background: var(--background-mod-normal, rgb(128 128 128 / 16%));
-    color: var(--text-muted);
-    font-size: 11px;
-    line-height: 16px;
 }
 
 /* two lines at most, so a long message does not take over the list */
@@ -219,8 +309,8 @@
 .vc-chats-item-was {
     display: -webkit-box;
     overflow: hidden;
-    font-size: 14px;
-    line-height: 18px;
+    font-size: 15px;
+    line-height: 20px;
     overflow-wrap: anywhere;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -232,18 +322,131 @@
 
 .vc-chats-item-was {
     color: var(--text-muted);
+    font-size: 14px;
     text-decoration: line-through;
 }
 
+/* a quiet note after the text, like Discord's "(edited)" */
+.vc-chats-tag {
+    margin-left: 6px;
+    color: var(--text-muted);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.vc-chats-tag::before {
+    content: "(";
+}
+
+.vc-chats-tag::after {
+    content: ")";
+}
+
 .vc-chats-item-actions {
+    position: absolute;
+    top: -14px;
+    right: 8px;
     display: flex;
-    flex: 0 0 auto;
-    gap: 4px;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border-subtle, rgb(128 128 128 / 20%));
+    border-radius: 8px;
+    background: var(--background-base-low, var(--background-primary, #313338));
+    box-shadow: 0 2px 8px rgb(0 0 0 / 24%);
     opacity: 0;
+    pointer-events: none;
     transition: opacity .1s ease;
+    z-index: 1;
+}
+
+.vc-chats-item-joined .vc-chats-item-actions {
+    top: -16px;
 }
 
 .vc-chats-item:hover .vc-chats-item-actions,
 .vc-chats-item-actions:focus-within {
     opacity: 1;
+    pointer-events: auto;
+}
+
+/* the first message in a chat has nothing above it to float over */
+.vc-chats-inside > div:first-child .vc-chats-item-actions,
+.vc-chats-day + .vc-chats-item .vc-chats-item-actions {
+    top: 2px;
+}
+
+/* ---------------------------------------------------------------- picking many */
+
+.vc-chats-box {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    margin-top: 8px;
+    border: 2px solid var(--interactive-normal, var(--text-muted));
+    border-radius: 4px;
+    box-sizing: border-box;
+    color: #fff;
+}
+
+.vc-chats-head .vc-chats-box {
+    margin-top: 0;
+}
+
+.vc-chats-item-joined .vc-chats-box {
+    margin-top: 2px;
+}
+
+.vc-chats-box-on {
+    border-color: var(--brand-500, #5865f2);
+    background: var(--brand-500, #5865f2);
+}
+
+.vc-chats-bar {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 4px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-subtle, rgb(128 128 128 / 20%));
+    border-radius: var(--radius-sm, 8px);
+    background: var(--background-floating, var(--background-base-lowest, #111214));
+    box-shadow: 0 -4px 16px rgb(0 0 0 / 30%);
+    z-index: 2;
+}
+
+.vc-chats-bar-count {
+    flex: 1 1 auto;
+    color: var(--text-default, var(--text-normal));
+    font-size: 14px;
+}
+
+.vc-chats-bar-button {
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--background-mod-strong, rgb(128 128 128 / 24%));
+    color: var(--text-strong, var(--header-primary));
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.vc-chats-bar-button:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.vc-chats-bar-danger {
+    background: var(--status-danger, #da373c);
+    color: #fff;
+}
+
+.vc-chats-bar-quiet {
+    background: transparent;
+    color: var(--text-muted);
 }

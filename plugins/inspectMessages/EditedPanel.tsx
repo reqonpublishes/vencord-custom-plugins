@@ -8,7 +8,7 @@ import { useForceUpdater } from "@utils/react";
 import { IconUtils, UserStore } from "@webpack/common";
 
 import { askFirst } from "./ask";
-import { ChatGroups, ChatItem, JumpIcon, openChat, shortTime } from "./chats";
+import { ChatGroups, JumpIcon, openChat } from "./chats";
 import { clearAllEdits, listEdits, resetEdit, restoreEdit, snapshotEdit } from "./edits";
 import { PencilIcon, UndoIcon } from "./icons";
 import { Empty, IconButton, Panel, RoundButton } from "./ui";
@@ -38,7 +38,7 @@ function revert(id: string) {
 export function EditedPanel() {
     const update = useForceUpdater();
     const list = listEdits();
-    const items = list.map(edit => ({ ...edit, key: edit.id, search: `${edit.now} ${edit.was} ${who(edit).name}` }));
+    const items = list.map(edit => ({ ...edit, key: edit.id, authorId: edit.author?.id, search: `${edit.now} ${edit.was} ${who(edit).name}` }));
 
     return (
         <Panel
@@ -71,23 +71,35 @@ export function EditedPanel() {
                             })} />
                         </>
                     )}
-                    render={edit => {
+                    filters={[
+                        { label: "Text changed", test: edit => edit.was !== edit.now },
+                        { label: "Time changed", test: edit => edit.retimed },
+                        { label: "With files", test: edit => edit.files > 0 }
+                    ]}
+                    bulk={[{
+                        label: "Revert",
+                        run: picked => {
+                            const before = picked.map(edit => [edit.id, snapshotEdit(edit.id)] as const);
+                            picked.forEach(edit => resetEdit(edit.id));
+                            remember("Revert Messages", () => before.forEach(([id, snap]) => restoreEdit(id, snap)));
+                            update();
+                        }
+                    }]}
+                    view={edit => {
                         const { name, image } = who(edit);
-                        const changedText = edit.was !== edit.now;
-
-                        return (
-                            <ChatItem
-                                image={image}
-                                name={name}
-                                time={shortTime(edit.at)}
-                                now={edit.now || <em>No text</em>}
-                                was={changedText ? edit.was || <em>No text</em> : undefined}
-                                tags={[edit.retimed ? "time changed" : "", edit.files ? plural(edit.files, "file") : ""].filter(Boolean)}
-                            >
-                                <RoundButton icon={JumpIcon} label="Go to Message" onClick={() => openChat(edit.channelId, edit.id)} />
-                                <RoundButton icon={UndoIcon} label="Revert" onClick={() => { revert(edit.id); update(); }} />
-                            </ChatItem>
-                        );
+                        return {
+                            name,
+                            image,
+                            now: edit.now || <em>No text</em>,
+                            was: edit.was !== edit.now ? edit.was || <em>No text</em> : undefined,
+                            tags: [edit.retimed ? "time changed" : "", edit.files ? plural(edit.files, "file") : ""],
+                            actions: (
+                                <>
+                                    <RoundButton icon={JumpIcon} label="Go to Message" onClick={() => openChat(edit.channelId, edit.id)} />
+                                    <RoundButton icon={UndoIcon} label="Revert" onClick={() => { revert(edit.id); update(); }} />
+                                </>
+                            )
+                        };
                     }}
                 />
             )}

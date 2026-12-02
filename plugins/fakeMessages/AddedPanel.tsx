@@ -8,7 +8,7 @@ import { useForceUpdater } from "@utils/react";
 import { IconUtils, UserStore } from "@webpack/common";
 
 import { askFirst } from "./ask";
-import { ChatGroups, ChatItem, JumpIcon, openChat, shortTime } from "./chats";
+import { ChatGroups, JumpIcon, openChat } from "./chats";
 import { ChatIcon, TrashIcon } from "./icons";
 import { addMessage, asRecord, clearAll, clearChannel, FakeMessage, removeMessage, total } from "./store";
 import { Empty, IconButton, Panel, RoundButton } from "./ui";
@@ -34,7 +34,7 @@ export function AddedPanel() {
     const n = total();
     const items = Object.values(asRecord()).flat()
         .sort((a, b) => b.sentAt - a.sentAt)
-        .map(one => ({ ...one, key: one.id, search: `${one.content} ${one.forward?.content ?? ""} ${who(one).name}` }));
+        .map(one => ({ ...one, key: one.id, at: one.sentAt, search: `${one.content} ${one.forward?.content ?? ""} ${who(one).name}` }));
 
     return (
         <Panel
@@ -66,26 +66,38 @@ export function AddedPanel() {
                             }} />
                         </>
                     )}
-                    render={one => {
+                    filters={[
+                        { label: "With files", test: one => !!one.files?.length },
+                        { label: "Forwards", test: one => !!one.forward }
+                    ]}
+                    bulk={[{
+                        label: "Remove",
+                        danger: true,
+                        run: picked => {
+                            picked.forEach(one => removeMessage(one.channelId, one.id));
+                            remember("Remove Fake Messages", () => putBack(picked));
+                            update();
+                        }
+                    }]}
+                    view={one => {
                         const { name, image } = who(one);
                         const files = one.files?.length ?? 0;
-
-                        return (
-                            <ChatItem
-                                image={image}
-                                name={name}
-                                time={shortTime(one.sentAt)}
-                                now={one.content || (one.forward ? "Forwarded: " + (one.forward.content || "a message") : <em>No text</em>)}
-                                tags={[files ? plural(files, "file") : "", one.edited ? "edited" : "", one.forward ? "forward" : ""].filter(Boolean)}
-                            >
-                                <RoundButton icon={JumpIcon} label="Go to Message" onClick={() => openChat(one.channelId, one.id)} />
-                                <RoundButton icon={TrashIcon} danger label="Remove" onClick={() => {
-                                    removeMessage(one.channelId, one.id);
-                                    remember("Remove Fake Message", () => putBack([one]));
-                                    update();
-                                }} />
-                            </ChatItem>
-                        );
+                        return {
+                            name,
+                            image,
+                            now: one.content || (one.forward ? "Forwarded: " + (one.forward.content || "a message") : <em>No text</em>),
+                            tags: [files ? plural(files, "file") : "", one.edited ? "edited" : "", one.forward ? "forward" : ""],
+                            actions: (
+                                <>
+                                    <RoundButton icon={JumpIcon} label="Go to Message" onClick={() => openChat(one.channelId, one.id)} />
+                                    <RoundButton icon={TrashIcon} danger label="Remove" onClick={() => {
+                                        removeMessage(one.channelId, one.id);
+                                        remember("Remove Fake Message", () => putBack([one]));
+                                        update();
+                                    }} />
+                                </>
+                            )
+                        };
                     }}
                 />
             )}
