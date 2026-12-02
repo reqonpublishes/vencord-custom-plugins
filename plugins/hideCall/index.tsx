@@ -4,9 +4,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
-import { showToast } from "@webpack/common";
+import { Menu, showToast } from "@webpack/common";
 
 /**
  * Hide the call you are in, so a screenshot does not show it.
@@ -21,9 +22,33 @@ const MARK = "data-vc-hide-call";
 
 const CSS = `
 [class*="callContainer_"] { display: none !important; }
-section[class*="panels_"] > div:has([class*="rtcConnectionStatus_"]) { display: none !important; }
+:has(> [class*="callContainer_"]) { min-height: 0 !important; height: auto !important; }
 [${MARK}] { display: none !important; }
 `;
+
+/**
+ * The whole box around something, up to where the rest of the screen starts. The call sits in
+ * a box of its own height, and the timer and Voice Connected in a panel of their own - hiding
+ * only the inside would leave an empty black space where it was.
+ */
+function outerBox(el: Element, stop: (parent: Element) => boolean) {
+    let box = el;
+    while (box.parentElement && !stop(box.parentElement)) box = box.parentElement;
+    return box;
+}
+
+function markBoxes() {
+    // the call above the chat: everything up to the box that also holds the chat
+    for (const call of document.querySelectorAll('[class*="callContainer_"]')) {
+        outerBox(call, parent => !!parent.querySelector('form, main, [class*="chatContent_"], [class*="channelChatWrapper_"]'))
+            .setAttribute(MARK, "");
+    }
+    // Voice Connected and the timer: the whole panel, up to the corner holding your name
+    for (const status of document.querySelectorAll('[class*="rtcConnectionStatus_"]')) {
+        outerBox(status, parent => /panels_/.test(String(parent.className)) || !!parent.querySelector('[class*="avatarWrapper_"]'))
+            .setAttribute(MARK, "");
+    }
+}
 
 /** The words Discord puts beside a name while you are in a call with them */
 const IN_CALL = /^(in a call|in call|in voice|ongoing call)$/i;
@@ -31,7 +56,7 @@ const IN_CALL = /^(in a call|in call|in voice|ongoing call)$/i;
 const settings = definePluginSettings({
     hiding: {
         type: OptionType.BOOLEAN,
-        description: "Hide the call you are in. Ctrl+Shift+H switches this on and off.",
+        description: "Hide the call you are in. Right-click a DM or channel and choose Hide Current Call to switch it.",
         default: false,
         onChange: () => apply()
     }
@@ -43,6 +68,7 @@ let queued = false;
 /** Mark each "In a call" label, with the icon beside it, so the style hides it */
 function markLabels() {
     queued = false;
+    markBoxes();
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         if (!IN_CALL.test(node.nodeValue?.trim() ?? "")) continue;
@@ -86,29 +112,43 @@ function apply() {
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 }
 
-function onKey(e: KeyboardEvent) {
-    if (!(e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "h")) return;
-    e.preventDefault();
+function flip() {
     settings.store.hiding = !settings.store.hiding;
     apply();
     showToast({ text: settings.store.hiding ? "Call hidden" : "Call shown", variant: "default" });
 }
 
+const entry: NavContextMenuPatchCallback = children => {
+    children.push(
+        <Menu.MenuItem
+            id="vc-hide-call"
+            key="vc-hide-call"
+            label={settings.store.hiding ? "Show Current Call" : "Hide Current Call"}
+            action={flip}
+        />
+    );
+};
+
 export default definePlugin({
     name: "HideCall",
-    description: "Hide the call you are in, for screenshots. Ctrl+Shift+H switches it on and off.",
+    description: "Hide the call you are in, for screenshots. Right-click a DM or channel: Hide Current Call.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
 
     settings,
 
+    contextMenus: {
+        "channel-context": entry,
+        "gdm-context": entry,
+        "user-context": entry,
+        "rtc-channel": entry
+    },
+
     start() {
-        document.addEventListener("keydown", onKey, true);
         apply();
     },
 
     stop() {
-        document.removeEventListener("keydown", onKey, true);
         document.getElementById(STYLE_ID)?.remove();
         observer?.disconnect();
         observer = null;
