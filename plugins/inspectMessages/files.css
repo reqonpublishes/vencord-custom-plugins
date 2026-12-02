@@ -119,3 +119,63 @@ img[src^="blob:"][class*="lazyImg"] {
     object-fit: cover !important;
     object-position: 50% 50% !important;
 }
+
+.vc-files-tile[draggable="true"] {
+    cursor: grab;
+}
+
+.vc-files-tile-moving {
+    opacity: .4;
+}
+
+/* Where it sits on the message, when there is more than one */
+.vc-files-place {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    border-radius: 9px;
+    background: rgb(0 0 0 / 70%);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    pointer-events: none;
+}
+
+.vc-files-moves {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    left: 4px;
+    display: flex;
+    justify-content: space-between;
+    opacity: 0;
+    transition: opacity .1s;
+}
+
+.vc-files-tile:hover .vc-files-moves,
+.vc-files-moves:focus-within {
+    opacity: 1;
+}
+
+.vc-files-move {
+    width: 22px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: rgb(0 0 0 / 70%);
+    color: #fff;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.vc-files-move:disabled {
+    visibility: hidden;
+}

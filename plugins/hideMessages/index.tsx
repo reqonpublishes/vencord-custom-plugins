@@ -279,8 +279,8 @@ export default definePlugin({
 
     patches: [
         {
-            // A hidden message from someone blocked or ignored is left out of the chat, rather
-            // than counted in "N blocked messages" and brought back by Show
+            // A hidden message is left out of the chat as Discord builds it, so the messages
+            // either side join up as if it had never been sent
             find: "isConversationChannelHeader:!0,flashKey:",
             replacement: {
                 match: /(\.FORUM_POST_ACTION_BAR\}\),\i\.forEach\((\i)=>\{)/,

@@ -538,22 +538,26 @@ const selectorFor = (key: string) => `#chat-messages-${key.replace(":", "-")}`;
 /**
  * Whether the chat should leave this message out entirely, for Discord's message list.
  *
- * Messages from someone you blocked or ignored are folded into "N blocked messages - Show"
- * before any row is drawn, so a hidden one there has no row for the style sheet to hide: it
- * is counted in the fold and comes back with Show. Those are taken out of the list instead,
- * the same as if they had never been sent. Everyone else's stay as rows, hidden by the sheet.
+ * A hidden message is left out of the list Discord draws, as if it had never been sent. The
+ * messages either side then join up the way they would have: two from the same person with
+ * yours hidden between them read as one, under one name and time, and a day with nothing
+ * left in it has no date. Messages from someone blocked or ignored need it most - they are
+ * folded into "N blocked messages - Show" before any row is drawn, so a hidden one would be
+ * counted there and come back with Show.
+ *
+ * Only the drawn list leaves it out. The message stays loaded, so scrolling up still pages
+ * past it, and the style sheet keeps hiding its row in the moment before the list is redrawn.
  */
 export function leftOutOfChat(message: any) {
-    if (!message?.blocked && !message?.ignored) return false;
-    return appliedRules.has(keyFor(message.channel_id, message.id));
+    return !!message && appliedRules.has(keyFor(message.channel_id, message.id));
 }
 
 let regroupQueued = false;
 
 /**
- * Have the open chat build its message list again, so blocked and ignored messages are
- * folded around what is hidden now. The list only rebuilds when the chat's messages change,
- * so the same messages are put back as a new copy. Only chats with such a message are touched.
+ * Have the open chat build its message list again, so what is hidden now is left out and the
+ * messages around it join up. The list only rebuilds when the chat's messages change, so the
+ * same messages are put back as a new copy. Only the chat on screen is touched.
  */
 function regroup(channelId: string) {
     if (regroupQueued || channelId !== SelectedChannelStore.getChannelId()) return;
@@ -564,7 +568,7 @@ function regroup(channelId: string) {
         try {
             const id = SelectedChannelStore.getChannelId();
             const cache: any = id && MessageCache.getOrCreate(id);
-            if (!cache?.some?.((m: any) => m.blocked || m.ignored)) return;
+            if (!cache) return;
 
             MessageCache.commit(cache.mutate(() => { }));
             MessageStore.emitChange();

@@ -7,7 +7,7 @@
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
-import { Menu, showToast } from "@webpack/common";
+import { Menu } from "@webpack/common";
 
 /**
  * Hide the call you are in, so a screenshot does not show it.
@@ -140,7 +140,6 @@ function keepPlace(change: () => void) {
 function flip() {
     settings.store.hiding = !settings.store.hiding;
     keepPlace(apply);
-    showToast({ text: settings.store.hiding ? "Call hidden" : "Call shown", variant: "default" });
 }
 
 const entry: NavContextMenuPatchCallback = children => {

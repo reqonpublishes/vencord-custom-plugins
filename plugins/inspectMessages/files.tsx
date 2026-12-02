@@ -223,13 +223,35 @@ export function attachmentsFor(files: PickedFile[], real: any[] | undefined): an
 
 const kb = (size: number) => size >= 1024 * 1024 ? (size / 1024 / 1024).toFixed(1) + " MB" : Math.max(1, Math.round(size / 1024)) + " KB";
 
-function Tile({ file, onRemove }: { file: PickedFile; onRemove(): void; }) {
+/** What a tile being dragged to a new place carries, so it is never taken for a dropped file */
+const MOVING = "application/x-vc-file";
+
+interface TileProps {
+    file: PickedFile;
+    place: number;
+    count: number;
+    moving: boolean;
+    onRemove(): void;
+    onMove(by: number): void;
+    onDragStart(e: React.DragEvent): void;
+    onDragOver(e: React.DragEvent): void;
+    onDragEnd(): void;
+}
+
+function Tile({ file, place, count, moving, onRemove, onMove, onDragStart, onDragOver, onDragEnd }: TileProps) {
     const picture = file.type.startsWith("image/");
     const video = file.type.startsWith("video/");
 
     return (
-        <div className={cl("tile")} title={`${file.name} - ${kb(file.size)}`}>
-            {picture && <img src={addressOf(file)} alt="" />}
+        <div
+            className={cl("tile", moving ? "tile-moving" : "")}
+            title={`${file.name} - ${kb(file.size)}${count > 1 ? " - drag to move it" : ""}`}
+            draggable={count > 1}
+            onDragStart={onDragStart}
+            onDragOver={onDragOver}
+            onDragEnd={onDragEnd}
+        >
+            {picture && <img src={addressOf(file)} alt="" draggable={false} />}
             {video && <video src={addressOf(file)} muted preload="metadata" />}
             {!picture && !video && (
                 <div className={cl("doc")}>
@@ -237,18 +259,35 @@ function Tile({ file, onRemove }: { file: PickedFile; onRemove(): void; }) {
                     <span className={cl("doc-name")}>{file.name}</span>
                 </div>
             )}
+            {count > 1 && <span className={cl("place")}>{place + 1}</span>}
             <button className={cl("remove")} aria-label={"Remove " + file.name} onClick={onRemove}>×</button>
+            {count > 1 && (
+                <div className={cl("moves")}>
+                    <button className={cl("move")} aria-label="Move earlier" disabled={place === 0} onClick={() => onMove(-1)}>‹</button>
+                    <button className={cl("move")} aria-label="Move later" disabled={place === count - 1} onClick={() => onMove(1)}>›</button>
+                </div>
+            )}
         </div>
     );
 }
 
+/** The list with one file moved to another place */
+function moved(files: PickedFile[], id: string, to: number) {
+    const from = files.findIndex(one => one.id === id);
+    if (from === -1 || to < 0 || to >= files.length || from === to) return files;
+    const next = [...files];
+    next.splice(to, 0, ...next.splice(from, 1));
+    return next;
+}
+
 /**
  * Pictures, videos and files to put on a message: pick them, paste them or drop them here.
- * Shown in the order they will be on the message.
+ * Shown in the order they will be on the message - drag one, or use its arrows, to move it.
  */
 export function FilesField({ files, onChange, onError }: { files: PickedFile[]; onChange(next: PickedFile[]): void; onError?(text: string | null): void; }) {
     const input = useRef<HTMLInputElement>(null);
     const [over, setOver] = useState(false);
+    const [moving, setMoving] = useState<string | null>(null);
     const latest = useRef(files);
     latest.current = files;
 
@@ -281,21 +320,44 @@ export function FilesField({ files, onChange, onError }: { files: PickedFile[]; 
         e.preventDefault();
         e.stopPropagation();
     };
+    const isMove = (e: React.DragEvent) => e.dataTransfer.types.includes(MOVING);
 
     return (
         <div
             className={cl("field", over ? "field-over" : "")}
-            onDragEnter={e => { hold(e); setOver(true); }}
+            onDragEnter={e => { hold(e); if (!isMove(e)) setOver(true); }}
             onDragOver={hold}
             onDragLeave={e => { hold(e); setOver(false); }}
             onDrop={e => {
                 hold(e);
                 setOver(false);
-                add([...e.dataTransfer.files]);
+                if (isMove(e)) setMoving(null);
+                else add([...e.dataTransfer.files]);
             }}
         >
-            {files.map(file => (
-                <Tile key={file.id} file={file} onRemove={() => onChange(files.filter(one => one.id !== file.id))} />
+            {files.map((file, place) => (
+                <Tile
+                    key={file.id}
+                    file={file}
+                    place={place}
+                    count={files.length}
+                    moving={moving === file.id}
+                    onRemove={() => onChange(files.filter(one => one.id !== file.id))}
+                    onMove={by => onChange(moved(files, file.id, place + by))}
+                    onDragStart={e => {
+                        e.dataTransfer.setData(MOVING, file.id);
+                        e.dataTransfer.effectAllowed = "move";
+                        setMoving(file.id);
+                    }}
+                    onDragOver={e => {
+                        if (!moving || !isMove(e)) return;
+                        hold(e);
+                        e.dataTransfer.dropEffect = "move";
+                        // moved as it is dragged over, so the order shown is the order it lands in
+                        if (moving !== file.id) onChange(moved(latest.current, moving, place));
+                    }}
+                    onDragEnd={() => setMoving(null)}
+                />
             ))}
 
             <button className={cl("add")} onClick={() => input.current?.click()}>
