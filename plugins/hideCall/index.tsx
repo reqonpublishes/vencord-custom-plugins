@@ -38,9 +38,10 @@ function outerBox(el: Element, stop: (parent: Element) => boolean) {
 }
 
 function markBoxes() {
-    // the call above the chat: everything up to the box that also holds the chat
+    // the call above the chat: everything up to the box that also holds the chat, or the
+    // bar with the name and search, which sits in the same box during a call
     for (const call of document.querySelectorAll('[class*="callContainer_"]')) {
-        outerBox(call, parent => !!parent.querySelector('form, main, [class*="chatContent_"], [class*="channelChatWrapper_"]'))
+        outerBox(call, parent => !!parent.querySelector('form, main, [class*="chatContent_"], [class*="channelChatWrapper_"], [class*="headerWrapper_"], [class*="toolbar_"], [class*="search_"]'))
             .setAttribute(MARK, "");
     }
     // Voice Connected and the timer: the whole panel, up to the corner holding your name
