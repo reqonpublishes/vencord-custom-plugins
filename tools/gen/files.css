@@ -107,3 +107,15 @@
     font-size: 22px;
     line-height: 22px;
 }
+
+/*
+ * A picture kept on this computer, on a message. Discord's image server crops a real one to the
+ * shape of its tile, around the middle, before it arrives. A local one arrives whole, so it is
+ * cropped here the same way - filling the tile, from the middle - instead of showing its top.
+ */
+img[src^="blob:"][class*="lazyImg"] {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    object-position: 50% 50% !important;
+}
