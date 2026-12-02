@@ -1,0 +1,249 @@
+/* A list grouped by chat, with a search over it. See chats.tsx */
+
+.vc-chats-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vc-chats-search {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 4px;
+    padding: 0 10px;
+    border: 1px solid var(--border-subtle, rgb(128 128 128 / 20%));
+    border-radius: var(--radius-sm, 8px);
+    background: var(--input-background, var(--background-tertiary));
+}
+
+.vc-chats-search:focus-within {
+    border-color: var(--border-strong, rgb(128 128 128 / 40%));
+}
+
+.vc-chats-search-icon {
+    flex: 0 0 auto;
+    color: var(--icon-subtle, var(--text-muted));
+}
+
+.vc-chats-search-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text-default, var(--text-normal));
+    font-size: 14px;
+}
+
+.vc-chats-search-count {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.vc-chats-none {
+    padding: 16px;
+    color: var(--text-muted);
+    font-size: 14px;
+    text-align: center;
+}
+
+.vc-chats-chat {
+    border: 1px solid var(--border-subtle, rgb(128 128 128 / 14%));
+    border-radius: var(--radius-sm, 8px);
+    background: var(--background-mod-subtle, rgb(128 128 128 / 8%));
+}
+
+.vc-chats-head {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm, 8px);
+    cursor: pointer;
+}
+
+.vc-chats-head:hover {
+    background: var(--background-mod-subtle, rgb(128 128 128 / 8%));
+}
+
+.vc-chats-head:focus-visible {
+    outline: 2px solid var(--focus-primary, #00b0f4);
+    outline-offset: -2px;
+}
+
+.vc-chats-face {
+    flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.vc-chats-face-blank {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--background-mod-normal, rgb(128 128 128 / 18%));
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.vc-chats-head-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.vc-chats-name {
+    overflow: hidden;
+    color: var(--text-default, var(--text-normal));
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-chats-detail {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-chats-actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 4px;
+}
+
+.vc-chats-chevron {
+    flex: 0 0 auto;
+    color: var(--icon-subtle, var(--text-muted));
+    transition: transform .15s ease;
+}
+
+.vc-chats-chat-open .vc-chats-chevron {
+    transform: rotate(180deg);
+}
+
+.vc-chats-inside {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0 8px 8px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border-subtle, rgb(128 128 128 / 16%));
+}
+
+.vc-chats-more {
+    align-self: flex-start;
+    margin: 4px 6px 2px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-link, var(--text-brand, #00a8fc));
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.vc-chats-more:hover {
+    text-decoration: underline;
+}
+
+.vc-chats-item {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 8px 6px;
+    border-radius: 6px;
+}
+
+.vc-chats-item:hover {
+    background: var(--background-mod-subtle, rgb(128 128 128 / 8%));
+}
+
+.vc-chats-item-face {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    margin-top: 1px;
+    border-radius: 50%;
+    object-fit: cover;
+    font-size: 12px;
+}
+
+.vc-chats-item-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.vc-chats-item-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: baseline;
+}
+
+.vc-chats-item-name {
+    color: var(--text-default, var(--text-normal));
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 18px;
+}
+
+.vc-chats-item-time {
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 18px;
+    white-space: nowrap;
+}
+
+.vc-chats-tag {
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--background-mod-normal, rgb(128 128 128 / 16%));
+    color: var(--text-muted);
+    font-size: 11px;
+    line-height: 16px;
+}
+
+/* two lines at most, so a long message does not take over the list */
+.vc-chats-item-now,
+.vc-chats-item-was {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 14px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.vc-chats-item-now {
+    color: var(--text-default, var(--text-normal));
+}
+
+.vc-chats-item-was {
+    color: var(--text-muted);
+    text-decoration: line-through;
+}
+
+.vc-chats-item-actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 4px;
+    opacity: 0;
+    transition: opacity .1s ease;
+}
+
+.vc-chats-item:hover .vc-chats-item-actions,
+.vc-chats-item-actions:focus-within {
+    opacity: 1;
+}

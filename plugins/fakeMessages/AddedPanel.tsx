@@ -5,20 +5,36 @@
  */
 
 import { useForceUpdater } from "@utils/react";
+import { IconUtils, UserStore } from "@webpack/common";
 
 import { askFirst } from "./ask";
+import { ChatGroups, ChatItem, JumpIcon, openChat, shortTime } from "./chats";
 import { ChatIcon, TrashIcon } from "./icons";
-import { placeOf } from "./places";
-import { asRecord, clearAll, clearChannel, total } from "./store";
-import { Empty, IconButton, Panel, Row, Rows } from "./ui";
+import { addMessage, asRecord, clearAll, clearChannel, FakeMessage, removeMessage, total } from "./store";
+import { Empty, IconButton, Panel, RoundButton } from "./ui";
+import { remember } from "./undo";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** Every conversation with fake messages in it, most first, each with its own way to take them back */
+function who(one: FakeMessage) {
+    const user: any = UserStore.getUser(one.authorId);
+    return {
+        name: user?.globalName ?? user?.username ?? "Unknown user",
+        image: user ? IconUtils.getUserAvatarURL(user, false, 40) : null
+    };
+}
+
+/** Put them back as they were, for Ctrl+Z - without what the list added to each */
+const putBack = (list: (FakeMessage & { key?: string; search?: string; })[]) =>
+    list.forEach(({ id: _id, key: _key, search: _search, ...again }) => addMessage(again));
+
+/** Every fake message, by chat, newest first: who it is from, when, and what it says */
 export function AddedPanel() {
     const update = useForceUpdater();
     const n = total();
-    const places = Object.entries(asRecord()).filter(([, list]) => list.length).sort((a, b) => b[1].length - a[1].length);
+    const items = Object.values(asRecord()).flat()
+        .sort((a, b) => b.sentAt - a.sentAt)
+        .map(one => ({ ...one, key: one.id, search: `${one.content} ${one.forward?.content ?? ""} ${who(one).name}` }));
 
     return (
         <Panel
@@ -36,16 +52,42 @@ export function AddedPanel() {
             {!n ? (
                 <Empty icon={ChatIcon} title="No fake messages" text="Right-click a message and choose Add Fake Message." />
             ) : (
-                <Rows>
-                    {places.map(([channelId, list]) => {
-                        const place = placeOf(channelId);
+                <ChatGroups
+                    items={items}
+                    noun="fake messages"
+                    summary={group => plural(group.length, "fake message")}
+                    actions={(channelId, group) => (
+                        <>
+                            <RoundButton icon={JumpIcon} label="Open Chat" onClick={() => openChat(channelId)} />
+                            <RoundButton icon={TrashIcon} danger label="Remove All Here" onClick={() => {
+                                clearChannel(channelId);
+                                remember("Remove Fake Messages", () => putBack(group));
+                                update();
+                            }} />
+                        </>
+                    )}
+                    render={one => {
+                        const { name, image } = who(one);
+                        const files = one.files?.length ?? 0;
+
                         return (
-                            <Row key={channelId} image={place.image} icon={ChatIcon} name={place.name} detail={[plural(list.length, "fake message"), place.detail].filter(Boolean).join(" · ")}>
-                                <IconButton icon={TrashIcon} variant="dangerSecondary" onClick={() => { clearChannel(channelId); update(); }}>Remove</IconButton>
-                            </Row>
+                            <ChatItem
+                                image={image}
+                                name={name}
+                                time={shortTime(one.sentAt)}
+                                now={one.content || (one.forward ? "Forwarded: " + (one.forward.content || "a message") : <em>No text</em>)}
+                                tags={[files ? plural(files, "file") : "", one.edited ? "edited" : "", one.forward ? "forward" : ""].filter(Boolean)}
+                            >
+                                <RoundButton icon={JumpIcon} label="Go to Message" onClick={() => openChat(one.channelId, one.id)} />
+                                <RoundButton icon={TrashIcon} danger label="Remove" onClick={() => {
+                                    removeMessage(one.channelId, one.id);
+                                    remember("Remove Fake Message", () => putBack([one]));
+                                    update();
+                                }} />
+                            </ChatItem>
                         );
-                    })}
-                </Rows>
+                    }}
+                />
             )}
         </Panel>
     );

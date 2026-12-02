@@ -397,6 +397,7 @@ function HomePage() {
                         <LayoutChoice />
                     </div>
                     <Overview onChange={update} />
+                    <ShareRow />
                 </section>
 
                 {SECTIONS.filter(({ id }) => id !== "tools" && id !== "sync").map(({ id, title }) => {
@@ -421,30 +422,40 @@ function HomePage() {
     );
 }
 
-/** Screen Share: what happens while you share, every part of it in view */
-function SharePage() {
+/** Screen Share Protection, with its own choices folded under it until asked for */
+function ShareRow() {
     useRedraw();
+    const [open, setOpen] = React.useState(false);
     const { shareProtection } = settings.use(["shareProtection"]);
-    const protecting = isProtecting();
+    const on = shareProtection !== false;
 
     return (
-        <SettingsTab>
-            <div className={cl("page")}>
-                <section className={cl("section")}>
-                    <div className={cl("item", shareProtection !== false ? "item-open" : "")}>
-                        <div className={cl("tile")}><ScreenShareIcon height={20} width={20} /></div>
-                        <div className={cl("item-text")}>
-                            <div className={cl("item-name")}>Screen Share Protection</div>
-                            <div className={cl("item-detail")}>
-                                {protecting ? "On now, while you share." : "Keeps Inspect and Hide on while you share."}
-                            </div>
-                        </div>
-                        <Switch checked={shareProtection !== false} onChange={next => void (settings.store.shareProtection = next)} />
+        <>
+            <div className={cl("item", on && open ? "item-open" : "")}>
+                <div className={cl("tile")}><ScreenShareIcon height={20} width={20} /></div>
+                <div className={cl("item-text")}>
+                    <div className={cl("item-name")}>Screen Share Protection</div>
+                    <div className={cl("item-detail")}>
+                        {isProtecting() ? "On now, while you share." : "Keeps Inspect and Hide on while you share."}
                     </div>
-                    {shareProtection !== false && <ShareOptions />}
-                </section>
+                </div>
+                {on && (
+                    <Button
+                        className={cl("cog", open ? "cog-open" : "")}
+                        size="iconOnly"
+                        variant="none"
+                        aria-expanded={open}
+                        aria-label={open ? "Hide the options" : "Show the options"}
+                        title={open ? "Hide the options" : "Show the options"}
+                        onClick={() => setOpen(was => !was)}
+                    >
+                        <ChevronDownIcon height={20} width={20} />
+                    </Button>
+                )}
+                <Switch checked={on} onChange={next => void (settings.store.shareProtection = next)} />
             </div>
-        </SettingsTab>
+            {on && open && <ShareOptions />}
+        </>
     );
 }
 
@@ -474,18 +485,33 @@ function SyncPage() {
     );
 }
 
-/** Tools: the extras, the buttons, and starting over */
+/** Tools: the extras that are not about what you see */
 function ToolsPage() {
     const update = useRedraw();
-    const { undo } = settings.use(["undo"]);
     const tools = installed().filter(entry => entry.section === "tools");
 
     return (
         <SettingsTab>
             <div className={cl("page")}>
                 <section className={cl("section")}>
-                    <h2 className={cl("heading")}>Extras</h2>
+                    <h2 className={cl("heading")}>Tools</h2>
                     {tools.map(entry => <PluginRow key={entry.plugin} entry={entry} onChange={update} />)}
+                </section>
+            </div>
+        </SettingsTab>
+    );
+}
+
+/** Settings: how the plugins behave everywhere - Ctrl+Z, their buttons - and starting over */
+function SettingsPage() {
+    const update = useRedraw();
+    const { undo } = settings.use(["undo"]);
+
+    return (
+        <SettingsTab>
+            <div className={cl("page")}>
+                <section className={cl("section")}>
+                    <h2 className={cl("heading")}>Everywhere</h2>
                     <div className={cl("item", undo !== false ? "" : "item-off")}>
                         <div className={cl("tile")}><UndoIcon height={20} width={20} /></div>
                         <div className={cl("item-text")}>
@@ -514,7 +540,7 @@ function ToolsPage() {
 
 export const Pages = {
     Home: wrapTab(HomePage, "Reqord"),
-    Share: wrapTab(SharePage, "Screen Share"),
-    Sync: wrapTab(SyncPage, "Sync"),
-    Tools: wrapTab(ToolsPage, "Tools")
+    Tools: wrapTab(ToolsPage, "Tools"),
+    Settings: wrapTab(SettingsPage, "Settings"),
+    Sync: wrapTab(SyncPage, "Sync")
 };

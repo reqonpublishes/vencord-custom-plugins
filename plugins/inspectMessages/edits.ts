@@ -126,7 +126,11 @@ export const listEdits = () => [...edits].map(([id, edit]) => ({
     channelId: edit.channelId,
     now: edit.content ?? edit.original.content,
     was: edit.original.content,
-    retimed: edit.timestamp != null && edit.timestamp !== edit.original.timestamp
+    retimed: edit.timestamp != null && edit.timestamp !== edit.original.timestamp,
+    /** when it shows as sent */
+    at: edit.timestamp ?? edit.original.timestamp,
+    author: edit.author,
+    files: edit.files?.length ?? 0
 })).reverse();
 export const isEdited = (id: string) => edits.has(id);
 export const getOriginal = (id: string) => edits.get(id)?.original;

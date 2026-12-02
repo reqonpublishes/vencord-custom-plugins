@@ -5,18 +5,40 @@
  */
 
 import { useForceUpdater } from "@utils/react";
+import { IconUtils, UserStore } from "@webpack/common";
 
 import { askFirst } from "./ask";
+import { ChatGroups, ChatItem, JumpIcon, openChat, shortTime } from "./chats";
 import { clearAllEdits, listEdits, resetEdit, restoreEdit, snapshotEdit } from "./edits";
 import { PencilIcon, UndoIcon } from "./icons";
-import { placeOf } from "./places";
-import { cl,Empty, IconButton, Panel, Rows } from "./ui";
+import { Empty, IconButton, Panel, RoundButton } from "./ui";
 import { remember } from "./undo";
 
-/** Every changed message: what it says now, what it really says, and a way back for each */
+type Edit = ReturnType<typeof listEdits>[number];
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** Who sent it, as loaded now or as it was when it was changed */
+function who(edit: Edit) {
+    const user: any = edit.author && UserStore.getUser(edit.author.id);
+    return {
+        name: user?.globalName ?? user?.username ?? edit.author?.global_name ?? edit.author?.username ?? "Someone",
+        image: user ? IconUtils.getUserAvatarURL(user, false, 40) : null
+    };
+}
+
+/** Put one message back, with Ctrl+Z to change it again */
+function revert(id: string) {
+    const before = snapshotEdit(id);
+    resetEdit(id);
+    remember("Revert Message", () => restoreEdit(id, before));
+}
+
+/** Every changed message, by chat: what it says now, what it really says, and a way back for each */
 export function EditedPanel() {
     const update = useForceUpdater();
     const list = listEdits();
+    const items = list.map(edit => ({ ...edit, key: edit.id, search: `${edit.now} ${edit.was} ${who(edit).name}` }));
 
     return (
         <Panel
@@ -34,21 +56,40 @@ export function EditedPanel() {
             {!list.length ? (
                 <Empty icon={PencilIcon} title="No changed messages" text="Right-click a message and choose Inspect Message to change it." />
             ) : (
-                <Rows>
-                    {list.map(edit => {
-                        const place = placeOf(edit.channelId);
+                <ChatGroups
+                    items={items}
+                    noun="changed messages"
+                    summary={group => plural(group.length, "changed message")}
+                    actions={(channelId, group) => (
+                        <>
+                            <RoundButton icon={JumpIcon} label="Open Chat" onClick={() => openChat(channelId)} />
+                            <RoundButton icon={UndoIcon} label="Revert All Here" onClick={() => askFirst({
+                                title: "Revert this chat?",
+                                text: `${plural(group.length, "message")} here go back to what they really say.`,
+                                confirm: "Revert",
+                                run: () => { group.forEach(edit => resetEdit(edit.id)); update(); }
+                            })} />
+                        </>
+                    )}
+                    render={edit => {
+                        const { name, image } = who(edit);
+                        const changedText = edit.was !== edit.now;
+
                         return (
-                            <div key={edit.id} className={cl("edit")}>
-                                <div className={cl("edit-text")}>
-                                    <div className={cl("edit-where")}>{[place.name, place.detail].filter(Boolean).join(" · ")}{edit.retimed ? " · time changed" : ""}</div>
-                                    <div className={cl("edit-now")}>{edit.now || <em>No text</em>}</div>
-                                    {edit.was !== edit.now && <div className={cl("edit-was")}>{edit.was || <em>No text</em>}</div>}
-                                </div>
-                                <IconButton icon={UndoIcon} variant="secondary" onClick={() => { const before = snapshotEdit(edit.id); resetEdit(edit.id); remember("Revert Message", () => restoreEdit(edit.id, before)); update(); }}>Revert</IconButton>
-                            </div>
+                            <ChatItem
+                                image={image}
+                                name={name}
+                                time={shortTime(edit.at)}
+                                now={edit.now || <em>No text</em>}
+                                was={changedText ? edit.was || <em>No text</em> : undefined}
+                                tags={[edit.retimed ? "time changed" : "", edit.files ? plural(edit.files, "file") : ""].filter(Boolean)}
+                            >
+                                <RoundButton icon={JumpIcon} label="Go to Message" onClick={() => openChat(edit.channelId, edit.id)} />
+                                <RoundButton icon={UndoIcon} label="Revert" onClick={() => { revert(edit.id); update(); }} />
+                            </ChatItem>
                         );
-                    })}
-                </Rows>
+                    }}
+                />
             )}
         </Panel>
     );

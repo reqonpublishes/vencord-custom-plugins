@@ -15,7 +15,7 @@ import { SettingsRouter } from "@webpack/common";
 
 import { applyOffList, FAKES, installed } from "./hub";
 import { Pages } from "./HubPage";
-import { ScreenShareIcon, SyncIcon, TuneIcon, WrenchIcon } from "./icons";
+import { GearIcon, SyncIcon, TuneIcon, WrenchIcon } from "./icons";
 import { onProtectionChange, pageHidden, refresh, startProtection, stopProtection } from "./protect";
 import { About, IconButton } from "./ui";
 
@@ -154,9 +154,9 @@ function pages() {
     return [
         // the key the page has always had, so links to it still land here
         { key: KEY, title: "Home", panelTitle: "Reqord", Component: Pages.Home, Icon: TuneIcon },
-        { key: "reqord_screen_share", title: "Screen Share", Component: Pages.Share, Icon: ScreenShareIcon },
-        installed().some(entry => entry.plugin === "CloudSync") && { key: "reqord_sync", title: "Sync", Component: Pages.Sync, Icon: SyncIcon },
-        { key: "reqord_tools", title: "Tools", Component: Pages.Tools, Icon: WrenchIcon }
+        { key: "reqord_tools", title: "Tools", Component: Pages.Tools, Icon: WrenchIcon },
+        { key: "reqord_settings", title: "Settings", Component: Pages.Settings, Icon: GearIcon },
+        installed().some(entry => entry.plugin === "CloudSync") && { key: "reqord_sync", title: "Sync", Component: Pages.Sync, Icon: SyncIcon }
     ].filter(Boolean) as Parameters<typeof SettingsPlugin.buildEntry>[0][];
 }
 
@@ -164,7 +164,7 @@ let shown = false;
 let realBuildLayout: ((builder: any) => any) | null = null;
 
 /**
- * Vencord builds its section of the sidebar each time settings open. Ours is put right after
+ * Vencord builds its section of the sidebar each time settings open. Ours is put right above
  * it, as a section of its own, so these plugins are not squeezed in among Vencord's pages.
  * Looking like plain Discord swaps this whole builder out for the share, which takes ours too.
  */
@@ -175,7 +175,7 @@ function withSection(this: any, builder: any) {
     const at = layout.findIndex(node => node?.key === "vencord_section");
     if (at === -1) return layout;
 
-    layout.splice(at + 1, 0, {
+    layout.splice(at, 0, {
         key: SECTION,
         type: layout[at].type,
         useTitle: () => "Reqord Settings",
