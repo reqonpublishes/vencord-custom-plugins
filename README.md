@@ -23,7 +23,7 @@ Custom plugins for [Vencord](https://vencord.dev).
 | **[Fake&nbsp;Time](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeTime)** | Move a conversation, or part of one, to another time. The messages move together, fake messages and calls included. |
 | **[Fake&nbsp;Notifications](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeNotifications)** | Choose what the badges say: friend requests and message requests. |
 | **[Fake&nbsp;Mod](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeMod)** | Menu entries that look like moderator tools: review, flag, suspend, disable. None of them do anything. |
-| **[Plugin&nbsp;Hub](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/pluginHub)** | Adds **Additional Settings** under Vencord: every plugin here in one place, Screen Share Protection, and a switch to look like plain Discord. |
+| **[Plugin&nbsp;Hub](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/pluginHub)** | Adds **Reqord Settings** under Vencord: every plugin here in one place, Screen Share Protection, and a switch to look like plain Discord. |
 | **[Bookmarks](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/bookmarks)** | Bookmark anyone's profile and find them again in a Bookmarked tab on the Friends page, even after closing their DM. |
 | **[Cloud&nbsp;Sync](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/cloudSync)** | Sync everything these plugins hold between this computer and your phone with one private code. Nothing syncs until you press a button. |
 | **[Quick&nbsp;Restart](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/quickRestart)** | Ctrl+R restarts Discord about five times faster. |
@@ -40,7 +40,7 @@ and click the download button — the **⤓** at the top right of the file.
 **2.** Double-click the downloaded file.
 
 **3.** Follow the prompts. When it finishes, open Discord. Every plugin is already enabled, and
-**Settings → Vencord → Additional Settings** has all of them in one place. Inspect, Hide and the
+**Settings → Vencord → Reqord Settings** has all of them in one place. Inspect, Hide and the
 tools start on. **The Fake plugins start off**: switch on the ones you want there, with no reload.
 
 Right-click options always show, and the buttons above a message show while you hold

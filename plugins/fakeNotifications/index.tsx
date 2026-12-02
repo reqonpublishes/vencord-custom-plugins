@@ -73,7 +73,7 @@ export default definePlugin({
 
     settings,
 
-    /** One line for Additional Settings: which badges have been set */
+    /** One line for Reqord Settings: which badges have been set */
     hubSummary() {
         const set = [shiftFor("friends") !== null && "friend requests", shiftFor("requests") !== null && "message requests"].filter(Boolean);
         return set.length ? "Badges set" : "";

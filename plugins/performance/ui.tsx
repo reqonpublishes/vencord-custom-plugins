@@ -55,7 +55,7 @@ export function About({ icon: Icon, title, steps, note = "Only you see this. Not
     icon: IconComponent;
     title: string;
     steps: ReactNode[];
-    /** kept for the plugins that still pass it; the menu choice lives on Additional Settings now */
+    /** kept for the plugins that still pass it; the menu choice lives on Reqord Settings now */
     menus?: boolean;
     /** the line under the steps, or false where there is nothing to say */
     note?: string | false;
@@ -229,7 +229,7 @@ const HOVER_CHOICES = [["always", "Always"], ["ctrl", "Holding Ctrl"], ["never",
 /**
  * When a plugin's hover button shows, as its own choice.
  *
- * Only drawn without Additional Settings: with it, Hover buttons there decides for every
+ * Only drawn without Reqord Settings: with it, Hover buttons there decides for every
  * plugin at once, and a second answer here would only contradict it.
  */
 export function hoverChoice(store: () => any, detail: string) {

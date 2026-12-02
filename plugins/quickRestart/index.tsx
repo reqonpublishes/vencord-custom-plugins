@@ -48,7 +48,7 @@ const record = (patch: Partial<Last>) => {
 /**
  * Whether a plugin that is enabled but not running can only be brought in by a reload.
  *
- * Additional Settings stops plugins it has switched off while Vencord still has them enabled,
+ * Reqord Settings stops plugins it has switched off while Vencord still has them enabled,
  * and those are off on purpose. What a reload really answers is a plugin whose patches never
  * went in, so only that is counted.
  */
@@ -134,7 +134,7 @@ function restartPlugins() {
         const plugin = PM.plugins[name];
 
         // The APIs everything else stands on, this plugin (which is running the restart), and
-        // Additional Settings, which holds Screen Share Protection and would let go of it for
+        // Reqord Settings, which holds Screen Share Protection and would let go of it for
         // the moment in between.
         if (plugin.required || name === SELF || name === HUB) continue;
 

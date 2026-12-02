@@ -14,6 +14,7 @@ import { CloudIcon } from "./icons";
 import { settings } from "./settings";
 import { codeOf } from "./shelf";
 import { bringDown, sendUp, syncNow } from "./sync";
+import { SyncPanel } from "./SyncPanel";
 import { About } from "./ui";
 
 migratePluginSettings("CloudSync", "CustomPluginSync");
@@ -45,6 +46,9 @@ export default definePlugin({
     syncNow,
     sendUp,
     bringDown,
+
+    /** The panel, for the Sync page under Reqord Settings */
+    hubPage: SyncPanel,
 
     start() {
         // Older versions saved the whole link; only the code at its end is kept now.

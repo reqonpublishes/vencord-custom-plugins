@@ -141,10 +141,10 @@ export default definePlugin({
     /** Everything but the quick switcher works without the patch, so switching on never waits for a reload */
     patchesLive: () => true,
 
-    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: () => problem() || channelsProblem(),
 
-    /** One line for Additional Settings: how many are hidden */
+    /** One line for Reqord Settings: how many are hidden */
     hubSummary() {
         const parts = [count() && plural(count(), "server"), channelCount() && plural(channelCount(), "channel")].filter(Boolean);
         return parts.length ? parts.join(", ") + " hidden" : "";

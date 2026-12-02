@@ -156,10 +156,10 @@ export default definePlugin({
     // Search keeps its own copy of who is a friend - see searchPatch
     patches: [searchPatch()],
 
-    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: () => problem("hide"),
 
-    /** One line for Additional Settings: how many people are hidden */
+    /** One line for Reqord Settings: how many people are hidden */
     hubSummary() {
         const n = counts();
         const parts = [

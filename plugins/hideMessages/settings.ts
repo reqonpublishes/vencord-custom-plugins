@@ -13,7 +13,7 @@ import { hoverChoice, menuChips } from "./ui";
 
 export const settings = definePluginSettings({
     // When the Hide button shows above a message. Drawn by the choice below, and only used
-    // without Additional Settings, whose Hover buttons decides for every plugin.
+    // without Reqord Settings, whose Hover buttons decides for every plugin.
     button: {
         type: OptionType.SELECT,
         description: "When the Hide button shows above a message",

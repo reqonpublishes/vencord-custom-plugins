@@ -89,13 +89,13 @@ export default definePlugin({
 
     settings,
 
-    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
 
     /** For Fake Messages and Fake Calls: one of theirs moved like the rest of its conversation */
     moveRaw,
 
-    /** One line for Additional Settings */
+    /** One line for Reqord Settings */
     hubSummary() {
         const n = movedChats().length;
         return n ? `${plural(n, "conversation")} moved` : "";

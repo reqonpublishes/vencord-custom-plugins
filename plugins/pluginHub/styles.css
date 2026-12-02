@@ -218,7 +218,10 @@
     gap: 8px;
 }
 
-/* a plugin that is on is tinted with Discord's own accent, so what is on reads at a glance */
+/*
+ * A plugin as a tile. No colour of its own: one that is off is dimmed, one that is on is at
+ * full strength with a small dot beside what it is doing. The switch is the only accent.
+ */
 .vc-hub-card {
     display: flex;
     flex-direction: column;
@@ -234,6 +237,7 @@
 }
 
 .vc-hub-card:hover {
+    border-color: var(--border-normal, rgb(128 128 128 / 28%));
     background: var(--background-mod-normal, rgb(128 128 128 / 14%));
 }
 
@@ -246,13 +250,9 @@
     outline-offset: 2px;
 }
 
-.vc-hub-card-on {
-    border-color: color-mix(in srgb, var(--brand-500, #5865f2) 45%, transparent);
-    background: color-mix(in srgb, var(--brand-500, #5865f2) 16%, transparent);
-}
-
-.vc-hub-card-on:hover {
-    background: color-mix(in srgb, var(--brand-500, #5865f2) 24%, transparent);
+.vc-hub-card:not(.vc-hub-card-on) .vc-hub-card-icon,
+.vc-hub-card:not(.vc-hub-card-on) .vc-hub-card-name {
+    opacity: .55;
 }
 
 .vc-hub-card-problem {
@@ -283,6 +283,9 @@
 }
 
 .vc-hub-card-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     overflow: hidden;
     color: var(--text-muted);
     font-size: 13px;
@@ -293,4 +296,19 @@
 
 .vc-hub-card-problem .vc-hub-card-status {
     color: var(--text-danger, var(--status-danger, #da373c));
+}
+
+.vc-hub-card-on .vc-hub-card-status::before {
+    content: "";
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--status-positive, #23a55a);
+}
+
+.vc-hub-card-status-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }

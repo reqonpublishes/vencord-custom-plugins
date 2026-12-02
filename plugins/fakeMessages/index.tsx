@@ -177,10 +177,10 @@ export default definePlugin({
 
     settings,
 
-    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
 
-    /** One line for Additional Settings: how many there are */
+    /** One line for Reqord Settings: how many there are */
     hubSummary() {
         const n = total();
         return n ? plural(n, "fake message") : "";

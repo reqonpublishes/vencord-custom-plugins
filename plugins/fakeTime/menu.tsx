@@ -48,7 +48,7 @@ const kindOf = (rank: number) => KINDS.findIndex(({ below }) => rank < below);
 export const isShared = () => !!(window as any).vcScreenShared;
 
 /**
- * When these entries show at all, as chosen on Additional Settings: "always", "ctrl" (only
+ * When these entries show at all, as chosen on Reqord Settings: "always", "ctrl" (only
  * while Ctrl is held) or "never". Read off the window like the above; without Additional
  * Settings they always show. "shift" is what the held key was called before it was Ctrl.
  */

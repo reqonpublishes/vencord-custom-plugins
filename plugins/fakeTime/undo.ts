@@ -56,7 +56,7 @@ function ownedByTyping(el: Element | null): boolean {
 
 function onKey(event: KeyboardEvent) {
     if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "z") return;
-    // Additional Settings can switch it off
+    // Reqord Settings can switch it off
     if ((window as any).vcUndoOff || ownedByTyping(document.activeElement)) return;
 
     const step = U.steps.pop();

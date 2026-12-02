@@ -71,7 +71,7 @@ function PluginCard({ entry, onChange }: { entry: Entry; onChange(): void; }) {
                 </div>
             </div>
             <div className={cl("card-name")}>{label}</div>
-            <div className={cl("card-status")} role={problem ? "alert" : undefined}>{status}</div>
+            <div className={cl("card-status")} role={problem ? "alert" : undefined}><span className={cl("card-status-text")}>{status}</span></div>
         </div>
     );
 }
@@ -137,59 +137,6 @@ function PluginRow({ entry, onChange, sub }: { entry: Entry; onChange(): void; s
     );
 }
 
-/** Cloud Sync leaves out plugins whose "Keep after restart" is off, and says which */
-const skippedNote = (skipped?: string[]) =>
-    skipped?.length ? `. Skipped ${skipped.join(", ")}: "Keep after restart" is off` : "";
-
-/**
- * Sync without going to find its settings - or, with no code yet, the way there. Only while
- * Cloud Sync is on: its own row is right above, with the switch.
- */
-function SyncRow() {
-    const sync = pluginOf("CloudSync");
-    const [busy, setBusy] = React.useState(false);
-    const { link, lastSync } = useSettings(["plugins.CloudSync.link", "plugins.CloudSync.lastSync"]).plugins.CloudSync ?? {};
-
-    if (!sync?.started || !isEnabled("CloudSync")) return null;
-
-    const run = async () => {
-        setBusy(true);
-
-        try {
-            const { synced, skipped } = await sync.syncNow();
-            Settings.plugins.CloudSync.lastSync = { at: Date.now(), what: synced };
-            say((synced.length ? "Synced" : "Nothing to sync yet") + skippedNote(skipped), "success");
-        } catch (e) {
-            say(e instanceof Error ? e.message : String(e), "critical");
-            logger.error("Sync failed", e);
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    return (
-        <div className={cl("item")}>
-            <div className={cl("tile")}><SyncIcon height={20} width={20} /></div>
-            <div className={cl("item-text")}>
-                <div className={cl("item-name")}>{link ? "Sync with your phone" : "Not set up yet"}</div>
-                <div className={cl("item-detail")}>
-                    {!link
-                        ? "Make a private code, or paste the one from your phone."
-                        : lastSync?.at ? `Last synced ${moment(lastSync.at).fromNow()}` : "Keeps what changed here and on your phone."}
-                </div>
-            </div>
-            {link
-                ? (
-                    <IconButton icon={SyncIcon} variant="primary" disabled={busy} onClick={run}>
-                        {busy ? "Syncing..." : "Sync"}
-                    </IconButton>
-                )
-                : <Button size="small" variant="primary" onClick={() => openPluginModal(sync)}>Set Up</Button>}
-        </div>
-    );
-}
-
-/** One switch of Screen Share Protection's, as a quieter row under it */
 /** When the plugins' buttons show - one choice for all of them, for menus and for the hover bar */
 const BUTTON_CHOICES: { value: "always" | "ctrl" | "never"; label: string; }[] = [
     { value: "always", label: "Always" },
@@ -223,57 +170,6 @@ function ButtonChoice({ setting, icon: Icon, name, detail }: { setting: "menuBut
                 ))}
             </div>
         </div>
-    );
-}
-
-/**
- * The small fixes and extras, folded into one row like Screen Share Protection's choices.
- *
- * Each is switched on once and forgotten, so they do not each need a row in Tools - and a new
- * one joins them here rather than making the page longer.
- */
-function Tweaks({ entries, onChange }: { entries: Entry[]; onChange(): void; }) {
-    const [open, setOpen] = React.useState(false);
-    const { undo } = settings.use(["undo"]);
-
-    const on = entries.filter(entry => isEnabled(entry.plugin) && isOn(entry.plugin)).length + (undo !== false ? 1 : 0);
-    const total = entries.length + 1;
-
-    return (
-        <>
-            <div className={cl("item", open ? "item-open" : "")}>
-                <div className={cl("tile")}><WrenchIcon height={20} width={20} /></div>
-                <div className={cl("item-text")}>
-                    <div className={cl("item-name")}>Tweaks</div>
-                    <div className={cl("item-detail")}>Small fixes and extras, {on} of {total} on.</div>
-                </div>
-                <Button
-                    className={cl("cog", open ? "cog-open" : "")}
-                    size="iconOnly"
-                    variant="none"
-                    aria-expanded={open}
-                    aria-label={open ? "Hide the tweaks" : "Show the tweaks"}
-                    title={open ? "Hide the tweaks" : "Show the tweaks"}
-                    onClick={() => setOpen(was => !was)}
-                >
-                    <ChevronDownIcon height={20} width={20} />
-                </Button>
-            </div>
-
-            {open && (
-                <div className={cl("sub")}>
-                    {entries.map(entry => <PluginRow key={entry.plugin} entry={entry} onChange={onChange} sub />)}
-                    <div className={cl("sub-row", undo !== false ? "" : "item-off")}>
-                        <UndoIcon className={cl("sub-icon")} height={18} width={18} />
-                        <div className={cl("item-text")}>
-                            <div className={cl("sub-name")}>Undo</div>
-                            <div className={cl("item-detail")}>Ctrl+Z undoes your last change.</div>
-                        </div>
-                        <Switch checked={undo !== false} onChange={next => void (settings.store.undo = next)} />
-                    </div>
-                </div>
-            )}
-        </>
     );
 }
 
@@ -416,136 +312,190 @@ function ShareOptions() {
     );
 }
 
-function HubPage() {
+/** Redraw when a share starts or ends: it switches plugins behind the page's back */
+function useRedraw() {
     const [, redraw] = React.useState(0);
-    // Screen Share Protection's own choices, folded away until asked for: they are set once,
-    // and the page should open on what you came for
-    const [shareOpen, setShareOpen] = React.useState(false);
     const update = () => redraw(n => n + 1);
-
-    const { shareProtection, layout } = settings.use(["shareProtection", "layout"]);
-    const tiles = layout !== "list";
-    const protecting = isProtecting();
-
-    // A share starting or ending switches plugins behind this page's back.
     React.useEffect(() => onProtectionChange(update), []);
+    return update;
+}
 
-    const all = installed();
+/** How many are on, the one switch for all of them, and a reload when one is waiting on it */
+function Overview({ onChange }: { onChange(): void; }) {
     const views = usable().filter(isView);
     const live = applying().length;
     const waiting = views.some(entry => isWaiting(entry.plugin));
 
     return (
+        <>
+            <div className={cl("item")}>
+                <div className={cl("tile")}><EyeIcon height={20} width={20} /></div>
+                <div className={cl("item-text")}>
+                    <div className={cl("item-name")}>
+                        {!views.length
+                            ? "No plugins on"
+                            : live ? `${live} of ${views.length} plugins on` : "All plugins off"}
+                    </div>
+                    <div className={cl("item-detail")}>
+                        {!views.length
+                            ? "Switch one on below."
+                            : live
+                                ? "Showing your changes."
+                                : "Showing the real Discord. Nothing is lost."}
+                    </div>
+                </div>
+                <IconButton
+                    icon={live ? EyeOffIcon : EyeIcon}
+                    size="medium"
+                    variant={live ? "primary" : "secondary"}
+                    disabled={!views.length}
+                    onClick={() => {
+                        const result = flipAll(settings.store.paused ?? []);
+
+                        // Not the ones a share switched on. You had those off, and Turn
+                        // On should not be what turns them on for good.
+                        const lent = raisedForShare();
+                        settings.store.paused = result.remember.filter(name => !lent.includes(name));
+                        onChange();
+
+                        say(result.on
+                            ? `Plugins on${result.restart ? ", some after a reload" : ""}`
+                            : "Plugins off", "success");
+                    }}
+                >
+                    {live ? "Turn Off" : "Turn On"}
+                </IconButton>
+            </div>
+
+            {waiting && (
+                <div className={cl("item")}>
+                    <div className={cl("tile")}><RefreshIcon height={20} width={20} /></div>
+                    <div className={cl("item-text")}>
+                        <div className={cl("item-name")}>Reload needed</div>
+                        <div className={cl("item-detail")}>A plugin you switched on starts after a reload.</div>
+                    </div>
+                    <IconButton icon={RefreshIcon} variant="secondary" onClick={() => location.reload()}>Reload Now</IconButton>
+                </div>
+            )}
+        </>
+    );
+}
+
+/** Home: the plugins that change what you see - Inspect, Hide and Fake - as tiles or a list */
+function HomePage() {
+    const update = useRedraw();
+    const { layout } = settings.use(["layout"]);
+    const tiles = layout !== "list";
+    const all = installed();
+
+    return (
         <SettingsTab>
             <div className={cl("page")}>
-                {/* where things stand, the one switch for all of it, and the protection you reach for before a call */}
                 <section className={cl("section")}>
                     <div className={cl("heading-row")}>
                         <h2 className={cl("heading")}>Overview</h2>
                         <LayoutChoice />
                     </div>
-                    <div className={cl("item")}>
-                        <div className={cl("tile")}><EyeIcon height={20} width={20} /></div>
-                        <div className={cl("item-text")}>
-                            <div className={cl("item-name")}>
-                                {!views.length
-                                    ? "No plugins on"
-                                    : live ? `${live} of ${views.length} plugins on` : "All plugins off"}
-                            </div>
-                            <div className={cl("item-detail")}>
-                                {!views.length
-                                    ? "Switch one on below."
-                                    : live
-                                        ? "Showing your changes."
-                                        : "Showing the real Discord. Nothing is lost."}
-                            </div>
-                        </div>
-                        <IconButton
-                            icon={live ? EyeOffIcon : EyeIcon}
-                            size="medium"
-                            variant={live ? "primary" : "secondary"}
-                            disabled={!views.length}
-                            onClick={() => {
-                                const result = flipAll(settings.store.paused ?? []);
-
-                                // Not the ones a share switched on. You had those off, and Turn
-                                // On should not be what turns them on for good.
-                                const lent = raisedForShare();
-                                settings.store.paused = result.remember.filter(name => !lent.includes(name));
-                                update();
-
-                                say(result.on
-                                        ? `Plugins on${result.restart ? ", some after a reload" : ""}`
-                                        : "Plugins off", "success");
-                            }}
-                        >
-                            {live ? "Turn Off" : "Turn On"}
-                        </IconButton>
-                    </div>
-
-                    {waiting && (
-                        <div className={cl("item")}>
-                            <div className={cl("tile")}><RefreshIcon height={20} width={20} /></div>
-                            <div className={cl("item-text")}>
-                                <div className={cl("item-name")}>Reload needed</div>
-                                <div className={cl("item-detail")}>A plugin you switched on starts after a reload.</div>
-                            </div>
-                            <IconButton icon={RefreshIcon} variant="secondary" onClick={() => location.reload()}>Reload Now</IconButton>
-                        </div>
-                    )}
-
-                    <div className={cl("item", shareProtection !== false && shareOpen ? "item-open" : "")}>
-                        <div className={cl("tile")}><ScreenShareIcon height={20} width={20} /></div>
-                        <div className={cl("item-text")}>
-                            <div className={cl("item-name")}>Screen Share Protection</div>
-                            <div className={cl("item-detail")}>
-                                {protecting
-                                    ? "On now, while you share."
-                                    : "Keeps Inspect and Hide on while you share."}
-                            </div>
-                        </div>
-                        {shareProtection !== false && (
-                            <Button
-                                className={cl("cog", shareOpen ? "cog-open" : "")}
-                                size="iconOnly"
-                                variant="none"
-                                aria-expanded={shareOpen}
-                                aria-label={shareOpen ? "Hide the options" : "Show the options"}
-                                title={shareOpen ? "Hide the options" : "Show the options"}
-                                onClick={() => setShareOpen(open => !open)}
-                            >
-                                <ChevronDownIcon height={20} width={20} />
-                            </Button>
-                        )}
-                        <Switch checked={shareProtection !== false} onChange={next => void (settings.store.shareProtection = next)} />
-                    </div>
-
-                    {shareProtection !== false && shareOpen && <ShareOptions />}
+                    <Overview onChange={update} />
                 </section>
 
-                {SECTIONS.map(({ id, title }) => {
+                {SECTIONS.filter(({ id }) => id !== "tools" && id !== "sync").map(({ id, title }) => {
                     const rows = all.filter(entry => entry.section === id && !entry.tweak);
-                    const tweaks = all.filter(entry => entry.section === id && entry.tweak);
-                    if (!rows.length && !tweaks.length) return null;
+                    if (!rows.length) return null;
 
                     return (
                         <section className={cl("section")} key={id}>
                             <h2 className={cl("heading")}>{title}</h2>
                             {tiles
-                                ? !!rows.length && (
+                                ? (
                                     <div className={cl("cards")}>
                                         {rows.map(entry => <PluginCard key={entry.plugin} entry={entry} onChange={update} />)}
                                     </div>
                                 )
                                 : rows.map(entry => <PluginRow key={entry.plugin} entry={entry} onChange={update} />)}
-                            {/* folded away, after the tools with a row of their own */}
-                            {!!tweaks.length && <Tweaks entries={tweaks} onChange={update} />}
-                            {id === "sync" && <SyncRow />}
                         </section>
                     );
                 })}
+            </div>
+        </SettingsTab>
+    );
+}
 
-                {/* set once and left alone, so below everything you come back for */}
+/** Screen Share: what happens while you share, every part of it in view */
+function SharePage() {
+    useRedraw();
+    const { shareProtection } = settings.use(["shareProtection"]);
+    const protecting = isProtecting();
+
+    return (
+        <SettingsTab>
+            <div className={cl("page")}>
+                <section className={cl("section")}>
+                    <div className={cl("item", shareProtection !== false ? "item-open" : "")}>
+                        <div className={cl("tile")}><ScreenShareIcon height={20} width={20} /></div>
+                        <div className={cl("item-text")}>
+                            <div className={cl("item-name")}>Screen Share Protection</div>
+                            <div className={cl("item-detail")}>
+                                {protecting ? "On now, while you share." : "Keeps Inspect and Hide on while you share."}
+                            </div>
+                        </div>
+                        <Switch checked={shareProtection !== false} onChange={next => void (settings.store.shareProtection = next)} />
+                    </div>
+                    {shareProtection !== false && <ShareOptions />}
+                </section>
+            </div>
+        </SettingsTab>
+    );
+}
+
+/** Sync: Cloud Sync's own panel, with its switch, on a page of its own */
+function SyncPage() {
+    const update = useRedraw();
+    const entry = installed().find(one => one.plugin === "CloudSync");
+    const sync = pluginOf("CloudSync");
+    const Panel = sync?.hubPage as React.ComponentType | undefined;
+    const on = !!entry && isEnabled("CloudSync") && isOn("CloudSync");
+
+    return (
+        <SettingsTab>
+            <div className={cl("page")}>
+                <section className={cl("section")}>
+                    {entry
+                        ? <PluginRow entry={entry} onChange={update} />
+                        : <div className={cl("item-detail")}>Cloud Sync is not installed.</div>}
+                </section>
+                {on && sync?.started && Panel && (
+                    <section className={cl("section")}>
+                        <Panel />
+                    </section>
+                )}
+            </div>
+        </SettingsTab>
+    );
+}
+
+/** Tools: the extras, the buttons, and starting over */
+function ToolsPage() {
+    const update = useRedraw();
+    const { undo } = settings.use(["undo"]);
+    const tools = installed().filter(entry => entry.section === "tools");
+
+    return (
+        <SettingsTab>
+            <div className={cl("page")}>
+                <section className={cl("section")}>
+                    <h2 className={cl("heading")}>Extras</h2>
+                    {tools.map(entry => <PluginRow key={entry.plugin} entry={entry} onChange={update} />)}
+                    <div className={cl("item", undo !== false ? "" : "item-off")}>
+                        <div className={cl("tile")}><UndoIcon height={20} width={20} /></div>
+                        <div className={cl("item-text")}>
+                            <div className={cl("item-name")}>Undo</div>
+                            <div className={cl("item-detail")}>Ctrl+Z undoes your last hide or fake.</div>
+                        </div>
+                        <Switch checked={undo !== false} onChange={next => void (settings.store.undo = next)} />
+                    </div>
+                </section>
+
                 <section className={cl("section")}>
                     <h2 className={cl("heading")}>Buttons</h2>
                     <ButtonChoice setting="menuButtons" icon={MenuIcon} name="Menu buttons" detail="When plugin options show in right-click menus." />
@@ -562,4 +512,9 @@ function HubPage() {
     );
 }
 
-export default wrapTab(HubPage, "Additional Settings");
+export const Pages = {
+    Home: wrapTab(HomePage, "Reqord"),
+    Share: wrapTab(SharePage, "Screen Share"),
+    Sync: wrapTab(SyncPage, "Sync"),
+    Tools: wrapTab(ToolsPage, "Tools")
+};

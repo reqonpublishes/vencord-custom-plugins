@@ -127,10 +127,10 @@ export default definePlugin({
     // Hide Friends carries the same patch; only one of them puts it in
     patches: [searchPatch(() => !isPluginEnabled("HideFriends"))],
 
-    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: () => problem("fake"),
 
-    /** One line for Additional Settings: how much is faked */
+    /** One line for Reqord Settings: how much is faked */
     hubSummary() {
         const n = counts();
         return [

@@ -235,7 +235,7 @@ export default definePlugin({
         />
     ),
 
-    /** One line for Additional Settings */
+    /** One line for Reqord Settings */
     hubSummary() {
         return RANK_NAME[rank()];
     },

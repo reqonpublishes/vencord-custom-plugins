@@ -92,7 +92,7 @@ const menu: NavContextMenuPatchCallback = (children, { user, channel }: { user?:
 
     const saved = isBookmarked(person.id);
 
-    // When right-click buttons show at all, as chosen on Additional Settings - except Remove
+    // When right-click buttons show at all, as chosen on Reqord Settings - except Remove
     // Bookmark on the Bookmarked tab itself, the one place it is the thing you came to do.
     const mode: string = (window as any).vcMenuMode ?? "always";
     const onTab = saved && FriendsStore.getState?.()?.section === SECTION && location.pathname === "/channels/@me";
@@ -234,10 +234,10 @@ export default definePlugin({
         return enabledAtLoad;
     },
 
-    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
 
-    /** One line for Additional Settings */
+    /** One line for Reqord Settings */
     hubSummary() {
         const n = count();
         return n ? `${n} bookmarked` : "";

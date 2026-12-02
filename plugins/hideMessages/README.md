@@ -62,13 +62,13 @@ button in the plugin's settings.
 
 > [!TIP]
 > When the buttons show - always, while you hold **Ctrl**, or never - is up to you, on
-> **Additional Settings** (Menu buttons and Hover buttons).
+> **Reqord Settings** (Menu buttons and Hover buttons).
 
 ## Settings
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Hover button on messages | Holding Ctrl | When the button above a message shows - only without Additional Settings, which decides for every plugin |
+| Hover button on messages | Holding Ctrl | When the button above a message shows - only without Reqord Settings, which decides for every plugin |
 | Right-click menu entries | On | Which menus get an entry — message, channel, user, profile |
 | Keep after restart | On | Keeps your hides between restarts |
 | Unhide All | — | Unhides everything, everywhere |

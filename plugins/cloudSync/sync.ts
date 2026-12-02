@@ -19,7 +19,7 @@ const logger = new Logger("CloudSync");
  *
  * A plugin switched off on Vencord's Plugins page is left out in both directions: nothing of
  * its is sent, and nothing is written for it, so what the cloud holds for it stays as the
- * other device left it. One that is only paused from Additional Settings still counts - it
+ * other device left it. One that is only paused from Reqord Settings still counts - it
  * is still yours, just not being applied.
  */
 function picked(): Adapter[] {

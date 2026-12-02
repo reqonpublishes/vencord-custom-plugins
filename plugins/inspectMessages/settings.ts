@@ -17,7 +17,7 @@ export const settings = definePluginSettings({
         component: menuChips(() => settings, "Show in menus", "Which menus show Inspect Message.", [{ key: "messageMenu", label: "Messages" }])
     },
     // When the Inspect button shows above a message. Drawn by the choice below, and only used
-    // without Additional Settings, whose Hover buttons decides for every plugin.
+    // without Reqord Settings, whose Hover buttons decides for every plugin.
     button: {
         type: OptionType.SELECT,
         description: "When the Inspect button shows above a message",

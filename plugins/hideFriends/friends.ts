@@ -245,7 +245,7 @@ export const invalidate = (part: Part) => disk[part].invalidate();
 export const keepSaved = (part: Part) => disk[part].keep();
 export const forgetSaved = (part: Part) => disk[part].forget();
 
-/** What is wrong with a part right now, for Additional Settings. Empty when nothing is */
+/** What is wrong with a part right now, for Reqord Settings. Empty when nothing is */
 export const problem = (part: Part) => disk[part].problem();
 
 // ---------------------------------------------------------------- doing it without a freeze

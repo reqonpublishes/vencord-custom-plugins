@@ -34,7 +34,7 @@ export function knownList(key: string, current: () => string[] | null, stillHidd
 
     // Whether the plugin has looked at the list since it came on. Only then is the list worth
     // taking down: a plugin switched on and straight off again while Discord loads - which
-    // is how one left off in Additional Settings starts - never saw anything, and taking the
+    // is how one left off in Reqord Settings starts - never saw anything, and taking the
     // list down then would count what is new as seen.
     let seen = false;
 

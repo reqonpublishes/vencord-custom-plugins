@@ -93,12 +93,12 @@ function interceptor(action: any) {
 }
 
 /**
- * When the hover button shows: Hover buttons on Additional Settings, or this plugin's own
+ * When the hover button shows: Hover buttons on Reqord Settings, or this plugin's own
  * choice without it. Right-click entries follow Menu buttons there, in place().
  */
 const hoverMode = (): string => (window as any).vcHoverMode ?? settings.store.button ?? "ctrl";
 
-// Whether these show at all - always, with Ctrl, never - is Additional Settings' choice, made in place().
+// Whether these show at all - always, with Ctrl, never - is Reqord Settings' choice, made in place().
 const messageCtx: NavContextMenuPatchCallback = (children, { message }: { message: Message; }) => {
     if (!message || !settings.store.messageMenu) return;
 
@@ -129,10 +129,10 @@ export default definePlugin({
 
     settings,
 
-    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
 
-    /** One line for Additional Settings: how many messages read differently */
+    /** One line for Reqord Settings: how many messages read differently */
     hubSummary() {
         const n = countEdits();
         return n ? plural(n, "changed message") : "";
@@ -195,7 +195,7 @@ export default definePlugin({
 
         // "shift" was the held key before Ctrl
         // Older choices that no longer exist: Shift became Ctrl, and "Same as right-click
-        // buttons" is simply what happens now with Additional Settings
+        // buttons" is simply what happens now with Reqord Settings
         if (["shift", "menus"].includes(settings.store.button as string)) settings.store.button = "ctrl";
         startCtrlTracking();
         startStyles();

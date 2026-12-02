@@ -163,7 +163,7 @@ export default definePlugin({
 
     settings,
 
-    /** One line for Additional Settings: whether the call is hidden right now */
+    /** One line for Reqord Settings: whether the call is hidden right now */
     hubSummary: () => settings.store.hiding ? "Call hidden" : "",
 
     patches: [

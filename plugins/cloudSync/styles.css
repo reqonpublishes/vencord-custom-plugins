@@ -94,7 +94,6 @@
     transition: background-color .15s ease, border-color .15s ease;
 }
 
-/* Discord's own button colour, so the one to reach for is plain */
 .vc-sync-file-note {
     margin-bottom: 12px;
     color: var(--text-muted);
@@ -102,25 +101,18 @@
     line-height: 1.4;
 }
 
+/* the one to reach for: a little stronger than the rest, with no colour of its own */
 .vc-sync-way-main {
-    border-color: transparent;
-    background: var(--control-primary-background-default, var(--brand-500, #5865f2));
-    color: var(--control-primary-text-default, #fff);
+    border-color: var(--border-normal, rgb(128 128 128 / 28%));
+    background: var(--background-mod-normal, rgb(128 128 128 / 14%));
 }
 
 .vc-sync-way-main:hover:not(:disabled) {
-    border-color: transparent;
-    background: var(--control-primary-background-hover, var(--brand-560, #4752c4));
+    background: var(--background-mod-strong, rgb(128 128 128 / 22%));
 }
 
-.vc-sync-way-main .vc-sync-tile {
-    background: rgb(255 255 255 / 16%);
-    color: inherit;
-}
-
-.vc-sync-way-main .vc-sync-way-name,
-.vc-sync-way-main .vc-sync-way-detail {
-    color: inherit;
+.vc-sync-way-main .vc-sync-way-name {
+    color: var(--text-strong, var(--header-primary));
 }
 
 .vc-sync-way:disabled {

@@ -1,6 +1,6 @@
 # Plugin Hub
 
-Adds **Additional Settings** to Discord's settings, under **Vencord**: every one of these
+Adds **Reqord Settings** to Discord's settings, under **Vencord**: every one of these
 plugins in one place, each with an on/off switch.
 
 > [!NOTE]
@@ -25,7 +25,7 @@ This is only for choices you have not made yet. Anything already saved stays as 
 
 ## Using it
 
-Open Discord's settings → **Vencord** → **Additional Settings**.
+Open Discord's settings → **Vencord** → **Reqord Settings**.
 
 | | |
 | --- | --- |
@@ -55,7 +55,7 @@ recording outside Discord is caught. That part can be switched off on its own in
 settings.
 
 Nothing pops up when it happens, because a notice would be on the stream too. Turn the whole
-thing off with the **Screen Share Protection** switch at the top of Additional Settings.
+thing off with the **Screen Share Protection** switch at the top of Reqord Settings.
 
 ## Is this safe?
 
@@ -65,4 +65,4 @@ Yes. It only switches plugins on and off, the same way Vencord's own Plugins pag
 
 Ctrl+Z takes back the last thing you hid, faked, inspected or moved in time - whichever plugin
 did it, up to 30 steps back. In a text box with something typed in it, Ctrl+Z still undoes
-your typing. Switch it off on Additional Settings under **Ctrl+Z undo**.
+your typing. Switch it off on Reqord Settings under **Ctrl+Z undo**.

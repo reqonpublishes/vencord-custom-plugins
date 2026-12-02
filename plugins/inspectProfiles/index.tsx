@@ -358,10 +358,10 @@ export default definePlugin({
         return enabledAtLoad;
     },
 
-    /** What is wrong right now, for Additional Settings. Empty when nothing is */
+    /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
 
-    /** One line for Additional Settings */
+    /** One line for Reqord Settings */
     hubSummary() {
         const n = editedIds().length;
         const p = presetNames().length;

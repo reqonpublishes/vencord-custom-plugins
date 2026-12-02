@@ -174,7 +174,7 @@ export function saved<T>({ key, logger, keeps, read = () => get<T>(key), take, c
         keep,
         forget,
         isLoaded: () => loaded,
-        /** What is wrong with reading or saving right now, for Additional Settings. Empty when nothing is */
+        /** What is wrong with reading or saving right now, for Reqord Settings. Empty when nothing is */
         problem: () => trouble
     };
 }
