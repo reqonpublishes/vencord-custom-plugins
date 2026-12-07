@@ -76,6 +76,9 @@ const reopen = (action: any) => {
     // this dispatch rather than inside it: hiding is a dispatch of its own.
     setTimeout(hideWaiting, 0);
 
+    // Opening one while they are all showing is reading it, not asking for it back for good.
+    if (peeking) return;
+
     // Still on screen only because you were in it. Selecting it again is not asking for it
     // to be unhidden.
     if (isWaiting(action?.channelId)) return;
@@ -150,6 +153,22 @@ const onListChange = (action: any) => {
 let alive = false;
 
 /**
+ * Showing everything hidden for a moment, with the plugin left on: its menus still work, and
+ * anything hidden meanwhile goes on the list and out of sight once this ends. Never kept past a
+ * restart or a stop, so it cannot be forgotten on.
+ */
+let peeking = false;
+
+function peek(next: boolean) {
+    if (!alive || next === peeking) return;
+    peeking = next;
+    // the same as off, as far as the list goes: all back in it, and a hide only noted
+    setOn(!next);
+    if (next) pause();
+    else resume();
+}
+
+/**
  * Goes up on every start and stop. A start that had to wait checks it is still the latest
  * one: off and on again while the first was waiting is a second start, and only that one
  * should carry on.
@@ -176,6 +195,10 @@ export default definePlugin({
         const n = count();
         return n ? `${plural(n, "DM")} hidden` : "";
     },
+
+    /** For Reqord's quick toggles: whether it is showing what it hides for now, and a way to switch */
+    hubShowing: () => peeking,
+    hubShow: (next: boolean) => peek(next),
 
     settingsAboutComponent: () => (
         <About
@@ -237,6 +260,7 @@ export default definePlugin({
 
     stop() {
         alive = false;
+        peeking = false;
         runs++;
         cancelConnect();
         // Before they come back on screen, while the hidden ones are still the hidden ones

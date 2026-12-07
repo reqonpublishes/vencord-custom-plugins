@@ -224,6 +224,23 @@ const profileCtx: NavContextMenuPatchCallback = (children, { user }: { user?: Us
     place(children, 10, ...channelEntries(channelId));
 };
 
+/** Whether the plugin is on */
+let running = false;
+
+/**
+ * Showing everything hidden for a moment, with the plugin left on: its menus still work, and
+ * anything hidden meanwhile goes on the list and out of sight once this ends. Never kept past a
+ * restart or a stop, so it cannot be forgotten on.
+ */
+let peeking = false;
+
+function peek(next: boolean) {
+    if (!running || next === peeking) return;
+    peeking = next;
+    if (next) stopStore();
+    else void startStore();
+}
+
 migratePluginSettings("HideMessages", "CustomPluginHideMessages", "CustomHideMessages");
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -256,6 +273,10 @@ export default definePlugin({
         const off = search ? plural(search, "chat") + " out of search" : "";
         return [hidden, off].filter(Boolean).join(", ");
     },
+
+    /** For Reqord's quick toggles: whether it is showing what it hides for now, and a way to switch */
+    hubShowing: () => peeking,
+    hubShow: (next: boolean) => peek(next),
 
     settingsAboutComponent: () => (
         <About
@@ -387,13 +408,18 @@ export default definePlugin({
         }
 
         startSearchFill();
+        running = true;
+        peeking = false;
         await startStore();
     },
 
     stop() {
         anchor = null;
+        running = false;
         stopCtrlTracking();
         stopSearchFill();
-        stopStore();
+        // already off the screen while everything was showing
+        if (!peeking) stopStore();
+        peeking = false;
     }
 });

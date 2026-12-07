@@ -83,6 +83,7 @@ export const isView = (entry: Entry) => entry.section !== "tools" && entry.secti
  */
 export function summaryOf(entry: Entry): string {
     try {
+        if (pluginOf(entry.plugin)?.started && pluginOf(entry.plugin)?.hubShowing?.()) return "Showing them for now";
         return pluginOf(entry.plugin)?.hubSummary?.() || "";
     } catch {
         return "";

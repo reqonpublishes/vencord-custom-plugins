@@ -7,7 +7,7 @@
 import "./shared.css";
 import "./styles.css";
 
-import { definePluginSettings } from "@api/Settings";
+import { definePluginSettings, Settings } from "@api/Settings";
 import SettingsPlugin from "@plugins/_core/settings";
 import { closeAllModals } from "@utils/modal";
 import definePlugin, { OptionType } from "@utils/types";
@@ -16,7 +16,8 @@ import { SettingsRouter } from "@webpack/common";
 import { applyOffList, FAKES, installed } from "./hub";
 import { lists, openOn, Pages } from "./HubPage";
 import { ChatIcon, GearIcon, SyncIcon, TuneIcon, WrenchIcon } from "./icons";
-import { onProtectionChange, pageHidden, refresh, startProtection, stopProtection } from "./protect";
+import { isProtecting, onProtectionChange, pageHidden, refresh, startProtection, stopProtection } from "./protect";
+import { ACCOUNT_MENU, endShowing, openAccountMenu, quickToggles } from "./quick";
 import { About, IconButton } from "./ui";
 
 const KEY = "vencord_additional_settings";
@@ -229,6 +230,25 @@ export default definePlugin({
 
     settings,
 
+    patches: [
+        {
+            // Your account in the bottom left, when Vencord's AccountPanelServerProfile is not
+            // already giving it a right-click menu of the same name
+            find: "handleOpenSettingsContextMenu=",
+            predicate: () => !Settings.plugins.AccountPanelServerProfile?.enabled,
+            replacement: {
+                match: /ref:(\i),style:\i(?=.{0,250}#{intl::USER_PROFILE_ACCOUNT_POPOUT_BUTTON_A11Y_LABEL})/,
+                replace: "$&,onContextMenu:$self.openAccountMenu"
+            }
+        }
+    ],
+
+    contextMenus: {
+        [ACCOUNT_MENU]: quickToggles
+    },
+
+    openAccountMenu,
+
     settingsAboutComponent: () => (
         <About
             icon={TuneIcon}
@@ -238,6 +258,7 @@ export default definePlugin({
                 <>Open Discord's settings and look under <strong>Vencord</strong> for <strong>Reqord Settings</strong>.</>,
                 <>Turn a plugin off there to see the real thing, and on again to get your version back. Nothing is forgotten.</>,
                 <><strong>Turn Off</strong> switches them all off at once.</>,
+                <>Right-click your account in the bottom left to show what a Hide plugin hides for a moment, with the plugin left on.</>,
                 <><strong>Screen Share Protection</strong> switches them all back on while you share your screen.</>
             ]}
         />
@@ -248,7 +269,10 @@ export default definePlugin({
         // "shift" was the held key before Ctrl
         if ((settings.store.menuButtons as string) === "shift") settings.store.menuButtons = "ctrl";
         publishMenuMode();
-        unwatch = onProtectionChange(() => listed(!pageHidden()));
+        unwatch = onProtectionChange(() => {
+            listed(!pageHidden());
+            if (isProtecting()) endShowing();
+        });
 
         // After this turn of the loop, by which time Vencord has started every plugin it is
         // going to - including the ones that are meant to be off.

@@ -111,6 +111,25 @@ const afterConnect = () => {
  * A server joined or left while the plugin is on: seen, so not new next time - or, while the
  * screen is shared, a server joined live, hidden until the share ends.
  */
+/**
+ * Showing everything hidden for a moment, with the plugin left on: its menus still work, and
+ * anything hidden meanwhile goes on the list and out of sight once this ends. Never kept past a
+ * restart or a stop, so it cannot be forgotten on.
+ */
+let peeking = false;
+
+function peek(next: boolean) {
+    if (!alive || next === peeking) return;
+    peeking = next;
+    if (next) {
+        stop();
+        stopChannels();
+    } else {
+        start();
+        startChannels();
+    }
+}
+
 const onListChange = () => void setTimeout(() => alive && known.arrived(hideFresh), 0);
 
 migratePluginSettings("HideServers", "CustomPluginHideServers");
@@ -149,6 +168,10 @@ export default definePlugin({
         const parts = [count() && plural(count(), "server"), channelCount() && plural(channelCount(), "channel")].filter(Boolean);
         return parts.length ? parts.join(", ") + " hidden" : "";
     },
+
+    /** For Reqord's quick toggles: whether it is showing what it hides for now, and a way to switch */
+    hubShowing: () => peeking,
+    hubShow: (next: boolean) => peek(next),
 
     settingsAboutComponent: () => (
         <About
@@ -204,6 +227,7 @@ export default definePlugin({
 
     stop() {
         alive = false;
+        peeking = false;
         runs++;
         cancelConnect();
         known.leave();
