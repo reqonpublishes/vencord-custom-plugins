@@ -48,7 +48,6 @@ function item() {
         <Menu.MenuCheckboxItem
             id="vc-hub-show-hidden"
             label="Show Hidden"
-            subtext={on ? "Hidden again when you untick it or share your screen" : "Show what Hide plugins hide, for now"}
             checked={on}
             action={() => {
                 setShowing(!on);
