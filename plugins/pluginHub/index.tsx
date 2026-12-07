@@ -247,7 +247,7 @@ export default definePlugin({
                 <>Open Discord's settings and look under <strong>Vencord</strong> for <strong>Reqord Settings</strong>.</>,
                 <>Turn a plugin off there to see the real thing, and on again to get your version back. Nothing is forgotten.</>,
                 <><strong>Turn Off</strong> switches them all off at once.</>,
-                <>Right-click your account in the bottom left and tick Show Hidden to see everything the Hide plugins hide for a moment. They stay on, and a screen share hides it all again.</>,
+                <>Right-click your account in the bottom left and choose Show Hidden to see everything the Hide plugins hide for a moment, then Hide Again. They stay on, and a screen share hides it all again.</>,
                 <><strong>Screen Share Protection</strong> switches them all back on while you share your screen.</>
             ]}
         />

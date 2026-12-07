@@ -5,19 +5,19 @@
  */
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
-import { ContextMenuApi, Menu } from "@webpack/common";
+import { Menu } from "@webpack/common";
 
 import { ENTRIES, pluginOf } from "./hub";
 import { isProtecting } from "./protect";
 
 /**
- * One switch on a right-click of your own account in the bottom left: Show Hidden.
+ * One option on a right-click of your own account in the bottom left: Show Hidden.
  *
- * Ticking it shows everything the Hide plugins hide, for the moment, and leaves them all on, so
- * their menus still work: hide another DM while it is ticked and it goes out of sight with the
- * rest once the tick comes off. Switching a plugin off is still on Reqord Settings.
+ * Choosing it shows everything the Hide plugins hide, for the moment, and leaves them all on, so
+ * their menus still work: hide another DM while they show and it goes out of sight with the
+ * rest once Hide Again is chosen. Switching a plugin off is still on Reqord Settings.
  *
- * While a screen is shared the switch is not there at all, so the menu is Discord's own, and a
+ * While a screen is shared the option is not there at all, so the menu is Discord's own, and a
  * share starting hides everything again (see endShowing).
  *
  * The menu is Vencord's own AccountPanelServerProfile one (View Server Profile), which Reqord
@@ -39,27 +39,29 @@ function setShowing(next: boolean) {
     for (const { plugin } of hiders()) plugin.hubShow(next);
 }
 
-/** The switch, or nothing while a screen is shared or no Hide plugin is on */
-function item() {
-    if (isProtecting() || !hiders().length) return null;
-    const on = showing();
-    return (
-        <Menu.MenuCheckboxItem
-            id="vc-hub-show-hidden"
-            label="Show Hidden"
-            checked={on}
-            action={() => {
-                setShowing(!on);
-                // the menu does not draw itself again, so it closes on what was chosen
-                ContextMenuApi.closeContextMenu();
-            }}
-        />
-    );
-}
+/** Whether any of them has something hidden right now */
+const anyHidden = () => hiders().some(({ plugin }) => {
+    try { return !!plugin.hubSummary?.(); } catch { return false; }
+});
 
+/**
+ * Made like the two options above it: one line whose words say what it will do, greyed out
+ * when there is nothing for it to do. Nothing at all while a screen is shared or no Hide plugin
+ * is on, so the menu is only the normal one then.
+ */
 export const quickToggles: NavContextMenuPatchCallback = children => {
-    const switcher = item();
-    if (switcher) children.push(<Menu.MenuGroup key="vc-hub-quick">{switcher}</Menu.MenuGroup>);
+    if (isProtecting() || !hiders().length) return;
+    const on = showing();
+    children.push(
+        <Menu.MenuGroup key="vc-hub-quick">
+            <Menu.MenuItem
+                id="vc-hub-show-hidden"
+                label={on ? "Hide Again" : "Show Hidden"}
+                disabled={!on && !anyHidden()}
+                action={() => setShowing(!on)}
+            />
+        </Menu.MenuGroup>
+    );
 };
 
 /** A screen share starting: everything that was showing for the moment goes back out of sight */
