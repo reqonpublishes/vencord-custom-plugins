@@ -277,7 +277,7 @@ export default definePlugin({
             group: true,
             replacement: [
                 {
-                    match: /(\{user:(\i),(?:guildId:\i,)?viewProfileItem:\i\}=\i,)/,
+                    match: /(\{user:(\i),(?:guildId:\i,)?viewProfileItem:\i(?:,\i:\i)*\}=\i,)/,
                     replace: "$1vcBotUser=$2,"
                 },
                 {
