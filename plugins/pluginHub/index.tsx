@@ -7,7 +7,7 @@
 import "./shared.css";
 import "./styles.css";
 
-import { definePluginSettings, Settings } from "@api/Settings";
+import { definePluginSettings } from "@api/Settings";
 import SettingsPlugin from "@plugins/_core/settings";
 import { closeAllModals } from "@utils/modal";
 import definePlugin, { OptionType } from "@utils/types";
@@ -17,7 +17,7 @@ import { applyOffList, FAKES, installed } from "./hub";
 import { lists, openOn, Pages } from "./HubPage";
 import { ChatIcon, GearIcon, SyncIcon, TuneIcon, WrenchIcon } from "./icons";
 import { isProtecting, onProtectionChange, pageHidden, refresh, startProtection, stopProtection } from "./protect";
-import { ACCOUNT_MENU, endShowing, openAccountMenu, quickToggles } from "./quick";
+import { ACCOUNT_MENU, endShowing, quickToggles } from "./quick";
 import { About, IconButton } from "./ui";
 
 const KEY = "vencord_additional_settings";
@@ -230,24 +230,13 @@ export default definePlugin({
 
     settings,
 
-    patches: [
-        {
-            // Your account in the bottom left, when Vencord's AccountPanelServerProfile is not
-            // already giving it a right-click menu of the same name
-            find: "handleOpenSettingsContextMenu=",
-            predicate: () => !Settings.plugins.AccountPanelServerProfile?.enabled,
-            replacement: {
-                match: /ref:(\i),style:\i(?=.{0,250}#{intl::USER_PROFILE_ACCOUNT_POPOUT_BUTTON_A11Y_LABEL})/,
-                replace: "$&,onContextMenu:$self.openAccountMenu"
-            }
-        }
-    ],
+    // Its right-click menu on your account (View Server Profile) is where Show Hidden goes, so
+    // the normal options are always there with it
+    dependencies: ["AccountPanelServerProfile"],
 
     contextMenus: {
         [ACCOUNT_MENU]: quickToggles
     },
-
-    openAccountMenu,
 
     settingsAboutComponent: () => (
         <About

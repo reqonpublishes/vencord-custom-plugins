@@ -6,7 +6,6 @@
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { ContextMenuApi, Menu } from "@webpack/common";
-import type { UIEvent } from "react";
 
 import { ENTRIES, pluginOf } from "./hub";
 import { isProtecting } from "./protect";
@@ -21,8 +20,8 @@ import { isProtecting } from "./protect";
  * While a screen is shared the switch is not there at all, so the menu is Discord's own, and a
  * share starting hides everything again (see endShowing).
  *
- * Vencord's own AccountPanelServerProfile has a menu there already, and this joins it. Without
- * that plugin this one opens a menu of the same name, so both ways end up the same.
+ * The menu is Vencord's own AccountPanelServerProfile one (View Server Profile), which Reqord
+ * switches on, so the normal options are always there beside this.
  */
 export const ACCOUNT_MENU = "vc-ap-server-profile";
 
@@ -62,18 +61,6 @@ export const quickToggles: NavContextMenuPatchCallback = children => {
     const switcher = item();
     if (switcher) children.push(<Menu.MenuGroup key="vc-hub-quick">{switcher}</Menu.MenuGroup>);
 };
-
-/** The menu of the same name, for when AccountPanelServerProfile is not there to open one */
-export function openAccountMenu(event: UIEvent) {
-    // nothing to show: the right-click is left to Discord, as if Reqord were not there
-    if (!item()) return;
-
-    ContextMenuApi.openContextMenu(event as any, () => (
-        <Menu.Menu navId={ACCOUNT_MENU} onClose={ContextMenuApi.closeContextMenu}>
-            {[]}
-        </Menu.Menu>
-    ));
-}
 
 /** A screen share starting: everything that was showing for the moment goes back out of sight */
 export function endShowing() {
