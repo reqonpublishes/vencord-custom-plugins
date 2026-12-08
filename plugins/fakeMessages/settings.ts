@@ -30,6 +30,16 @@ export const settings = definePluginSettings({
         description: "Show \"Add Fake Message\" when you right-click a DM or channel",
         default: true
     },
+    button: {
+        type: OptionType.SELECT,
+        description: "When the Add Fake Message button shows above a message",
+        hidden: true,
+        options: [
+            { label: "Always", value: "always" },
+            { label: "Holding Ctrl", value: "ctrl", default: true },
+            { label: "Never", value: "never" }
+        ]
+    },
     persist: {
         type: OptionType.BOOLEAN,
         displayName: "Keep after restart",

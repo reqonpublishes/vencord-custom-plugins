@@ -5,18 +5,20 @@
  */
 
 import "./shared.css";
+import "./hover.css";
 
 import { findGroupChildrenByChildId, NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { Channel, Message } from "@vencord/discord-types";
-import { FluxDispatcher, Menu, MessageStore, React } from "@webpack/common";
+import { ChannelStore, FluxDispatcher, Menu, MessageStore, React } from "@webpack/common";
 
 import { openAddMessage } from "./AddMessageModal";
+import { ctrlGated, startCtrlTracking, stopCtrlTracking } from "./ctrlGate";
 import { editFake, startNative, stopNative } from "./discordActions";
 import { openForward } from "./ForwardModal";
 import { ChatAddIcon, PencilIcon, TrashIcon } from "./icons";
-import { place } from "./menu";
+import { isShared, place } from "./menu";
 import { whenGuarded } from "./guard";
 import { watchSearches } from "./searchWatch";
 import { settings } from "./settings";
@@ -43,6 +45,28 @@ import { About } from "./ui";
 import { remember } from "./undo";
 
 let interceptorRegistered = false;
+
+/**
+ * A new fake message to go just after this one: the same person, a minute later - or halfway to
+ * the next message when that comes sooner, so it lands right under the one it was added from
+ * and the time never needs changing.
+ */
+function addAfter(message: Message) {
+    const channelId = message.channel_id;
+    const at = new Date(message.timestamp as any).getTime();
+    const shown: Message[] = (MessageStore.getMessages(channelId) as any)?.toArray?.() ?? [];
+    const next = shown.find(other => new Date(other.timestamp as any).getTime() > at);
+    const gap = next ? new Date(next.timestamp as any).getTime() - at : Infinity;
+
+    openAddMessage({
+        channelId,
+        authorId: message.author?.id,
+        sentAt: at + Math.min(60_000, Math.max(1_000, Math.floor(gap / 2)))
+    });
+}
+
+const hoverMode = (): string => (window as any).vcHoverMode ?? settings.store.button ?? "ctrl";
+const CtrlChatAddIcon = ctrlGated(ChatAddIcon);
 
 const messageCtx: NavContextMenuPatchCallback = (children, { message }: { message: Message; }) => {
     if (!message || !settings.store.messageMenu) return;
@@ -114,13 +138,9 @@ const messageCtx: NavContextMenuPatchCallback = (children, { message }: { messag
             label="Add Fake Message"
             icon={ChatAddIcon}
             leadingAccessory={{ type: "icon", icon: ChatAddIcon }}
-            // Seeded from the message underneath: the same person, a moment later. Most
+            // Seeded from the message underneath: the same person, just after it. Most
             // invented messages are a reply to something, so that is the cheaper default.
-            action={() => openAddMessage({
-                channelId,
-                authorId: message.author?.id,
-                sentAt: new Date(message.timestamp as any).getTime() + 60_000
-            })}
+            action={() => addAfter(message)}
         />
     );
 };
@@ -196,7 +216,7 @@ export default definePlugin({
             icon={ChatAddIcon}
             title="Add messages nobody sent"
             steps={[
-                <>Right-click a message and choose <strong>Add Fake Message</strong>, or right-click a DM or channel and choose <strong>Add Fake Message</strong>.</>,
+                <>Right-click a message and choose <strong>Add Fake Message</strong>, or hold Ctrl over it and press its button, or right-click a DM or channel and choose <strong>Add Fake Message</strong>.</>,
                 <>Right-click a fake message for <strong>Edit Fake Message</strong>, <strong>Forward</strong> and <strong>Remove Fake Message</strong>. Editing needs Inspect Messages on.</>,
                 <>Discord's own Edit and Delete work on it too. A reply to it is sent as a normal message.</>
             ]}
@@ -211,11 +231,29 @@ export default definePlugin({
         "user-context": (children, props: { channel?: Channel; }) => channelCtx(children, props)
     },
 
+    /** Above a message while Ctrl is held, like Inspect and Hide Message: add one just after it */
+    messagePopoverButton: {
+        icon: ChatAddIcon,
+        render(message: Message) {
+            const mode = hoverMode();
+            if (mode === "never" || !isRunning()) return null;
+
+            return {
+                label: "Add Fake Message",
+                icon: mode === "ctrl" || isShared() ? CtrlChatAddIcon : ChatAddIcon,
+                message,
+                channel: ChannelStore.getChannel(message.channel_id),
+                onClick: () => addAfter(message)
+            };
+        }
+    },
+
     /** Told by Cloud Sync that the saved copy was replaced, so the next start reads it again */
     dataChanged: invalidate,
 
     async start() {
         watchSearches();
+        startCtrlTracking();
 
         // Only the first start reads from disk. After that the list is already in memory,
         // and not waiting is what lets switching back on happen at once. A start that comes
@@ -247,6 +285,7 @@ export default definePlugin({
 
     stop() {
         alive = false;
+        stopCtrlTracking();
         // Off the screen, still on the list - stopping should leave the conversation as
         // Discord has it, and starting again should bring them back.
         setRunning(false);
