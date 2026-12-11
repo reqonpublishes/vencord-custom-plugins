@@ -1,6 +1,6 @@
 # Changes to Vencord itself
 
-Small changes to Vencord's own code that make Discord load faster with these plugins. They
+Small changes to Vencord's own code: Discord loading faster, and fixes to Vencord's own plugins. They
 live in your Vencord folder (`%USERPROFILE%\Vencord`), not in a plugin, so a fresh download of
 Vencord does not have them. Put one back with:
 
