@@ -19,3 +19,10 @@ matched. The same patches apply to the same code.
 
 Measured on PTB: the checking went from 1.1 s to 0.37 s, Vencord's own share of a restart from
 1.9 s to 0.5 s, and Discord is drawn at about 2.4 s after Ctrl+R instead of 2.8 s.
+
+## reviewdb-own-review.patch
+
+Vencord's ReviewDB takes your own review out of the list and shows it under the list, above
+the box you type in. The list knew it was yours from your Discord account, but the place under
+it asked ReviewDB's saved sign-in, which can be missing its account details. Then your review
+was in neither place, so there was no way to delete it. Both now go by your Discord account.

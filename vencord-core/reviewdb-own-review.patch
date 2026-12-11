@@ -1,0 +1,30 @@
+diff --git a/src/plugins/reviewDB/components/ReviewModal.tsx b/src/plugins/reviewDB/components/ReviewModal.tsx
+index bb3fc12c..451121b2 100644
+--- a/src/plugins/reviewDB/components/ReviewModal.tsx
++++ b/src/plugins/reviewDB/components/ReviewModal.tsx
+@@ -17,14 +17,13 @@
+ */
+ 
+ import { Span } from "@components/Span";
+-import { Auth } from "@plugins/reviewDB/auth";
+ import { ReviewType } from "@plugins/reviewDB/entities";
+ import { REVIEWS_PER_PAGE, UserReviewsData } from "@plugins/reviewDB/reviewDbApi";
+ import { cl } from "@plugins/reviewDB/utils";
+ import { useForceUpdater } from "@utils/react";
+ import * as t from "@vencord/discord-types";
+ import { DefaultExtractAndLoadChunksRegex, extractAndLoadChunksLazy, findComponentByCodeLazy } from "@webpack";
+-import { Modal, openModalLazy, useRef, useState } from "@webpack/common";
++import { Modal, openModalLazy, UserStore, useRef, useState } from "@webpack/common";
+ import { ComponentProps } from "react";
+ 
+ import ReviewComponent from "./ReviewComponent";
+@@ -42,7 +41,8 @@ function ReviewsModal({ modalProps, modalKey, discordId, name, type }: { modalPr
+     const ref = useRef<HTMLDivElement>(null);
+ 
+     const reviewCount = data?.reviewCount;
+-    const ownReview = data?.reviews.find(r => r.sender.discordID === Auth.user?.discordID);
++    // The same test the list uses to leave your review out, so it always shows up down here
++    const ownReview = data?.reviews.find(r => r.sender.discordID === UserStore.getCurrentUser()?.id);
+ 
+     return (
+         <Modal
