@@ -178,7 +178,7 @@ export default definePlugin({
         {
             // The voice panel's line with the call's name. The timer goes under it, given the
             // channel the panel is for - which sits a few lines above, in its right-click menu.
-            find: '"RTCConnectionMenu"',
+            find: '("RTCConnectionMenu",',
             replacement: {
                 match: /(channel:(\i),onInteraction:\(0,\i\.\i\)\("RTCConnectionMenu".{0,400}?lineClamp:1,children:)(\i)(?=,|}\))/,
                 replace: "$1[$3,$self.renderTimer({channelId:$2?.id})]"
