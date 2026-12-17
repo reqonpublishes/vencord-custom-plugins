@@ -390,6 +390,35 @@ test("Known lists: a reconnect before the list is read does not count new as see
     assert.deepEqual(hidden, ["2"]);
 });
 
+test("Known lists: a DM the share hid and you opened is not hidden again when it comes back", async () => {
+    const disk = fakeDisk({ HideDMs_Known: ["1"] });
+    const win = { vcShareHideNew: true };
+    const { knownList } = await loadPlugin("hideDMs/known.ts", { modules: { "@api/DataStore": disk }, globals: { window: win } });
+
+    let list = ["1"];
+    const hiddenNow = new Set();
+    const hide = ids => (ids.forEach(id => hiddenNow.add(id)), ids);
+    const known = knownList("HideDMs_Known", () => list, id => hiddenNow.has(id));
+
+    await known.load();
+    known.catchUp(false, hide);
+
+    // somebody new messages you mid-share: hidden
+    list = ["1", "2"];
+    known.arrived(hide);
+    assert.ok(hiddenNow.has("2"));
+
+    // you open it, so it is shown and Discord puts it back on the list
+    hiddenNow.delete("2");
+    known.arrived(hide);
+    assert.ok(!hiddenNow.has("2"), "opening it is seeing it");
+
+    // and somebody else new is still hidden
+    list = ["1", "2", "3"];
+    known.arrived(hide);
+    assert.ok(hiddenNow.has("3"));
+});
+
 test("Hide Servers: the quick switcher loses hidden servers, and headings left with nothing", async () => {
     const disk = fakeDisk({ HideServers_Hidden: [["1", "Hidden"]] });
     const options = { persist: true, switcher: true };
@@ -1446,4 +1475,45 @@ test("fakeMessages: one added at 4:53 goes before what shows 4:54, even sent at 
     // with nothing moved, its own time places it
     const later = store.addMessage({ channelId: "10", authorId: "1", content: "y", sentAt: Date.parse("2025-09-09T05:10:00Z") });
     assert.equal(later.id, idAt("2025-09-09T05:10:00Z"));
+});
+
+test("fakeMessages: a fake reply is built like Discord's own, and follows a fake it answers", async () => {
+    const chat = [{ id: "1000000000000000000", timestamp: "2025-09-09T04:51:00Z" }];
+    const shown = [];
+    const store = await loadPlugin("fakeMessages/store.ts", {
+        modules: {
+            "@api/DataStore": fakeDisk(),
+            "@api/Settings": { definePluginSettings: () => ({ store: { persist: true } }) },
+            "@webpack/common": {
+                RestAPI: Object.fromEntries(["get", "post", "put", "patch", "del"].map(name => [name, async () => { }])),
+                Flux: {},
+                FluxDispatcher: { dispatch() { } },
+                MessageStore: { getMessages: () => ({ _array: chat }), emitChange() { } },
+                MessageCache: { get: () => heldChat(chat), commit: held => void shown.push(held) },
+                ChannelStore: { getChannel: () => null },
+                UserStore: { getUser: id => ({ id, username: "u" + id }), getCurrentUser: () => ({ id: "me" }) }
+            }
+        }
+    });
+    store.setRunning(true);
+    await store.load();
+    const last = id => shown.at(-1)._array.find(message => message.id === id);
+
+    const reply = { messageId: chat[0].id, authorId: "me", content: "real one", sentAt: Date.parse(chat[0].timestamp), ping: true };
+    const { id } = store.addMessage({ channelId: "10", authorId: "2", content: "answer", sentAt: Date.parse("2025-09-09T04:52:00Z"), reply });
+    const made = last(id);
+    assert.equal(made.type, 19);
+    assert.deepEqual([made.message_reference.message_id, made.message_reference.channel_id], [chat[0].id, "10"]);
+    assert.equal(made.referenced_message.content, "real one");
+    assert.equal(made.referenced_message.author.id, "me");
+    assert.deepEqual(made.mentions.map(m => m.id), ["me"], "@ On mentions who it answers");
+
+    // a reply to a fake shows what that fake says now
+    const fake = store.addMessage({ channelId: "10", authorId: "2", content: "first words", sentAt: Date.parse("2025-09-09T05:00:00Z") });
+    const answer = store.addMessage({
+        channelId: "10", authorId: "me", content: "ok", sentAt: Date.parse("2025-09-09T05:01:00Z"),
+        reply: { messageId: fake.id, authorId: "2", content: "first words", sentAt: fake.sentAt }
+    });
+    assert.equal(last(answer.id).referenced_message.content, "first words");
+    assert.deepEqual(last(answer.id).mentions, [], "no mention without @ On");
 });

@@ -152,6 +152,15 @@ export function knownList(key: string, current: () => string[] | null, stillHidd
             return;
         }
 
+        // One the share hid that you have since shown yourself - opened that DM, unhid that
+        // friend - is seen now. Discord putting it back on the list is not somebody new
+        // turning up, and hiding it again would close the DM each time you left it.
+        const shown = lent.filter(id => !stillHidden(id));
+        if (shown.length) {
+            lent = lent.filter(stillHidden);
+            for (const id of shown) known?.add(id);
+        }
+
         const now = fresh();
         if (!now.length) return;
 

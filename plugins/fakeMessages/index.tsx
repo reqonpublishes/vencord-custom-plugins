@@ -5,7 +5,7 @@
  */
 
 import "./shared.css";
-import "./hover.css";
+import "./styles.css";
 
 import { findGroupChildrenByChildId, NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
@@ -17,7 +17,7 @@ import { openAddMessage } from "./AddMessageModal";
 import { ctrlGated, startCtrlTracking, stopCtrlTracking } from "./ctrlGate";
 import { editFake, startNative, stopNative } from "./discordActions";
 import { openForward } from "./ForwardModal";
-import { ChatAddIcon, PencilIcon, TrashIcon } from "./icons";
+import { ChatAddIcon, PencilIcon, ReplyIcon, TrashIcon } from "./icons";
 import { isShared, place } from "./menu";
 import { whenGuarded } from "./guard";
 import { watchSearches } from "./searchWatch";
@@ -51,7 +51,7 @@ let interceptorRegistered = false;
  * the next message when that comes sooner, so it lands right under the one it was added from
  * and the time never needs changing.
  */
-function addAfter(message: Message) {
+function addAfter(message: Message, reply = false) {
     const channelId = message.channel_id;
     const at = new Date(message.timestamp as any).getTime();
     const shown: Message[] = (MessageStore.getMessages(channelId) as any)?.toArray?.() ?? [];
@@ -61,7 +61,9 @@ function addAfter(message: Message) {
     openAddMessage({
         channelId,
         authorId: message.author?.id,
-        sentAt: at + Math.min(60_000, Math.max(1_000, Math.floor(gap / 2)))
+        sentAt: at + Math.min(60_000, Math.max(1_000, Math.floor(gap / 2))),
+        replyTo: message,
+        reply
     });
 }
 
@@ -72,6 +74,18 @@ const messageCtx: NavContextMenuPatchCallback = (children, { message }: { messag
     if (!message || !settings.store.messageMenu) return;
 
     const channelId = message.channel_id;
+
+    // A reply to this one - real or fake - that only you see. Discord's own Reply sends one.
+    place(children, 41,
+        <Menu.MenuItem
+            id="vc-cfm-reply"
+            key="vc-cfm-reply"
+            label="Fake Reply"
+            icon={ReplyIcon}
+            leadingAccessory={{ type: "icon", icon: ReplyIcon }}
+            action={() => addAfter(message, true)}
+        />
+    );
 
     // Taking one back is offered where it is: on the message itself, which is the only place
     // somebody looking at it would think to ask.
@@ -138,8 +152,8 @@ const messageCtx: NavContextMenuPatchCallback = (children, { message }: { messag
             label="Add Fake Message"
             icon={ChatAddIcon}
             leadingAccessory={{ type: "icon", icon: ChatAddIcon }}
-            // Seeded from the message underneath: the same person, just after it. Most
-            // invented messages are a reply to something, so that is the cheaper default.
+            // Seeded from the message underneath: the same person, just after it. The window can
+            // make it a reply to that message too.
             action={() => addAfter(message)}
         />
     );
@@ -217,6 +231,7 @@ export default definePlugin({
             title="Add messages nobody sent"
             steps={[
                 <>Right-click a message and choose <strong>Add Fake Message</strong>, or hold Ctrl over it and press its button, or right-click a DM or channel and choose <strong>Add Fake Message</strong>.</>,
+                <>Right-click a message and choose <strong>Fake Reply</strong> for a reply to it, with the line above showing what it answers.</>,
                 <>Right-click a fake message for <strong>Edit Fake Message</strong>, <strong>Forward</strong> and <strong>Remove Fake Message</strong>. Editing needs Inspect Messages on.</>,
                 <>Discord's own Edit and Delete work on it too. A reply to it is sent as a normal message.</>
             ]}

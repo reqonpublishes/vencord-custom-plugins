@@ -43,6 +43,22 @@ export interface FakeMessage {
         sentAt: number;
         files?: PickedFile[];
     };
+    /**
+     * A reply to another message in the same chat. What that one said is kept here, so the
+     * line above the reply still shows it after a restart, before Discord has loaded it.
+     */
+    reply?: Reply;
+}
+
+export interface Reply {
+    messageId: string;
+    authorId: string;
+    content: string;
+    sentAt: number;
+    /** a real message's own attachments, as Discord gave them */
+    attachments?: any[];
+    /** "@ On": the person replied to is mentioned, the way Discord's reply does by default */
+    ping?: boolean;
 }
 
 /** channelId -> the messages invented in it, oldest first */
@@ -234,6 +250,22 @@ export function clearAll() {
 
 // ---------------------------------------------------------------- putting one on screen
 
+/** Somebody as a message from Discord names them */
+function rawUser(id: string) {
+    const user: any = UserStore.getUser(id);
+    return user
+        ? {
+            id: user.id,
+            username: user.username,
+            global_name: user.globalName ?? null,
+            discriminator: user.discriminator ?? "0",
+            avatar: user.avatar ?? null,
+            bot: !!user.bot,
+            public_flags: user.publicFlags ?? 0
+        }
+        : { id, username: "unknown", global_name: null, discriminator: "0", avatar: null, bot: false, public_flags: 0 };
+}
+
 /**
  * The raw shape a message load carries.
  *
@@ -245,20 +277,8 @@ function rawMessage(one: FakeMessage) {
     // Nothing gets on screen without coming through here, so the guard always knows it first
     noteFake(one.id, () => removeMessage(one.channelId, one.id));
 
-    const author: any = UserStore.getUser(one.authorId);
     const me: any = UserStore.getCurrentUser();
-
-    const named = author
-        ? {
-            id: author.id,
-            username: author.username,
-            global_name: author.globalName ?? null,
-            discriminator: author.discriminator ?? "0",
-            avatar: author.avatar ?? null,
-            bot: !!author.bot,
-            public_flags: author.publicFlags ?? 0
-        }
-        : { id: one.authorId, username: "unknown", global_name: null, discriminator: "0", avatar: null, bot: false };
+    const named = rawUser(one.authorId);
 
     const raw = {
         id: one.id,
@@ -305,6 +325,43 @@ function rawMessage(one: FakeMessage) {
                 flags: 0
             }
         }];
+    }
+
+    // A reply, built the way one arrives from Discord: marked as a reply, pointing at the
+    // message, with that message inside it - so Discord never has to go and ask for it.
+    if (one.reply) {
+        const raw2: any = raw;
+        const reply = one.reply;
+        // the message replied to may be a fake one, which may have changed since
+        const fake = getFake(one.channelId, reply.messageId);
+        const authorId = fake?.authorId ?? reply.authorId;
+
+        raw2.type = 19;
+        raw2.message_reference = { type: 0, channel_id: one.channelId, message_id: reply.messageId, guild_id: raw.guild_id };
+        raw2.referenced_message = {
+            id: reply.messageId,
+            type: 0,
+            channel_id: one.channelId,
+            guild_id: raw.guild_id,
+            content: fake?.content ?? reply.content,
+            timestamp: new Date(fake?.sentAt ?? reply.sentAt).toISOString(),
+            edited_timestamp: null,
+            author: rawUser(authorId),
+            mentions: [],
+            mention_roles: [],
+            mention_everyone: false,
+            attachments: fake ? attachmentsFor(fake.files ?? [], undefined) : reply.attachments ?? [],
+            embeds: [],
+            pinned: false,
+            tts: false,
+            flags: 0
+        };
+
+        // "@ On" mentions them: the reply is highlighted for them, as Discord does
+        if (reply.ping && !raw.mentions.some((m: any) => m.id === authorId)) {
+            const { id, username, discriminator, avatar } = rawUser(authorId);
+            raw.mentions.push({ id, username, discriminator, avatar });
+        }
     }
 
     // If this one has been rewritten with Inspect Messages, it is handed over already
@@ -627,5 +684,31 @@ function show(channelId: string, list: FakeMessage[]) {
         placeIn(channelId, list, rawMessage);
     } catch (e) {
         logger.error("Could not add to a conversation that was already loaded", e);
+    }
+
+    const replies = list.filter(one => one.reply);
+    if (replies.length) tellReplies(channelId, replies);
+}
+
+/**
+ * Discord draws the line above a reply from a store of its own, filled only when messages
+ * load. Put straight into a chat, a reply would say its message could not be loaded until the
+ * chat loaded again - so the store is handed them the way a load would hand them, on this
+ * computer only. The load chosen is the one only that store and Discord's list of people read.
+ */
+function tellReplies(channelId: string, list: FakeMessage[]) {
+    try {
+        FluxDispatcher.dispatch({
+            type: "CONVERSATION_MESSAGES_FETCH_SUCCESS",
+            channelId,
+            conversationId: "vc-fake-replies",
+            requestId: "vc-fake-replies",
+            fullyHydrated: false,
+            messages: [],
+            messageReferences: list.map(rawMessage),
+            [SYNTHETIC]: true
+        } as any);
+    } catch (e) {
+        logger.error("Could not show what the replies answer", e);
     }
 }

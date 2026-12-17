@@ -1,0 +1,42 @@
+/*
+ * Ctrl gating. One rule, matched only against buttons this plugin tagged, so revealing
+ * them is a single class toggle on <body> with no React work.
+ */
+body:not(.vc-cfm-ctrl-down) .vc-cfm-ctrl-only {
+    display: none !important;
+}
+
+/* ---------------------------------------------------------------- the message a reply answers */
+
+.vc-cfm-reply {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin-top: 4px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.vc-cfm-reply svg {
+    flex: none;
+}
+
+.vc-cfm-reply img {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+}
+
+.vc-cfm-reply-name {
+    flex: none;
+    font-weight: 600;
+    color: var(--header-primary, var(--text-default));
+}
+
+.vc-cfm-reply-text {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}

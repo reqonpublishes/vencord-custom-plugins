@@ -93,7 +93,7 @@ export function AddedPanel() {
                             name,
                             image,
                             now: one.content || (one.forward ? "Forwarded: " + (one.forward.content || "a message") : <em>No text</em>),
-                            tags: [files ? plural(files, "file") : "", one.edited ? "edited" : "", one.forward ? "forward" : ""],
+                            tags: [files ? plural(files, "file") : "", one.edited ? "edited" : "", one.forward ? "forward" : "", one.reply ? "reply" : ""],
                             actions: (
                                 <>
                                     <RoundButton icon={JumpIcon} label="Go to Message" onClick={() => openChat(one.channelId, one.id)} />

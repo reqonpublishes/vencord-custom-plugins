@@ -5,13 +5,13 @@
  */
 
 import { FormSwitch } from "@components/FormSwitch";
-import { ModalAction, RenderModalProps } from "@vencord/discord-types";
+import { Message, ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { ChannelStore, Modal, openModal, TextArea, UserStore, useState } from "@webpack/common";
 
 import { DateField } from "./DateField";
 import { FilesField, PickedFile } from "./files";
-import { LockIcon, PersonIcon } from "./icons";
-import { addMessage, removeMessage } from "./store";
+import { LockIcon, PersonIcon, ReplyIcon } from "./icons";
+import { addMessage, isFake, removeMessage, Reply } from "./store";
 import { cl } from "./ui";
 import { remember } from "./undo";
 
@@ -85,6 +85,38 @@ export interface Seed {
     authorId?: string;
     /** the moment it should sit at, when there is one worth starting from */
     sentAt?: number;
+    /** the message it was opened on, which it can be a reply to */
+    replyTo?: Message;
+    /** whether it starts as a reply to that message - Fake Reply, rather than Add */
+    reply?: boolean;
+}
+
+/** What is kept of the message replied to: enough to draw the line above the reply */
+function replyOf(message: Message, ping: boolean): Reply {
+    const fake = isFake(message.channel_id, message.id);
+    return {
+        messageId: message.id,
+        authorId: message.author?.id,
+        content: message.content ?? "",
+        sentAt: new Date(message.timestamp as any).getTime(),
+        // a fake one's files are read from it each time; a real one's are Discord's own
+        attachments: !fake && message.attachments?.length ? message.attachments.map((one: any) => ({ ...one })) : undefined,
+        ping: ping || undefined
+    };
+}
+
+/** The message being replied to, the way Discord shows it above a reply */
+function ReplyingTo({ message }: { message: Message; }) {
+    const user: any = UserStore.getUser(message.author?.id) ?? message.author;
+    const text = message.content || (message.attachments?.length ? "Click to see attachment" : "a message");
+    return (
+        <div className={cl("reply")}>
+            <ReplyIcon height={16} width={16} />
+            {user?.getAvatarURL && <img src={user.getAvatarURL(undefined, 32)} alt="" />}
+            <span className={cl("reply-name")}>{user?.globalName ?? user?.username ?? "Unknown user"}</span>
+            <span className={cl("reply-text")}>{text}</span>
+        </div>
+    );
 }
 
 function AddMessageModal({ rootProps, seed }: { rootProps: RenderModalProps; seed: Seed; }) {
@@ -97,7 +129,12 @@ function AddMessageModal({ rootProps, seed }: { rootProps: RenderModalProps; see
         [seed.authorId, ...(channel?.recipients ?? []), me?.id].filter(Boolean)
     )].slice(0, MOST_PEOPLE);
 
-    const [authorId, setAuthorId] = useState(seed.authorId ?? people[0] ?? me?.id ?? "");
+    // A reply is usually the other side answering: to your message it is from them, to theirs
+    // it is from you
+    const answerer = seed.replyTo?.author?.id === me?.id ? people.find(id => id !== me?.id) : me?.id;
+    const [authorId, setAuthorId] = useState((seed.reply ? answerer : seed.authorId) ?? people[0] ?? me?.id ?? "");
+    const [replying, setReplying] = useState(!!seed.reply && !!seed.replyTo);
+    const [ping, setPing] = useState(true);
     const [other, setOther] = useState(false);
     const [content, setContent] = useState("");
     const [files, setFiles] = useState<PickedFile[]>([]);
@@ -126,7 +163,8 @@ function AddMessageModal({ rootProps, seed }: { rootProps: RenderModalProps; see
             sentAt: when.getTime(),
             edited: edited || undefined,
             highlight: highlight || undefined,
-            files: files.length ? files : undefined
+            files: files.length ? files : undefined,
+            reply: replying && seed.replyTo ? replyOf(seed.replyTo, ping) : undefined
         });
         remember("Add Fake Message", () => removeMessage(made.channelId, made.id));
 
@@ -134,7 +172,7 @@ function AddMessageModal({ rootProps, seed }: { rootProps: RenderModalProps; see
     };
 
     const actions: ModalAction[] = [
-        { text: "Add Message", variant: "primary", onClick: add },
+        { text: replying ? "Add Reply" : "Add Message", variant: "primary", onClick: add },
         { text: "Cancel", variant: "secondary", onClick: rootProps.onClose }
     ];
 
@@ -142,10 +180,39 @@ function AddMessageModal({ rootProps, seed }: { rootProps: RenderModalProps; see
         <Modal
             {...rootProps}
             size="md"
-            title="Add Fake Message"
+            title={replying ? "Fake Reply" : "Add Fake Message"}
             notice={error ? { message: error, type: "critical" } : undefined}
             actions={actions}
         >
+            {seed.replyTo && (
+                <section className={cl("section")}>
+                    <h3 className={cl("label")}>Reply</h3>
+                    <div className={cl("card")}>
+                        <FormSwitch
+                            className={cl("switch")}
+                            title="Reply to this message"
+                            description={<ReplyingTo message={seed.replyTo} />}
+                            value={replying}
+                            onChange={setReplying}
+                            hideBorder
+                        />
+                        {replying && (
+                            <>
+                                <div className={cl("divider")} />
+                                <FormSwitch
+                                    className={cl("switch")}
+                                    title="Mention them"
+                                    description={"Discord's \"@ On\": the reply mentions who it answers"}
+                                    value={ping}
+                                    onChange={setPing}
+                                    hideBorder
+                                />
+                            </>
+                        )}
+                    </div>
+                </section>
+            )}
+
             <section className={cl("section")}>
                 <h3 className={cl("label")}>From</h3>
                 <div className={cl("choices")}>
