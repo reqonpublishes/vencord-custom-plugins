@@ -303,7 +303,7 @@ function ShareOptions() {
             </div>
 
             <ShareSwitch name="streamerMode" label="Also when Streamer Mode is on" detail="Counts Streamer Mode as sharing." />
-            <ShareSwitch name="shareHideNew" label="Hide anything new" detail="Hides anything that arrives while you share." />
+            <ShareSwitch name="shareHideNew" label="Hide new DMs and friends" detail="Hides any that arrive while you share." />
             <ShareSwitch name="shareHideMenus" label="Hide plugin buttons" detail="Ctrl still shows them." />
             <ShareSwitch name="shareHidePage" label="Hide this page" detail="Takes this page out of the sidebar." />
             <ShareSwitch name="sharePlain" label="Look like plain Discord" detail="Hides Vencord and every other plugin." />

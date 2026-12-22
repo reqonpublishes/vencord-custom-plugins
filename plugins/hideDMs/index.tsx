@@ -102,13 +102,15 @@ const onMessage = (action: any) => noteMessage(action?.channelId, action?.messag
 /** Which conversations were in the list the last time the plugin was on */
 const known = knownList("HideDMs_Known", listNow, isHidden);
 
-/** Screen Share Protection says the share is over: show what only the share hid */
-const onShareEnded = () => void setTimeout(() => alive && known.shareEnded(ids => ids.forEach(id => showChat(id))), 0);
+/** Show again conversations the share hid */
+const showFresh = (ids: string[]) => ids.forEach(id => showChat(id));
 
+/** Screen Share Protection says the share is over: show what only the share hid */
+const onShareEnded = () => void setTimeout(() => alive && known.shareEnded(showFresh), 0);
 
 /** Put away what turned up while the plugin could not see, if asked to, and take the list down */
 function catchUp() {
-    known.catchUp(!!settings.store.hideNew, hideFresh);
+    known.catchUp(!!settings.store.hideNew, hideFresh, showFresh);
 }
 
 /** The hiding-again booked by a reconnect, so switching off can call it off */

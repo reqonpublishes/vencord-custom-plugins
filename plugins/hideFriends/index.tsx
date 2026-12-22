@@ -95,7 +95,7 @@ const onShareEnded = () => void setTimeout(() => alive && known.shareEnded(showF
 
 /** Put away whoever turned up while the plugin could not see, if asked to, and take the list down */
 function catchUp() {
-    known.catchUp(!!settings.store.hideNew, hideFresh);
+    known.catchUp(!!settings.store.hideNew, hideFresh, showFresh);
 }
 
 /** The saying-again booked by a reconnect, so switching off can call it off */

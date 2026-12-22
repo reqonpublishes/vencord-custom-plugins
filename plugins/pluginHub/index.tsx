@@ -63,8 +63,8 @@ export const settings = definePluginSettings({
     shareHideNew: {
         type: OptionType.BOOLEAN,
         hidden: true,
-        displayName: "Hide anything new",
-        description: "New friends, DMs and servers stay hidden until the share ends.",
+        displayName: "Hide new DMs and friends",
+        description: "New friends and DMs stay hidden until the share ends.",
         default: true,
         onChange: () => refresh()
     },

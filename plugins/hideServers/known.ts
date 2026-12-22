@@ -19,8 +19,11 @@ import { tryUntil } from "./saved";
  *
  * `current` gives the list as it stands, or null while Discord has not loaded it yet: taking
  * down an empty list before it has loaded would make everything look new afterwards.
+ *
+ * `shareHides` is false for a list only you add to: a server is there because you joined it, so
+ * a share has nothing to hide there.
  */
-export function knownList(key: string, current: () => string[] | null, stillHidden: (id: string) => boolean) {
+export function knownList(key: string, current: () => string[] | null, stillHidden: (id: string) => boolean, shareHides = true) {
     const logger = new Logger(key.split("_")[0]);
 
     let known: Set<string> | null = null;
@@ -40,7 +43,17 @@ export function knownList(key: string, current: () => string[] | null, stillHidd
 
     // Hidden only because the screen was being shared, not because you asked for new ones to
     // be. Handed back when the plugin goes off, so a share leaves the lists as it found them.
+    // Kept on disk as well: the hidden list is, so after a reload in the middle of a share
+    // these would otherwise look like ones you hid yourself, and stay hidden for good.
     let lent: string[] = [];
+    const lentKey = key + "_Lent";
+
+    // Nothing about a share was ever saved here: the last version did not write it down
+    let unsaved = false;
+
+    const saveLent = () => void set(lentKey, lent).catch(e => logger.error(`Could not save ${lentKey}`, e));
+
+    const sharing = () => shareHides && !!(window as any).vcShareHideNew;
 
     /**
      * Read what was taken down last time. Only once: after that, memory is the copy. A start
@@ -51,7 +64,10 @@ export function knownList(key: string, current: () => string[] | null, stillHidd
         loading ??= (async () => {
             await tryUntil(key, logger, () => true, async () => {
                 const stored = await get<string[]>(key);
+                const borrowed = await get<string[]>(lentKey);
                 if (Array.isArray(stored)) known = new Set(stored);
+                if (Array.isArray(borrowed)) lent = borrowed;
+                else unsaved = true;
             });
             ready = true;
         })();
@@ -79,6 +95,7 @@ export function knownList(key: string, current: () => string[] | null, stillHidd
         const borrowed = new Set(lent);
         known = new Set(now.filter(id => !borrowed.has(id)));
         set(key, [...known]).catch(e => logger.error(`Could not save ${key}`, e));
+        saveLent();
     }
 
     /** The same, once a run of changes has settled, so a burst of them is one write */
@@ -100,16 +117,27 @@ export function knownList(key: string, current: () => string[] | null, stillHidd
     /**
      * The plugin is on and the list is loaded: put away what is new, if asked to, and take
      * the list down. Does nothing while Discord has not loaded the list yet.
+     *
+     * With no share running, anything one hid before a reload is shown again.
      */
-    function catchUp(hideNew: boolean, hide: (ids: string[]) => string[]) {
+    function catchUp(hideNew: boolean, hide: (ids: string[]) => string[], show: (ids: string[]) => void) {
         if (!ready || !current()) return;
 
-        // Screen Share Protection says so on the window, so this works without it installed
-        const sharing = !!(window as any).vcShareHideNew;
+        // Left hidden by a share in the version before this was saved: hidden, and never
+        // counted as seen. Only looked for once, and only where a share no longer hides.
+        if (unsaved && !shareHides) lent = fresh().filter(stillHidden);
+        unsaved = false;
 
-        if (hideNew || sharing) {
+        // Screen Share Protection says so on the window, so this works without it installed
+        if (hideNew || sharing()) {
             const done = hide(fresh());
             if (!hideNew) lent.push(...done);
+        }
+
+        if (!sharing()) {
+            const back = lent.filter(stillHidden);
+            lent = [];
+            if (back.length) show(back);
         }
 
         remember();
@@ -133,6 +161,7 @@ export function knownList(key: string, current: () => string[] | null, stillHidd
 
         forget(lent);
         lent = [];
+        saveLent();
     }
 
     /**
@@ -147,7 +176,7 @@ export function knownList(key: string, current: () => string[] | null, stillHidd
     function arrived(hide: (ids: string[]) => string[]) {
         if (!seen) return;
 
-        if (!(window as any).vcShareHideNew) {
+        if (!sharing()) {
             rememberSoon();
             return;
         }
@@ -175,8 +204,11 @@ export function knownList(key: string, current: () => string[] | null, stillHidd
      * keeps running, so it is told instead - or they would stay hidden for good.
      */
     function shareEnded(show: (ids: string[]) => void) {
+        if (!lent.length) return;
+
         const ids = lent.filter(stillHidden);
         lent = [];
+        saveLent();
         if (!ids.length) return;
 
         show(ids);

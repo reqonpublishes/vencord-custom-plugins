@@ -381,12 +381,12 @@ test("Known lists: a reconnect before the list is read does not count new as see
     const known = knownList("HideDMs_Known", () => ["1", "2"], () => true);
 
     const loading = known.load();
-    known.catchUp(true, hide);
+    known.catchUp(true, hide, () => { });
     assert.equal(disk.writes, 0);
 
     open();
     await loading;
-    known.catchUp(true, hide);
+    known.catchUp(true, hide, () => { });
     assert.deepEqual(hidden, ["2"]);
 });
 
@@ -401,7 +401,7 @@ test("Known lists: a DM the share hid and you opened is not hidden again when it
     const known = knownList("HideDMs_Known", () => list, id => hiddenNow.has(id));
 
     await known.load();
-    known.catchUp(false, hide);
+    known.catchUp(false, hide, () => { });
 
     // somebody new messages you mid-share: hidden
     list = ["1", "2"];
@@ -417,6 +417,49 @@ test("Known lists: a DM the share hid and you opened is not hidden again when it
     list = ["1", "2", "3"];
     known.arrived(hide);
     assert.ok(hiddenNow.has("3"));
+});
+
+test("Known lists: what a share hid is shown again after a reload in the middle of it", async () => {
+    const disk = fakeDisk({ HideDMs_Known: ["1"] });
+    const hiddenNow = new Set();
+    const hide = ids => (ids.forEach(id => hiddenNow.add(id)), ids);
+    const show = ids => ids.forEach(id => hiddenNow.delete(id));
+    const run = async sharing => {
+        const { knownList } = await loadPlugin("hideDMs/known.ts", { modules: { "@api/DataStore": disk }, globals: { window: { vcShareHideNew: sharing } } });
+        const known = knownList("HideDMs_Known", () => ["1", "2", "3"], id => hiddenNow.has(id));
+        await known.load();
+        known.catchUp(false, hide, show);
+        await wait(5);
+    };
+
+    disk.data.set("HideDMs_Known", ["1", "3"]);
+    hiddenNow.add("3"); // hidden by hand
+    await run(true);
+    assert.deepEqual([...hiddenNow], ["3", "2"]);
+    await run(true);
+    assert.deepEqual([...hiddenNow], ["3", "2"], "still sharing: still hidden");
+    await run(false);
+    assert.deepEqual([...hiddenNow], ["3"]);
+});
+
+test("Known lists: a server joined during a share is not hidden, and one hidden before comes back", async () => {
+    // 2 was hidden by you; 3 by a share, before this was written down
+    const disk = fakeDisk({ HideServers_Known: ["1", "2"] });
+    const { knownList } = await loadPlugin("hideServers/known.ts", { modules: { "@api/DataStore": disk }, globals: { window: { vcShareHideNew: true } } });
+
+    let list = ["1", "2", "3"];
+    const hiddenNow = new Set(["2", "3"]);
+    const hide = ids => (ids.forEach(id => hiddenNow.add(id)), ids);
+    const known = knownList("HideServers_Known", () => list, id => hiddenNow.has(id), false);
+
+    await known.load();
+    known.catchUp(false, hide, ids => ids.forEach(id => hiddenNow.delete(id)));
+    assert.deepEqual([...hiddenNow], ["2"]);
+
+    list = ["1", "2", "3", "4"];
+    known.arrived(hide);
+    assert.deepEqual([...hiddenNow], ["2"]);
+    known.leave();
 });
 
 test("Hide Servers: the quick switcher loses hidden servers, and headings left with nothing", async () => {

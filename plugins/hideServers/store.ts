@@ -331,12 +331,6 @@ export function hideFresh(ids: string[]): string[] {
     return done;
 }
 
-/** Take servers off the list again. Only once the bar is showing everything */
-export function forgetFresh(ids: string[]) {
-    for (const id of ids) hidden.delete(id);
-    save();
-}
-
 /** Called after the list changed underneath - a fetch from the shelf, say */
 export async function reload() {
     invalidate();

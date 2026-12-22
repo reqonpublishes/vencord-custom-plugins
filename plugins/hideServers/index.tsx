@@ -18,7 +18,7 @@ import { knownList } from "./known";
 import { place } from "./menu";
 import { unwatchMutuals, watchMutuals } from "./mutuals";
 import { settings } from "./settings";
-import { count, forgetFresh, hideFresh, hideServer, invalidate, isHidden, isLoaded, listNow, load, problem, showServer, start, stop } from "./store";
+import { count, hideFresh, hideServer, invalidate, isHidden, isLoaded, listNow, load, problem, showServer, start, stop } from "./store";
 import { leaveOutHidden, setSwitcher } from "./switcher";
 import { About } from "./ui";
 import { done } from "./undo";
@@ -74,16 +74,15 @@ let alive = false;
  */
 let runs = 0;
 
-/** Which servers you were in the last time the plugin was on */
-const known = knownList("HideServers_Known", listNow, isHidden);
-
-/** Screen Share Protection says the share is over: show what only the share hid */
-const onShareEnded = () => void setTimeout(() => alive && known.shareEnded(ids => ids.forEach(id => showServer(id))), 0);
-
+/**
+ * Which servers you were in the last time the plugin was on. A share hides none of them: a
+ * server is only new because you just joined it, and it going missing looks like a bug.
+ */
+const known = knownList("HideServers_Known", listNow, isHidden, false);
 
 /** Put away what was joined while the plugin could not see, if asked to, and take the list down */
 function catchUp() {
-    known.catchUp(!!settings.store.hideNew, hideFresh);
+    known.catchUp(!!settings.store.hideNew, hideFresh, ids => ids.forEach(id => showServer(id)));
 }
 
 /** The catching up booked by a reconnect, so switching off can call it off */
@@ -108,10 +107,6 @@ const afterConnect = () => {
 };
 
 /**
- * A server joined or left while the plugin is on: seen, so not new next time - or, while the
- * screen is shared, a server joined live, hidden until the share ends.
- */
-/**
  * Showing everything hidden for a moment, with the plugin left on: its menus still work, and
  * anything hidden meanwhile goes on the list and out of sight once this ends. Never kept past a
  * restart or a stop, so it cannot be forgotten on.
@@ -130,6 +125,7 @@ function peek(next: boolean) {
     }
 }
 
+/** A server joined or left while the plugin is on: seen, so not new next time */
 const onListChange = () => void setTimeout(() => alive && known.arrived(hideFresh), 0);
 
 migratePluginSettings("HideServers", "CustomPluginHideServers");
@@ -218,7 +214,6 @@ export default definePlugin({
         watchMutuals();
         FluxDispatcher.subscribe("CONNECTION_OPEN", afterConnect);
         FluxDispatcher.subscribe("GUILD_CREATE", onListChange);
-        window.addEventListener("vc-share-ended", onShareEnded);
         FluxDispatcher.subscribe("GUILD_DELETE", onListChange);
 
         await known.load();
@@ -233,13 +228,11 @@ export default definePlugin({
         known.leave();
         FluxDispatcher.unsubscribe("CONNECTION_OPEN", afterConnect);
         FluxDispatcher.unsubscribe("GUILD_CREATE", onListChange);
-        window.removeEventListener("vc-share-ended", onShareEnded);
         FluxDispatcher.unsubscribe("GUILD_DELETE", onListChange);
         unwatchMutuals();
         // The bar goes back to how Discord has it; the list of what was hidden is kept.
         stop();
         stopChannels();
         setSwitcher(false);
-        known.giveBack(forgetFresh);
     }
 });
