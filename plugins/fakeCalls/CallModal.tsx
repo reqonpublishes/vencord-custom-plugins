@@ -84,7 +84,7 @@ function CallModal({ rootProps, seed: { channelId, by, was: stored, ...seed } }:
     return (
         <Window
             {...rootProps}
-            size="md"
+            size="lg"
             title={was ? "Edit Fake Call" : "Add Fake Call"}
             actions={[
                 { text: was ? "Save" : "Add", variant: "primary", onClick: save },

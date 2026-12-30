@@ -14,7 +14,7 @@ import { cl, flip } from "./parts";
 import { opens } from "./Window";
 
 interface TileProps {
-    /** Whose drawing it has */
+    /** Whose picture it has */
     art: string;
     name: string;
     text?: ReactNode;
@@ -28,7 +28,7 @@ interface TileProps {
     open?(): void;
 }
 
-/** Something to switch, with a drawing of what it does. That is without color while it is off */
+/** Something to switch, with a picture of what it does. */
 export function Tile({ art, name, text, problem, on, disabled, size, onFlip, open, ...hover }: TileProps) {
     const id = React.useId();
 

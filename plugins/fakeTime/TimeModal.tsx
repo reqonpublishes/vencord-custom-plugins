@@ -74,7 +74,7 @@ function TimeModal({ rootProps, channelId, part }: { rootProps: RenderModalProps
     return (
         <Window
             {...rootProps}
-            size="md"
+            size="lg"
             title="Fake Time"
             subtitle={[placeOf(channelId).name, whichPart({ ...part, first, last })].filter(Boolean).join(" · ")}
             actions={actions}
@@ -82,7 +82,7 @@ function TimeModal({ rootProps, channelId, part }: { rootProps: RenderModalProps
             <Stage>
                 <div className={cl("clocks")}>
                     <Clock label="Real time" at={real} />
-                    <GoIcon size="md" />
+                    <GoIcon size="lg" />
                     <Clock label="Shows as" at={real + shift} lit />
                 </div>
             </Stage>

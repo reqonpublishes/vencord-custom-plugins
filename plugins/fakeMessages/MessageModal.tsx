@@ -93,7 +93,7 @@ function MessageModal({ rootProps, seed: { channelId, from, reply, was: stored, 
     return (
         <Window
             {...rootProps}
-            size="md"
+            size="lg"
             title={was ? "Edit Fake Message" : reply ? "Fake Reply" : "Add Fake Message"}
             notice={error ? { message: error, type: "critical" } : undefined}
             actions={[

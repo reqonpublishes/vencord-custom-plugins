@@ -60,7 +60,7 @@ export interface Item {
     more?: { text: string; icon: IconComponent; run(): void; };
 }
 
-/** Somebody or somewhere as a card, with their own picture out of focus behind them */
+/** Somebody or somewhere as a card */
 export const Card = ({ name, detail, image, icon, square, mark, open, children }: Omit<Item, "id" | "more"> & { children?: ReactNode; }) => (
     <div
         className={cl("card", open ? "card-click" : "")}
@@ -71,7 +71,6 @@ export const Card = ({ name, detail, image, icon, square, mark, open, children }
             onKeyDown: (event: any) => event.key === "Enter" && event.target === event.currentTarget && open()
         }}
     >
-        {image && <img className={cl("card-back")} src={image} alt="" aria-hidden />}
         <div className={cl("card-face")}>
             <Face name={name} image={image} icon={icon} square={square} />
             {mark}

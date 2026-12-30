@@ -14,7 +14,7 @@ interface Props<T extends Made> {
     list: MadeList<T>;
     /** What one is: "fake message" */
     noun: string;
-    /** The plugin, for its drawing */
+    /** The plugin, for its picture */
     art: string;
     /** How to add one, for when there are none */
     how: string;

@@ -1,4 +1,4 @@
-/* ---------------------------------------------------------------- an icon on a tile */
+/* ---------------------------------------------------------------- an icon in its color */
 
 .vc-cp-mark {
     --tone: var(--vc-cp-ring);
@@ -7,17 +7,12 @@
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--tone) 20%, transparent);
     color: var(--tone);
 }
 
 .vc-cp-mark-small {
     width: 20px;
     height: 20px;
-    border-radius: 6px;
 }
 
 .vc-cp-tone-good { --tone: #35c272; }
@@ -29,7 +24,7 @@
 
 .vc-cp-choices {
     display: grid;
-    gap: 8px;
+    gap: 12px;
 }
 
 .vc-cp-choice {
@@ -37,7 +32,7 @@
     flex-direction: column;
     gap: 8px;
     align-items: center;
-    padding: 12px 8px;
+    padding: 16px 8px;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md, 12px);
     background: var(--background-mod-subtle);
@@ -68,14 +63,14 @@
 .vc-cp-search-faces {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
 }
 
 .vc-cp-faces {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 4px;
-    min-height: 88px;
+    gap: 8px 4px;
+    min-height: 104px;
 }
 
 .vc-cp-faces > .vc-cp-hint {
@@ -113,12 +108,12 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 48px;
-    height: 48px;
+    width: 60px;
+    height: 60px;
     border-radius: 50%;
     background: var(--background-mod-normal);
     color: var(--icon-default);
-    font-size: 18px;
+    font-size: 22px;
     font-weight: 600;
     transition: transform .15s ease;
 }
@@ -135,7 +130,7 @@
 }
 
 .vc-cp-pick-square .vc-cp-pick-face {
-    border-radius: 14px;
+    border-radius: 18px;
 }
 
 .vc-cp-pick-on .vc-cp-pick-face {
@@ -159,9 +154,9 @@
 .vc-cp-pick-name {
     overflow: hidden;
     max-width: 100%;
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 500;
-    line-height: 16px;
+    line-height: 18px;
     text-overflow: ellipsis;
     white-space: nowrap;
 }

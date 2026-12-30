@@ -8,11 +8,11 @@ import { OptionType } from "@utils/types";
 import { RenderModalProps } from "@vencord/discord-types";
 import { openModal } from "@webpack/common";
 
-import { SelectRow, SwitchRow } from "../../_shared/native";
+import { Button, SelectRow, SwitchRow } from "../../_shared/native";
 import { Window } from "../../_shared/Window";
-import { Entry, pluginOf } from "../hub";
+import { Entry, isOn, isWaiting, pluginOf } from "../hub";
 import { openList } from "../sidebar";
-import { cl } from "./parts";
+import { cl, flip, useUpdate } from "./parts";
 
 /** The options of a plugin there is something to see of, by name */
 const optionsOf = (plugin: string): [name: string, option: any][] => Object.entries<any>(pluginOf(plugin).settings?.def ?? {})
@@ -33,10 +33,33 @@ function Option({ settings, name, option }: { settings: any; name: string; optio
     return <SwitchRow {...props} checked={value} />;
 }
 
+/** While a plugin is off nothing in its window does anything, so that is said there, with a way to turn it on */
+function TurnedOff({ entry }: { entry: Entry; }) {
+    const update = useUpdate();
+    const waiting = isWaiting(entry.plugin);
+    if (isOn(entry.plugin)) return null;
+
+    return (
+        <div className={cl("turned-off")}>
+            <span>{waiting ? "Reload needed" : `${entry.label} is off`}</span>
+            <Button
+                text={waiting ? "Reload" : "Turn On"}
+                variant="primary"
+                onClick={() => {
+                    if (waiting) return location.reload();
+                    flip(entry, true);
+                    update();
+                }}
+            />
+        </div>
+    );
+}
+
 /** A plugin's list and options. How it is used is at the top */
-const PluginWindow = ({ rootProps, entry: { plugin, label, how } }: { rootProps: RenderModalProps; entry: Entry; }) => (
-    <Window {...rootProps} size="md" title={label} subtitle={how}>
+const PluginWindow = ({ rootProps, entry, entry: { plugin, label, how } }: { rootProps: RenderModalProps; entry: Entry; }) => (
+    <Window {...rootProps} size="lg" title={label} subtitle={how}>
         <div className={cl("options")}>
+            <TurnedOff entry={entry} />
             {optionsOf(plugin).map(([name, option]) => <Option key={name} settings={pluginOf(plugin).settings} name={name} option={option} />)}
         </div>
     </Window>

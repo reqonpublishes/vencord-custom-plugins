@@ -77,7 +77,7 @@ function WordsModal({ rootProps, channelId }: { rootProps: RenderModalProps; cha
     return (
         <Window
             {...rootProps}
-            size="md"
+            size="lg"
             title="Hide Words"
             subtitle="Hides every message with one of these words"
             actions={[

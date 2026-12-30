@@ -10,7 +10,7 @@ import type { ComponentProps } from "react";
 import { Art } from "./art";
 import { cl } from "./classes";
 
-/** Discord's window in the colors of these plugins. With `art` that plugin's drawing is at the top of it */
+/** Discord's window in the colors of these plugins. With `art` that plugin's picture is at the top of it */
 export const Window = ({ art, children, ...props }: ComponentProps<typeof Modal> & { art?: string; }) => (
     <Modal {...props}>
         <div className={cl("window")}>

@@ -1,7 +1,7 @@
 // Hide DMs and Quiet DMs in the real app
 import assert from "node:assert/strict";
 
-import { becomes, DM, live, stays, WINDOW } from "./app.mjs";
+import { becomes, DM, live, stays, WINDOW, YOU } from "./app.mjs";
 import { dmOf, message, person, world } from "./world.mjs";
 
 const ALL = ["Ada", "Benny", "Cleo", "Dan", "Eve", "Finn", "Gus", "Hana", "Group"];
@@ -125,6 +125,39 @@ live("DMs", {
         await becomes(app.dms, without("Cleo"));
         await app.share(false);
         await stays(app.dms, without("Cleo"));
+    },
+
+    async "Show Hidden is there in Streamer Mode, and not while you share your screen"(open) {
+        const app = await open();
+        await app.choose(DM, "Cleo", "Hide Options", "Hide DM");
+        await app.share(true);
+        await app.showHidden();
+        await becomes(app.dms, ALL);
+
+        // a share through Discord, with Streamer Mode already on
+        await app.run(() => {
+            const store = window.Vencord.Webpack.findStore("ApplicationStreamingStore");
+            store.getCurrentUserActiveStream = () => ({ streamType: "call" });
+            store.emitChange();
+        });
+        await becomes(app.dms, without("Cleo"));
+        await app.openMenu(YOU);
+        assert.ok(!(await app.menu()).includes("Show Hidden"));
+    },
+
+    async "the window hides and unhides with a click, and says when the plugin is off"(open) {
+        const app = await open();
+        const window = () => app.run(() => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings("vencord_additional_settings_panel"));
+        await app.plugin("HideDMs", false);
+        await window();
+        await app.click('[class*="vc-hub-tile-name"]', "Hide DMs");
+        await app.click(WINDOW + ' [aria-label="Hide Cleo"]');
+        await app.click(WINDOW + " button", "Turn On");
+        await becomes(app.dms, without("Cleo"));
+        await app.click(WINDOW + ' [aria-label="Hide Dan"]');
+        await becomes(app.dms, without("Cleo", "Dan"));
+        await app.click(WINDOW + ' [aria-label="Unhide Cleo"]');
+        await becomes(app.dms, without("Dan"));
     },
 
     async "switched off, the list is Discord's own again"(open) {

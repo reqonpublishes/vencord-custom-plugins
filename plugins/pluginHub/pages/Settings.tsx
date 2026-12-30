@@ -5,11 +5,12 @@
  */
 
 import { wrapTab } from "@components/settings/tabs/BaseTab";
+import { Tooltip } from "@webpack/common";
 
 import { askFirst } from "../../_shared/ask";
 import type { When } from "../../_shared/choices";
-import { Art } from "../../_shared/art";
-import { Theme, THEMES } from "../../_shared/look";
+import { CheckIcon } from "../../_shared/icons";
+import { Accent, ACCENTS } from "../../_shared/look";
 import { Button, Field, SelectRow, SwitchRow } from "../../_shared/native";
 import { say } from "../../_shared/say";
 import { Group } from "../../_shared/ui";
@@ -30,19 +31,28 @@ function reset() {
     if (failed.length) say(`Could not switch ${failed.join(", ")}`, "critical");
 }
 
-/** The colors to pick from, each as a drawing in them */
-function Themes() {
-    const { theme } = settings.use(["theme"]);
+/** The color of the switches and buttons */
+function Accents() {
+    const { accent } = settings.use(["accent"]);
 
     return (
-        <div className={cl("themes")} role="group" aria-label="Theme">
-            {Object.entries(THEMES).map(([id, { name, from, to, fill }]) => (
-                <button key={id} type="button" aria-pressed={id === theme} className={cl("theme", id === theme ? "theme-on" : "")} onClick={() => void (settings.store.theme = id as Theme)}>
-                    <span style={{ display: "contents", "--vc-cp-from": from, "--vc-cp-to": to, "--vc-cp-fill": fill } as any}>
-                        <Art of="FakeMessages" className={cl("theme-look")} />
-                    </span>
-                    {name}
-                </button>
+        <div className={cl("accents")} role="group" aria-label="Color">
+            {Object.entries(ACCENTS).map(([id, { name, color }]) => (
+                <Tooltip key={id} text={name}>
+                    {(props: any) => (
+                        <button
+                            {...props}
+                            type="button"
+                            aria-label={name}
+                            aria-pressed={id === accent}
+                            className={cl("accent")}
+                            style={{ background: color }}
+                            onClick={() => void (settings.store.accent = id as Accent)}
+                        >
+                            {id === accent && <CheckIcon size="sm" />}
+                        </button>
+                    )}
+                </Tooltip>
             ))}
         </div>
     );
@@ -55,9 +65,8 @@ function Settings() {
 
     return (
         <Page>
-            <Group title="Theme"><Themes /></Group>
-
             <Group title="General">
+                <Field label="Color" description="Switches and buttons in Reqord Settings" layout="horizontal"><Accents /></Field>
                 <SelectRow label="Right-click options" options={WHEN} value={menuButtons} onChange={when => void (store.menuButtons = when)} />
                 <SelectRow label="Message buttons" description="Above a message" options={WHEN} value={hoverButtons} onChange={when => void (store.hoverButtons = when)} />
                 <SwitchRow label="Undo" description="Ctrl+Z takes back your last hide or fake" checked={undo} onChange={on => void (store.undo = on)} />

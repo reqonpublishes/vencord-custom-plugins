@@ -13,9 +13,9 @@
     flex-direction: column;
     overflow: hidden;
     border: 1px solid var(--border-subtle);
-    border-radius: 16px;
+    border-radius: var(--radius-md, 12px);
     background: var(--card-background-default);
-    transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+    transition: border-color .15s ease;
 }
 
 .vc-hub-tile-wide {
@@ -31,23 +31,16 @@
 }
 
 .vc-hub-tile-click:hover {
-    border-color: var(--vc-cp-ring);
-    box-shadow: 0 6px 20px color-mix(in srgb, var(--vc-cp-to) 18%, transparent);
-    transform: translateY(-2px);
+    border-color: var(--border-strong);
 }
 
 .vc-hub-tile-art {
-    height: 104px;
+    height: 124px;
 }
 
 .vc-hub-tile-wide > .vc-hub-tile-art,
 .vc-hub-tile-full > .vc-hub-tile-art {
-    height: 128px;
-}
-
-/* Every other one a little more in the other color of the theme */
-.vc-hub-tile:nth-child(even) > .vc-hub-tile-art {
-    --vc-cp-wash: color-mix(in oklab, var(--vc-cp-from) 40%, var(--vc-cp-to));
+    height: 136px;
 }
 
 .vc-hub-tile-line {
@@ -91,16 +84,6 @@
     color: var(--text-feedback-warning);
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .vc-hub-tile {
-        transition: none;
-    }
-
-    .vc-hub-tile-click:hover {
-        transform: none;
-    }
-}
-
 /* ---------------------------------------------------------------- Messages */
 
 .vc-hub-off {
@@ -111,49 +94,27 @@
 
 /* ---------------------------------------------------------------- Settings */
 
-.vc-hub-themes {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
+.vc-hub-accents {
+    display: flex;
+    gap: 10px;
 }
 
-.vc-hub-theme {
+.vc-hub-accent {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
     align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
     padding: 0;
     border: 0;
-    background: none;
-    color: var(--text-default);
-    font: inherit;
-    font-size: 14px;
-    font-weight: 500;
+    border-radius: 50%;
+    color: #fff;
     cursor: pointer;
 }
 
-.vc-hub-theme-look {
-    width: 100%;
-    height: 84px;
-    border-radius: 14px;
-    transition: transform .15s ease;
-}
-
-.vc-hub-theme:hover .vc-hub-theme-look {
-    transform: scale(1.02);
-}
-
-.vc-hub-theme-on {
-    color: var(--text-strong);
-}
-
-.vc-hub-theme-on .vc-hub-theme-look {
-    box-shadow: 0 0 0 2px var(--background-base-low), 0 0 0 5px var(--vc-cp-ring);
-}
-
-.vc-hub-theme:focus-visible {
-    outline: 2px solid var(--vc-cp-ring);
-    outline-offset: 6px;
+.vc-hub-accent:focus-visible {
+    outline: 2px solid var(--text-strong);
+    outline-offset: 2px;
 }
 
 /* ---------------------------------------------------------------- a plugin's own window */
@@ -163,6 +124,20 @@
     flex-direction: column;
     gap: 24px;
     padding-bottom: 2px;
+}
+
+.vc-hub-turned-off {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 12px 12px 16px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md, 12px);
+    background: var(--background-mod-subtle);
+    color: var(--text-strong);
+    font-size: 16px;
+    font-weight: 500;
 }
 
 /* What is in it may have a distance of its own */

@@ -1,19 +1,16 @@
 /*
  * The colors of these plugins' own pages and windows. Discord's controls take theirs from variables,
- * so inside of ours they get the theme picked in Reqord Settings. look.ts sets the three it is made of.
+ * so inside of ours they get the color picked in Reqord Settings, which look.ts sets.
  */
 
 :root {
-    --vc-cp-from: #ff9a5a;
-    --vc-cp-to: #e8336d;
-    --vc-cp-fill: #d62a62;
+    --vc-cp-fill: #248046;
 }
 
 .vc-cp-look,
 [role="dialog"]:has(.vc-cp-window) {
-    --vc-cp-blend: linear-gradient(135deg, var(--vc-cp-from), var(--vc-cp-to));
-    --vc-cp-tint: color-mix(in srgb, var(--vc-cp-to) 16%, transparent);
-    --vc-cp-ring: color-mix(in srgb, var(--vc-cp-from) 45%, var(--vc-cp-to));
+    --vc-cp-tint: var(--background-mod-strong);
+    --vc-cp-ring: color-mix(in oklab, var(--vc-cp-fill) 62%, var(--text-strong));
 
     --control-primary-background-default: var(--vc-cp-fill);
     --control-primary-background-hover: color-mix(in srgb, var(--vc-cp-fill) 88%, #000);
@@ -32,10 +29,10 @@
     --togglebutton-background-selected-hover: var(--vc-cp-tint);
     --togglebutton-background-active: var(--vc-cp-tint);
     --togglebutton-border-selected: var(--vc-cp-ring);
-    --tabs-indicator-default: var(--vc-cp-ring);
+    --tabs-indicator-default: var(--text-strong);
     --input-border-active: var(--vc-cp-ring);
     --border-focus: var(--vc-cp-ring);
-    --text-brand: var(--vc-cp-ring);
+    --text-brand: var(--text-strong);
     --text-link: var(--vc-cp-ring);
     --icon-brand: var(--vc-cp-ring);
     --icon-link: var(--vc-cp-ring);
@@ -53,4 +50,11 @@
 /* Discord's switch works out its color by itself, and not from what is set here */
 :is(.vc-cp-look, .vc-cp-window) label:has(input:checked) > [data-mana-component="switch"] {
     background-color: var(--vc-cp-fill) !important;
+}
+
+/* Discord's selects keep an unseen copy of their list under them, which would make a window scroll.
+   The one that opens is above everything, so it is not cut off */
+.vc-cp-window {
+    position: relative;
+    overflow-y: clip;
 }

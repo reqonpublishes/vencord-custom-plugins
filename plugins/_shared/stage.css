@@ -5,9 +5,7 @@
     margin-bottom: 24px;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md, 12px);
-    background:
-        radial-gradient(70% 160% at 100% 0%, color-mix(in oklab, color-mix(in oklab, var(--vc-cp-from) 45%, var(--vc-cp-to)) 26%, transparent), transparent 80%),
-        color-mix(in oklab, var(--vc-cp-to) 10%, var(--background-base-lower));
+    background: var(--background-base-lowest);
 }
 
 .vc-cp-stage .vc-cp-face {
@@ -238,3 +236,5 @@
 .vc-cp-stage:last-child {
     margin-bottom: 0;
 }
+
+.vc-cp-clock-lit .vc-cp-clock-rim { stroke: var(--vc-cp-ring); }

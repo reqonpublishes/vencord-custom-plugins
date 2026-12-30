@@ -8,8 +8,8 @@ import definePlugin, { StartAt } from "@utils/types";
 
 import { onceStarted } from "../_shared/stores";
 import { applyOffList } from "./hub";
-import { isProtecting, onProtectionChange, raisedForShare, startProtection, stopProtection } from "./protect";
-import { ACCOUNT_MENU, endShowing, quickToggles } from "./quick";
+import { isProtecting, isSharing, onProtectionChange, raisedForShare, startProtection, stopProtection } from "./protect";
+import { ACCOUNT_MENU, endShowing, quickToggles, quickTogglesOnYou } from "./quick";
 import { sayChoices, settings } from "./settings";
 import { addSection, removeSection } from "./sidebar";
 
@@ -30,14 +30,21 @@ export default definePlugin({
     dependencies: ["AccountPanelServerProfile"],
 
     contextMenus: {
-        [ACCOUNT_MENU]: quickToggles
+        [ACCOUNT_MENU]: quickToggles,
+        "user-context": quickTogglesOnYou
     },
 
     start() {
         running = true;
         addSection();
         sayChoices();
-        unwatch = onProtectionChange(() => isProtecting() && endShowing());
+        let was = "";
+        unwatch = onProtectionChange(() => {
+            const now = isProtecting() ? isSharing() ? "share" : "streamer mode" : "";
+            // Not every time something is told: Show Hidden can be chosen in Streamer Mode
+            if (now && now !== was) endShowing();
+            was = now;
+        });
         startProtection();
         onceStarted(() => running && applyOffList(raisedForShare()));
     },

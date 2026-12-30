@@ -62,7 +62,7 @@ function ForwardModal({ rootProps, of }: { rootProps: RenderModalProps; of: NonN
     return (
         <Window
             {...rootProps}
-            size="md"
+            size="lg"
             title="Forward To"
             input={<SearchField value={query} onChange={setQuery} autoFocus />}
             actionBarInput={<TextInput placeholder="Add an optional message..." aria-label="Message" value={note} onChange={setNote} fullWidth />}

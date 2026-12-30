@@ -27,7 +27,7 @@ export interface Choice<T extends string = string> {
     tone?: Tone;
 }
 
-/** An icon on a tile in its color */
+/** An icon in its color */
 export const Mark = ({ icon: Icon, tone, small }: { icon: IconComponent; tone?: Tone; small?: boolean; }) =>
     <span className={cl("mark", tone ? `tone-${tone}` : "", small ? "mark-small" : "")}><Icon size={small ? "xxs" : "md"} /></span>;
 

@@ -6,321 +6,243 @@
 
 import "./art.css";
 
-import { React } from "@webpack/common";
+import { IconUtils } from "@webpack/common";
 import type { ReactNode } from "react";
 
 import { cl } from "./classes";
-import { BoltIcon, ChatIcon, EyeOffIcon, GavelIcon, IconComponent, MailIcon, PencilIcon, PersonAddIcon, PhoneIcon, PhoneOffIcon, RefreshIcon, StarIcon } from "./icons";
+import { BlockIcon, BookmarkIcon, ChatIcon, EyeOffIcon, FlagIcon, GavelIcon, IconComponent, MailIcon, PersonIcon, PhoneIcon, RefreshIcon, StarIcon } from "./icons";
+import { myId, personOf } from "./people";
 
 /**
- * A drawing for each plugin: a small piece of Discord, with what the plugin does to it in the colors
- * of the theme. They are drawn in 240 by 112, and what is around that is only background.
+ * A picture for each plugin, made of what it changes in Discord: a DM, a message, a badge. It is
+ * plain Discord while the plugin is off, and shows what that does as soon as it is on. The people
+ * in them are made up, with the pictures Discord gives to who has none, except for you.
  */
 
-/** Skin, shirt and backdrop of the people in them */
-const PEOPLE = [
-    ["#ffd9b8", "#ff7a59", "#3c4d8f"],
-    ["#c98d63", "#ffd166", "#17726d"],
-    ["#ffe3cd", "#7c5cff", "#d8587e"],
-    ["#8a5a3c", "#5ad1a4", "#6a47b8"],
-    ["#f3c39c", "#4aa8ff", "#c77721"]
-];
+// ---------------------------------------------------------------- pieces of Discord
 
-const Person = ({ who = 0, x, y, r }: { who?: number; x: number; y: number; r: number; }) => {
-    const id = React.useId();
-    const [skin, shirt, back] = PEOPLE[who % PEOPLE.length];
-    return (
-        <g transform={`translate(${x} ${y}) scale(${r / 20})`}>
-            <clipPath id={id}><circle r="20" /></clipPath>
-            <g clipPath={`url(#${id})`}>
-                <circle r="20" fill={back} />
-                <ellipse cy="21" rx="15" ry="12" fill={shirt} />
-                <circle cy="-2" r="8.5" fill={skin} />
-                <path d="M-9.5-2C-10-12-4-14 1-13 7-13 10-9 9.5-2 7-4 6-7 4-8 0-6-5-7-9.5-2Z" fill="#2b2230" />
-            </g>
-        </g>
-    );
-};
+const NAMES = { maya: "Maya", leo: "Leo", noah: "Noah", ivy: "Ivy" };
+type Who = keyof typeof NAMES | "you";
 
-/** Words, as a bar */
-const Words = ({ x, y, w, h = 6, strong }: { x: number; y: number; w: number; h?: number; strong?: boolean; }) =>
-    <rect x={x} y={y} width={w} height={h} rx={h / 2} className={strong ? "strong" : "words"} />;
+/** Accounts that are nobody's, each with another of Discord's own pictures */
+const IDS: Record<string, string> = { maya: String(1n << 22n), leo: String(2n << 22n), noah: String(3n << 22n), ivy: String(4n << 22n) };
 
-const Panel = ({ x, y, w, h, r = 12, className = "panel" }: { x: number; y: number; w: number; h: number; r?: number; className?: string; }) =>
-    <rect x={x} y={y} width={w} height={h} rx={r} className={className} />;
+const nameOf = (who: Who) => who === "you" ? personOf(myId()!, "You").name : NAMES[who];
+const imageOf = (who: Who) => who === "you" ? personOf(myId()!).image : IconUtils.getDefaultAvatarURL?.(IDS[who]);
 
-/** An icon by itself, or on a round button */
-const Sign = ({ icon: Icon, x, y, size = 16 }: { icon: IconComponent; x: number; y: number; size?: number; }) =>
-    <g transform={`translate(${x - size / 2} ${y - size / 2})`}><Icon width={size} height={size} /></g>;
-
-const Button = ({ icon, x, y, r = 14, className = "accent" }: { icon: IconComponent; x: number; y: number; r?: number; className?: string; }) => (
-    <g className="on">
-        <circle cx={x} cy={y} r={r} className={className} />
-        <Sign icon={icon} x={x} y={y} size={r * 1.15} />
-    </g>
+const Avatar = ({ who, online, big }: { who: Who; online?: boolean; big?: boolean; }) => (
+    <span className={cl("art-avatar", big ? "art-avatar-big" : "")}>
+        <img src={imageOf(who) ?? undefined} alt="" />
+        {online && <i />}
+    </span>
 );
 
-/** Where something would be */
-const Gone = ({ x, y, w, h, r = 8 }: { x: number; y: number; w: number; h: number; r?: number; }) => <Panel x={x} y={y} w={w} h={h} r={r} className="gone" />;
+/** What it says while the plugin is on, and while it is off */
+const Now = ({ on, off }: { on?: ReactNode; off?: ReactNode; }) => <>{on && <span className={cl("if-on")}>{on}</span>}{off && <span className={cl("if-off")}>{off}</span>}</>;
 
-/** Somebody's message */
-const Message = ({ who, x = 44, y, w }: { who: number; x?: number; y: number; w: number; }) => (
-    <>
-        <Person who={who} x={x + 11} y={y + 11} r={11} />
-        <Words x={x + 30} y={y + 2} w={34} strong />
-        <Words x={x + 30} y={y + 14} w={w} />
-    </>
+/** Struck out once the plugin is on, whatever it is */
+const Gone = ({ children, says = "Hidden" }: { children: ReactNode; says?: string; }) => (
+    <div className={cl("art-gone")}>
+        <div className={cl("art-gone-real")}>{children}</div>
+        <div className={cl("art-gone-now")}><EyeOffIcon size="xs" />{says}</div>
+    </div>
 );
 
-const Plus = ({ x, y, r = 11 }: { x: number; y: number; r?: number; }) => (
-    <g>
-        <circle cx={x} cy={y} r={r} className="accent" />
-        <path d={`M${x - r * .45} ${y}h${r * .9}M${x} ${y - r * .45}v${r * .9}`} className="line-on" />
-    </g>
+/** Only there once the plugin is on */
+const New = ({ children }: { children: ReactNode; }) => <div className={cl("art-new")}><div>{children}</div></div>;
+
+const Row = ({ who, detail, active, children }: { who: Who; detail?: ReactNode; active?: boolean; children?: ReactNode; }) => (
+    <div className={cl("art-row", active ? "art-row-active" : "")}>
+        <Avatar who={who} online />
+        <div className={cl("art-text")}><b>{nameOf(who)}</b>{detail && <small>{detail}</small>}</div>
+        {children}
+    </div>
 );
 
-const Badge = ({ x, y, says }: { x: number; y: number; says: string; }) => {
-    const w = 12 + says.length * 7;
-    return (
-        <g>
-            <rect x={x - w / 2 - 3} y={y - 13} width={w + 6} height={26} rx="13" className="ground" />
-            <rect x={x - w / 2} y={y - 10} width={w} height={20} rx="10" fill="#f23f43" />
-            <text x={x} y={y + 4.5} className="says">{says}</text>
-        </g>
-    );
-};
+const Message = ({ who, time, children }: { who: Who; time: ReactNode; children: ReactNode; }) => (
+    <div className={cl("art-message")}>
+        <Avatar who={who} />
+        <div className={cl("art-text")}><div><b>{nameOf(who)}</b><time>{time}</time></div><p>{children}</p></div>
+    </div>
+);
 
-const DRAWINGS: Record<string, () => ReactNode> = {
+const Nav = ({ icon: Icon, name, badge }: { icon: IconComponent; name: string; badge: [on: string, off: string]; }) => (
+    <div className={cl("art-row", "art-nav")}>
+        <Icon size="sm" />
+        <b>{name}</b>
+        <Now on={<em>{badge[0]}</em>} off={badge[1] && <em>{badge[1]}</em>} />
+    </div>
+);
+
+const Server = ({ children, back }: { children: string; back: string; }) => <span className={cl("art-server")} style={{ background: back }}>{children}</span>;
+
+const Entry = ({ icon: Icon, name, danger }: { icon: IconComponent; name: string; danger?: boolean; }) =>
+    <div className={cl("art-entry", danger ? "art-danger" : "")}>{name}<Icon size="xs" /></div>;
+
+const List = ({ children }: { children: ReactNode; }) => <div className={cl("art-list")}>{children}</div>;
+const Chat = ({ children }: { children: ReactNode; }) => <div className={cl("art-chat")}>{children}</div>;
+
+const CallBar = ({ children }: { children: ReactNode; }) => (
+    <div className={cl("art-box")}>
+        <span className={cl("art-phone")}><PhoneIcon size="xs" /></span>
+        <div className={cl("art-text")}>{children}</div>
+    </div>
+);
+
+// ---------------------------------------------------------------- one for each plugin
+
+const PICTURES: Record<string, () => ReactNode> = {
     InspectMessages: () => (
-        <>
-            <Panel x={30} y={24} w={180} h={64} />
-            <Person who={0} x={56} y={50} r={14} />
-            <Words x={80} y={38} w={44} strong />
-            <rect x={77} y={51} width={92} height={16} rx="4" className="soft" />
-            <rect x={80} y={56} width={84} height={6} rx="3" className="accent" />
-            <path d="M171 49v20" className="line" />
-            <Words x={80} y={74} w={56} />
-            <Button icon={PencilIcon} x={204} y={84} />
-        </>
+        <Chat>
+            <Message who="leo" time="9:41 PM"><Now on={<><s>see you at 6</s>see you at 8</>} off="see you at 6" /></Message>
+            <Message who="maya" time="9:42 PM">okay</Message>
+        </Chat>
     ),
 
     InspectProfiles: () => (
-        <>
-            <Panel x={78} y={10} w={84} h={112} />
-            <path d="M78 22a12 12 0 0 1 12-12h60a12 12 0 0 1 12 12v22H78Z" className="accent" />
-            <circle cx="101" cy="46" r="17" className="ground" />
-            <Person who={2} x={101} y={46} r={14} />
-            <Words x={88} y={70} w={46} strong h={7} />
-            <Words x={88} y={84} w={62} />
-            <Words x={88} y={96} w={40} />
-            {["#ff6b6b", "#ffd166", "#4ad6a7", "#5aa9ff"].map((color, i) => <circle key={color} cx={[42, 54, 190, 204][i]} cy={[38, 74, 34, 70][i]} r={[9, 6, 6, 9][i]} fill={color} />)}
-            <Sign icon={StarIcon} x={150} y={56} size={14} />
-        </>
+        <div className={cl("art-profile")}>
+            <div className={cl("art-banner")} />
+            <div className={cl("art-face")}><Avatar who="you" big online /></div>
+            <Now on={<div className={cl("art-badges")}><StarIcon size="xs" /><BookmarkIcon size="xs" /><FlagIcon size="xs" /></div>} />
+            <b>{nameOf("you")}</b>
+            <small><Now on="New name, picture and badges" off="Online" /></small>
+        </div>
     ),
 
     HideMessages: () => (
-        <>
-            <Message who={1} y={10} w={96} />
-            <Gone x={38} y={42} w={164} h={30} />
-            <Button icon={EyeOffIcon} x={120} y={57} r={12} />
-            <Message who={3} y={80} w={70} />
-        </>
+        <Chat>
+            <Message who="maya" time="9:40 PM">did you see it?</Message>
+            <Gone><Message who="leo" time="9:41 PM">don't tell anyone</Message></Gone>
+        </Chat>
     ),
 
-    HideDMs: () => (
-        <>
-            <Panel x={46} y={10} w={124} h={104} />
-            <Person who={0} x={66} y={29} r={10} /><Words x={84} y={26} w={56} strong />
-            <Gone x={54} y={46} w={108} h={26} />
-            <Person who={4} x={66} y={91} r={10} /><Words x={84} y={88} w={44} strong />
-            <g transform="rotate(5 160 60)">
-                <Panel x={92} y={42} w={112} h={30} r={8} className="card" />
-                <Person who={2} x={109} y={57} r={10} /><Words x={126} y={54} w={40} strong />
-            </g>
-            <Button icon={EyeOffIcon} x={204} y={52} r={13} />
-        </>
-    ),
+    HideDMs: () => <List><Row who="maya" /><Gone><Row who="leo" /></Gone><Row who="noah" /></List>,
 
     HideFriends: () => (
-        <>
-            <Person who={1} x={46} y={56} r={18} />
-            <Person who={3} x={82} y={56} r={18} />
-            <circle cx="123" cy="56" r="21" className="gone" />
-            <Button icon={EyeOffIcon} x={123} y={56} r={13} />
-            <Person who={0} x={164} y={56} r={18} />
-            <Person who={4} x={200} y={56} r={18} />
-        </>
+        <List>
+            <div className={cl("art-label")}>Online — <Now on="1" off="2" /></div>
+            <Gone><Row who="noah" detail="Online" /></Gone>
+            <Row who="ivy" detail="Online" />
+        </List>
     ),
 
     HideServers: () => (
-        <>
-            {["#5aa9ff", "", "#4ad6a7", "#ffb347"].map((color, i) => color
-                ? <g key={i}><rect x={28 + i * 48} y={36} width="40" height="40" rx="13" fill={color} /><path d={["M40 60c4-14 12-14 16 0", "", "M136 50h16M136 58h10M136 66h14", "M184 64l8-16 8 16Z"][i]} className="line-on" /></g>
-                : <Gone key={i} x={77} y={37} w={38} h={38} r={13} />)}
-            <Button icon={EyeOffIcon} x={96} y={56} r={12} />
-        </>
+        <div className={cl("art-servers")}>
+            <Server back="#3d7f63">GG</Server>
+            <Gone says=""><Server back="#8a4b4b">MC</Server></Gone>
+            <Server back="#4c6491">Art</Server>
+            <Server back="#7a6440">24</Server>
+        </div>
     ),
 
     HideCall: () => (
-        <>
-            <Panel x={34} y={20} w={172} h={72} />
-            <circle cx="98" cy="48" r="20" className="gone" /><circle cx="142" cy="48" r="20" className="gone" />
-            <g opacity=".35"><Person who={1} x={98} y={48} r={16} /><Person who={2} x={142} y={48} r={16} /></g>
-            <Button icon={PhoneOffIcon} x={120} y={86} r={15} />
-        </>
+        <List>
+            <Gone says="Call hidden"><div className={cl("art-calling")}><Avatar who="maya" big /><Avatar who="you" big /></div></Gone>
+        </List>
     ),
 
     FakeMessages: () => (
-        <>
-            <Message who={1} y={8} w={80} />
-            <Panel x={36} y={38} w={168} h={36} r={10} className="soft" />
-            <Person who={0} x={55} y={56} r={11} />
-            <rect x={74} y={47} width={34} height={6} rx="3" className="accent" />
-            <rect x={74} y={59} width={104} height={6} rx="3" className="accent" />
-            <Plus x={204} y={38} />
-            <Message who={1} y={84} w={58} />
-        </>
+        <Chat>
+            <Message who="maya" time="9:41 PM">who won?</Message>
+            <New><Message who="leo" time="9:42 PM">you did</Message></New>
+        </Chat>
     ),
 
     FakeFriends: () => (
-        <>
-            <path d="M62 56h36M142 56h36" className="dashes" />
-            <Person who={3} x={46} y={56} r={16} /><Person who={1} x={194} y={56} r={16} />
-            <circle cx="120" cy="56" r="33" className="accent" /><circle cx="120" cy="56" r="29" className="ground" />
-            <Person who={2} x={120} y={56} r={26} />
-            <Plus x={144} y={80} r={12} />
-        </>
+        <List>
+            <div className={cl("art-label")}>All friends — <Now on="2" off="1" /></div>
+            <New><Row who="noah" detail="Online" active><span className={cl("art-tag")}>Added</span></Row></New>
+            <Row who="maya" detail="Online" />
+        </List>
     ),
 
     FakeCalls: () => (
-        <>
-            <Panel x={30} y={30} w={180} h={52} />
-            <circle cx="60" cy="56" r="15" fill="#23a55a" />
-            <g className="on"><Sign icon={PhoneIcon} x={60} y={56} size={16} /></g>
-            <Words x={84} y={45} w={62} strong /><Words x={84} y={59} w={44} />
-            <Person who={0} x={170} y={56} r={12} /><Person who={3} x={188} y={56} r={12} />
-            <Plus x={208} y={32} />
-        </>
+        <Chat>
+            <Message who="maya" time="9:41 PM">call me</Message>
+            <New><CallBar><b>Maya started a call</b><small>Lasted 2 hours</small></CallBar></New>
+        </Chat>
     ),
 
     FakeTime: () => (
-        <>
-            <g opacity=".45"><circle cx="66" cy="58" r="27" className="panel" /><path d="M66 42v16l10 6" className="line-quiet" /></g>
-            <path d="M88 24c22-16 46-12 58 2" className="dashes" /><path d="m148 16 0 12-12-2" className="line" />
-            <circle cx="162" cy="62" r="36" className="accent" /><circle cx="162" cy="62" r="30" className="ground" />
-            {[0, 90, 180, 270].map(turn => <path key={turn} d="M162 36v4" transform={`rotate(${turn} 162 62)`} className="line-quiet" />)}
-            <path d="M162 62 148 50M162 62l14-10" className="line" /><circle cx="162" cy="62" r="3" className="accent" />
-        </>
+        <Chat>
+            <Message who="maya" time={<Now on="Yesterday at 2:15 AM" off="Today at 9:41 PM" />}>are you up?</Message>
+            <Message who="you" time={<Now on="Yesterday at 2:16 AM" off="Today at 9:42 PM" />}>yes</Message>
+        </Chat>
     ),
 
-    FakeNotifications: () => (
-        <>
-            <Panel x={40} y={26} w={68} h={68} r={18} /><Sign icon={PersonAddIcon} x={74} y={60} size={36} /><Badge x={106} y={30} says="99" />
-            <Panel x={136} y={26} w={68} h={68} r={18} /><Sign icon={MailIcon} x={170} y={60} size={36} /><Badge x={202} y={30} says="7" />
-        </>
-    ),
+    FakeNotifications: () => <List><Nav icon={PersonIcon} name="Friends" badge={["99", "1"]} /><Nav icon={MailIcon} name="Message Requests" badge={["7", ""]} /></List>,
 
     FakeMod: () => (
-        <>
-            <Panel x={24} y={34} w={76} h={50} r={10} /><Words x={36} y={46} w={40} strong /><Words x={36} y={58} w={52} /><Words x={36} y={70} w={32} />
-            <Panel x={140} y={34} w={76} h={50} r={10} /><Words x={164} y={46} w={40} strong /><Words x={164} y={58} w={40} /><Words x={164} y={70} w={28} />
-            <path d="M120 8 150 20v28c0 26-14 42-30 50-16-8-30-24-30-50V20Z" className="accent" />
-            <g className="on"><Sign icon={GavelIcon} x={120} y={50} size={34} /></g>
-        </>
+        <div className={cl("art-menu")}>
+            <Entry icon={BlockIcon} name="Block" danger />
+            <New><Entry icon={GavelIcon} name="Suspend Account" danger /><Entry icon={FlagIcon} name="Send for Review" /></New>
+        </div>
     ),
 
     Bookmarks: () => (
-        <>
-            <g transform="rotate(-6 80 60)"><Panel x={46} y={26} w={90} h={64} /><Person who={4} x={70} y={50} r={12} /></g>
-            <Panel x={84} y={20} w={112} h={76} className="card" />
-            <Person who={2} x={112} y={50} r={16} /><Words x={96} y={76} w={52} strong /><Words x={136} y={46} w={24} />
-            <path d="M166 14h20v38l-10-8-10 8Z" className="accent" />
-        </>
+        <List>
+            <div className={cl("art-tabs")}><span>Online</span><span>All</span><Now on={<strong>Bookmarked</strong>} /></div>
+            <Row who="ivy" detail="Online"><BookmarkIcon size="xs" className={cl("if-on")} /></Row>
+        </List>
     ),
 
     QuietDMs: () => (
-        <>
-            <Panel x={30} y={14} w={130} h={104} />
-            {[0, 1, 3].map((who, i) => <g key={who}><Person who={who} x={50} y={34 + i * 28} r={10} /><Words x={68} y={31 + i * 28} w={[54, 40, 48][i]} strong /></g>)}
-            <path d="M132 40h70a12 12 0 0 1 12 12v24a12 12 0 0 1-12 12h-52l-14 12V88a12 12 0 0 1-12-12V52a12 12 0 0 1 8-12Z" className="accent" />
-            <path d="M140 58h56M140 70h36" className="line-on" />
-        </>
+        <List>
+            <Row who="noah" detail="Online"><span className={cl("art-round")}><ChatIcon size="xs" /></span></Row>
+            <New><div className={cl("art-type")}>Message @Noah</div></New>
+        </List>
     ),
 
     CallLength: () => (
-        <>
-            <Panel x={36} y={30} w={168} h={52} r={26} />
-            <circle cx="62" cy="56" r="16" fill="#23a55a" /><g className="on"><Sign icon={PhoneIcon} x={62} y={56} size={17} /></g>
-            <text x="116" y="63" className="time">1:22:26</text>
-            {[10, 22, 14, 26, 12].map((h, i) => <rect key={i} x={158 + i * 7} y={56 - h / 2} width="4" height={h} rx="2" className="accent" />)}
-        </>
+        <div className={cl("art-box", "art-voice")}>
+            <div className={cl("art-text")}><b>Voice Connected</b><small><Now on="1h 22m 26s · " />Maya</small></div>
+            <PhoneIcon size="sm" />
+        </div>
     ),
 
-    QuickRestart: () => (
-        <>
-            <path d="M154 38A38 38 0 1 0 158 62" className="ring" /><path d="M160 20v22h-22" className="ring" />
-            <circle cx="120" cy="56" r="25" className="accent" /><g className="on"><Sign icon={BoltIcon} x={120} y={56} size={32} /></g>
-            <path d="M36 44h24M28 58h26M40 72h18" className="line-quiet" />
-        </>
-    ),
+    QuickRestart: () => <div className={cl("art-keys")}><kbd>Ctrl</kbd>+<kbd>R</kbd></div>,
 
     Performance: () => (
-        <>
-            <path d="M70 90a50 50 0 1 1 100 0" className="track" /><path d="M70 90a50 50 0 0 1 80-40" className="ring" />
-            <path d="m120 90 24-32" className="line-strong" /><circle cx="120" cy="90" r="7" className="accent" />
-        </>
+        <Chat>
+            <div className={cl("art-blocked")}>3 blocked messages</div>
+            <New><Message who="maya" time="9:41 PM">older messages load</Message></New>
+        </Chat>
     ),
 
     CloudSync: () => (
-        <>
-            <Panel x={30} y={22} w={96} h={62} r={8} className="card" /><Message who={0} x={42} y={34} w={34} /><Message who={1} x={42} y={60} w={24} /><path d="M66 96h24" className="line-quiet" />
-            <Panel x={172} y={16} w={44} h={82} r={10} className="card" /><Person who={0} x={194} y={38} r={9} /><Words x={182} y={56} w={24} strong /><Words x={182} y={68} w={24} /><Words x={182} y={80} w={16} />
-            <Button icon={RefreshIcon} x={149} y={56} r={16} />
-        </>
+        <div className={cl("art-sync")}>
+            <div className={cl("art-screen")}><Row who="maya" /><Row who="leo" /></div>
+            <RefreshIcon size="md" />
+            <div className={cl("art-screen", "art-mobile")}><Row who="maya" /><Row who="leo" /></div>
+        </div>
     ),
 
-    /** Every plugin at once */
+    /** All of Discord, with something of each in it */
     All: () => (
-        <>
-            <Panel x={14} y={12} w={212} h={112} className="card" />
-            <path d="M14 24a12 12 0 0 1 12-12h22v112H14Z" className="panel" />
-            {["#5aa9ff", "#ffb347", "#4ad6a7"].map((color, i) => <rect key={color} x="22" y={22 + i * 28} width="20" height="20" rx="7" fill={color} />)}
-            {[1, 2, 4].map((who, i) => <g key={who}><Person who={who} x={64} y={32 + i * 28} r={9} /><Words x={78} y={29 + i * 28} w={[28, 20, 26][i]} strong /></g>)}
-            <Message who={0} x={124} y={22} w={56} />
-            <rect x="118" y="50" width="98" height="30" rx="8" className="soft" /><Person who={2} x={134} y={65} r={10} /><rect x="152" y="56" width="30" height="6" rx="3" className="accent" /><rect x="152" y="67" width="54" height="6" rx="3" className="accent" />
-            <Message who={0} x={124} y={90} w={40} />
-        </>
+        <div className={cl("art-app")}>
+            <div className={cl("art-rail")}><Server back="#3d7f63">GG</Server><Server back="#4c6491">Art</Server><Server back="#7a6440">24</Server></div>
+            <div className={cl("art-side")}><Row who="maya" active /><Gone><Row who="leo" /></Gone><Row who="noah" /></div>
+            <Chat>
+                <Message who="maya" time={<Now on="2:15 AM" off="9:41 PM" />}><Now on={<><s>at 6</s>at 8</>} off="at 6" /></Message>
+                <Message who="you" time={<Now on="2:16 AM" off="9:42 PM" />}>okay</Message>
+            </Chat>
+        </div>
     ),
 
     ShareProtection: () => (
-        <>
-            <Panel x={58} y={10} w={124} h={78} r={10} className="card" /><path d="M98 100h44M120 88v12" className="line-quiet" />
-            <Message who={3} x={72} y={22} w={56} /><Message who={1} x={72} y={52} w={40} />
-            <path d="M182 34 208 44v22c0 22-12 34-26 40-14-6-26-18-26-40V44Z" className="accent" /><g className="on"><Sign icon={EyeOffIcon} x={182} y={70} size={26} /></g>
-        </>
+        <div className={cl("art-app", "art-shared")}>
+            <span className={cl("art-live")}>LIVE</span>
+            <div className={cl("art-side")}><Row who="maya" /><Gone><Row who="leo" /></Gone><Row who="noah" /></div>
+            <Chat>
+                <Message who="maya" time="9:41 PM">nice stream</Message>
+                <Gone><Message who="leo" time="9:42 PM">don't show this</Message></Gone>
+            </Chat>
+        </div>
     )
 };
 
-/** What stands in for a plugin that has none */
-const Spare = () => <><Panel x={70} y={20} w={100} h={72} /><Sign icon={ChatIcon} x={120} y={56} size={36} /></>;
-
-/** One of them, over the width of what it is in. Without color while `off` */
+/** One of them, over the width of what it is in */
 export function Art({ of, off, className = "" }: { of: string; off?: boolean; className?: string; }) {
-    const id = React.useId();
-    const Drawing = DRAWINGS[of] ?? Spare;
-
-    return (
-        <div className={cl("art", off ? "art-off" : "") + " " + className} aria-hidden>
-            <svg viewBox="0 0 240 112" style={{ "--vc-cp-paint": `url(#${id})` } as any}>
-                <defs>
-                    <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0" style={{ stopColor: "var(--vc-cp-from)" }} />
-                        <stop offset="1" style={{ stopColor: "var(--vc-cp-to)" }} />
-                    </linearGradient>
-                </defs>
-                <Drawing />
-            </svg>
-        </div>
-    );
+    const Picture = PICTURES[of];
+    return <div className={`${cl("art", off ? "art-off" : "art-on")} ${className}`} aria-hidden>{Picture && <Picture />}</div>;
 }
-

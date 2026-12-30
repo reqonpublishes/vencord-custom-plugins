@@ -40,11 +40,14 @@ export const isProtecting = () => raised !== null;
 /** What was switched on for the share running now, and nothing when there is none */
 export const raisedForShare = (): string[] => raised ?? [];
 
+/** Whether your screen is shared through Discord right now */
+export const isSharing = () => !!storeNamed("ApplicationStreamingStore")?.getCurrentUserActiveStream?.();
+
 /**
  * Whether somebody else can see this screen: it is shared through Discord, or Streamer Mode is on, which
  * Discord switches on by itself when it sees OBS or another recorder running.
  */
-const beingWatched = () => !!storeNamed("ApplicationStreamingStore")?.getCurrentUserActiveStream?.()
+const beingWatched = () => isSharing()
     || (chosen().streamerMode !== false && !!storeNamed("StreamerModeStore")?.enabled);
 
 /**
@@ -92,8 +95,20 @@ function settle() {
     tell();
 }
 
-/** Whether a share began or ended is looked at whenever Discord says anything about either */
-const look = () => void (check() && settle());
+/** Whether it was shared the last time that was looked at */
+let shared = false;
+
+/**
+ * Whether a share began or ended is looked at whenever Discord says anything about either. One that
+ * begins with Streamer Mode on switches nothing, as that has all been done, and is still told of.
+ */
+function look() {
+    const was = shared;
+    shared = isSharing();
+
+    if (check()) settle();
+    else if (was !== shared) tell();
+}
 
 /** What is chosen for a share changed */
 export function refresh() {

@@ -6,26 +6,19 @@
 
 import "./look.css";
 
-/** The colors of these plugins' pages and windows: two that blend, and one that white text reads on */
-export const THEMES = {
-    sunset: { name: "Sunset", from: "#ff9a5a", to: "#e8336d", fill: "#d62a62" },
-    ocean: { name: "Ocean", from: "#3fd0f5", to: "#3b62f6", fill: "#3459e6" },
-    forest: { name: "Forest", from: "#a5e36b", to: "#0f9f75", fill: "#0b7f5d" },
-    grape: { name: "Grape", from: "#d58bff", to: "#7140f2", fill: "#7140f2" },
-    candy: { name: "Candy", from: "#ffb3dc", to: "#f2459a", fill: "#cf2b7d" },
-    gold: { name: "Gold", from: "#ffdf75", to: "#f58a1f", fill: "#b45c06" },
-    discord: { name: "Discord", from: "#8ea1ff", to: "#5865f2", fill: "#5865f2" },
-    mono: { name: "Mono", from: "#c9ccd6", to: "#7c808c", fill: "#646873" }
+/** The color of the switches and buttons on these plugins' pages and windows. White text reads on each */
+export const ACCENTS = {
+    green: { name: "Green", color: "#248046" },
+    blurple: { name: "Blurple", color: "#5865f2" },
+    purple: { name: "Purple", color: "#8447c9" },
+    pink: { name: "Pink", color: "#c2417c" },
+    red: { name: "Red", color: "#c93b3e" },
+    orange: { name: "Orange", color: "#b85a1b" },
+    grey: { name: "Grey", color: "#6d6f78" }
 };
 
-export type Theme = keyof typeof THEMES;
+export type Accent = keyof typeof ACCENTS;
 
 /** Everything of these plugins that is on screen goes by it right away */
-export function setTheme(theme: Theme) {
-    const { from, to, fill } = THEMES[theme] ?? THEMES.sunset;
-    const { style } = document.documentElement;
-
-    style.setProperty("--vc-cp-from", from);
-    style.setProperty("--vc-cp-to", to);
-    style.setProperty("--vc-cp-fill", fill);
-}
+export const setAccent = (accent: Accent) =>
+    document.documentElement.style.setProperty("--vc-cp-fill", (ACCENTS[accent] ?? ACCENTS.green).color);

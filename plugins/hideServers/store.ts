@@ -101,7 +101,7 @@ export const problem = () => servers.problem() || channels.problem() || answers.
 // ---------------------------------------------------------------- hiding and showing
 
 /** Each of these hands back how to undo it */
-export const hideServer = (guildId: string) => servers.add([guildId], nameOf);
+export const hideServer = (...guildIds: string[]) => servers.add(guildIds, nameOf);
 
 /** Every server at once, but for the one you are in */
 export function hideAll(except?: string | null) {

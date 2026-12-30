@@ -56,7 +56,7 @@ function InspectModal({ rootProps, message }: { rootProps: RenderModalProps; mes
     }
 
     return (
-        <Window {...rootProps} size="md" title="Inspect Message" notice={error ? { message: error, type: "critical" } : undefined} actions={actions}>
+        <Window {...rootProps} size="lg" title="Inspect Message" notice={error ? { message: error, type: "critical" } : undefined} actions={actions}>
             <MessagePreview
                 authorId={real.author?.id}
                 at={sentAt}

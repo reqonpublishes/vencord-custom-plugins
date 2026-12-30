@@ -10,15 +10,15 @@ import { classNameFactory } from "@api/Styles";
 import { useState } from "@webpack/common";
 
 import { realCount, setShown, shiftFor, Which } from ".";
-import { IconComponent, MailIcon, PersonAddIcon } from "../_shared/icons";
+import { ChatIcon, IconComponent, MailIcon, PersonIcon } from "../_shared/icons";
 import { TextButton } from "../_shared/native";
 
 const cl = classNameFactory("vc-cfn-");
 
 const MOST = 9_999_999;
 
-/** One badge as it is going to look, and the number on it. An empty field is the real one, which is what stands in it then */
-function Badge({ which, label, icon: Icon }: { which: Which; label: string; icon: IconComponent; }) {
+/** One badge where Discord has it, and the number on it. An empty field is the real one, which is what stands in it then */
+function Badge({ which, label, shownAs, icon: Icon }: { which: Which; label: string; shownAs: string; icon: IconComponent; }) {
     const real = realCount(which);
     const shift = shiftFor(which);
     const shows = Math.max(0, real + (shift ?? 0));
@@ -32,12 +32,12 @@ function Badge({ which, label, icon: Icon }: { which: Which; label: string; icon
     const step = (by: number) => set(String(Math.max(0, shows + by)));
 
     return (
-        <div className={cl("badge")}>
-            <div className={cl("icon")}>
-                <Icon width={44} height={44} />
-                {!!shows && <span className={cl("number")}>{shows.toLocaleString()}</span>}
+        <div className={cl("badge")} role="group" aria-label={label}>
+            <div className={cl("row")}>
+                <Icon size="md" />
+                <span>{shownAs}</span>
+                {!!shows && <span key={shows} className={cl("number")}>{shows.toLocaleString()}</span>}
             </div>
-            <div className={cl("name")}>{label}</div>
             <div className={cl("stepper")}>
                 <button type="button" aria-label={`Lower ${label}`} disabled={!shows} onClick={() => step(-1)}>−</button>
                 <input aria-label={label} inputMode="numeric" placeholder={String(real)} value={typed} onChange={event => set(event.currentTarget.value)} />
@@ -50,9 +50,17 @@ function Badge({ which, label, icon: Icon }: { which: Which; label: string; icon
     );
 }
 
+/** The left of Discord, with the numbers to change right on it */
 export const CountsPanel = () => (
-    <div className={cl("badges")}>
-        <Badge which="friends" label="Friend requests" icon={PersonAddIcon} />
-        <Badge which="requests" label="Message requests" icon={MailIcon} />
+    <div className={cl("app")}>
+        <div className={cl("bar")} aria-hidden>
+            <span className={cl("home")}><ChatIcon size="md" /></span>
+            <i /><i /><i />
+        </div>
+        <div className={cl("list")}>
+            <Badge which="friends" label="Friend requests" shownAs="Friends" icon={PersonIcon} />
+            <Badge which="requests" label="Message requests" shownAs="Message Requests" icon={MailIcon} />
+            {[0, 1, 2].map(i => <div key={i} className={cl("ghost")} aria-hidden><i /><b /></div>)}
+        </div>
     </div>
 );
