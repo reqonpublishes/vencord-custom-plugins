@@ -19,7 +19,11 @@ export const VENCORD = resolve(process.env.VENCORD_DIR);
 export const fromVencord = createRequire(pathToFileURL(join(VENCORD, "package.json")));
 const esbuild = fromVencord("esbuild");
 
-export const pluginFolders = () => readdirSync(PLUGINS, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort();
+/** Every plugin. A folder starting with _ holds what they share, and is not one */
+export const pluginFolders = () => readdirSync(PLUGINS, { withFileTypes: true })
+    .filter(e => e.isDirectory() && !e.name.startsWith("_"))
+    .map(e => e.name)
+    .sort();
 
 // Every name imported anywhere. esbuild copies a module's names when it loads it, so a
 // stand-in has to be able to list them.
@@ -66,9 +70,18 @@ class Logger {
  * `modules` gives the parts of Vencord a test cares about, by import path; `globals` the
  * same for things on the window.
  */
-export async function loadPlugin(file, { modules = {}, globals = {} } = {}) {
+export const loadPlugin = (file, given) => load({ entryPoints: [join(PLUGINS, file)] }, given);
+
+/** The same for several at once, sharing what is in plugins/_shared the way they do in Discord */
+export async function loadTogether(files, given) {
+    const contents = files.map((file, i) => `export * as file${i} from "./${file}";`).join("\n");
+    const all = await load({ stdin: { contents, resolveDir: PLUGINS } }, given);
+    return files.map((_, i) => all[`file${i}`]);
+}
+
+async function load(entry, { modules = {}, globals = {} } = {}) {
     const built = await esbuild.build({
-        entryPoints: [join(PLUGINS, file)],
+        ...entry,
         bundle: true,
         write: false,
         format: "cjs",

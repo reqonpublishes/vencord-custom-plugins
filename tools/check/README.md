@@ -7,7 +7,7 @@ yourself, set `VENCORD_DIR` to a Vencord folder where `pnpm install` has been ru
 ```powershell
 $env:VENCORD_DIR = "$HOME\Vencord"
 node tools/check/copies.mjs
-node --test --test-timeout=20000 tools/check/plugins.test.mjs
+node --test --test-timeout=20000 (Get-ChildItem tools\check\*.test.mjs).FullName
 node tools/check/patches.mjs "$env:TEMP\discord-scripts"
 ```
 
@@ -15,7 +15,9 @@ node tools/check/patches.mjs "$env:TEMP\discord-scripts"
 | --- | --- |
 | `copies.mjs` | A shared file changed in one plugin and not the others. Needs no Vencord. |
 | `plugins.test.mjs` | Saved data being lost, a sync erasing things, and fake friend buttons reaching Discord. |
-| `patches.mjs` | A patch that no longer fits Discord, and a Discord change that would get round what keeps fakes from reaching it. |
+| `dms.test.mjs`, `servers.test.mjs` | Something hidden showing up, something not hidden going missing, and Show Hidden not showing everything. |
+| `shared.test.mjs` | The parts every plugin uses: changing what Discord is told and giving it back. |
+| `patches.mjs` | A patch that no longer fits Discord, and a Discord change that would get round what keeps fakes from reaching it. Also anything the plugins ask of Discord that is no longer there. |
 
 `patches.mjs` downloads Discord's public scripts (about 180 MB the first time, after that only
 what changed) and searches them as text. None of it is run, and no account is used. It checks

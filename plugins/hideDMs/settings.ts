@@ -30,12 +30,6 @@ export const settings = definePluginSettings({
         description: "Show \"Hide DM\" when you right-click a person",
         default: true
     },
-    hideNew: {
-        type: OptionType.BOOLEAN,
-        displayName: "Hide new DMs when turned back on",
-        description: "DMs that showed up while it was off are hidden too.",
-        default: false
-    },
     persist: {
         type: OptionType.BOOLEAN,
         displayName: "Keep after restart",

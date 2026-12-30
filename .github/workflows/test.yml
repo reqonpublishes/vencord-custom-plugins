@@ -43,6 +43,6 @@ jobs:
       - name: Types
         run: cd vencord && pnpm exec tsc --noEmit
       - name: Tests
-        run: node --test --test-timeout=20000 ours/tools/check/plugins.test.mjs
+        run: node --test --test-timeout=20000 ours/tools/check/*.test.mjs
       - name: Patches fit Discord
         run: node --max-old-space-size=6000 ours/tools/check/patches.mjs "$RUNNER_TEMP/discord"

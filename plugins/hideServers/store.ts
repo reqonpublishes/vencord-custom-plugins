@@ -5,8 +5,10 @@
  */
 
 import { Logger } from "@utils/Logger";
-import { GuildStore, IconUtils, SortedGuildStore, UserStore } from "@webpack/common";
+import { GuildStore, IconUtils, SortedGuildStore } from "@webpack/common";
 
+import { answersFor, leavingOut, redraw } from "../_shared/answers";
+import { clearOldShare } from "../_shared/oldShare";
 import { saved } from "./saved";
 import { settings } from "./settings";
 
@@ -17,18 +19,22 @@ const KEY = "HideServers_Hidden";
 /** guildId -> the name it had when hidden, so the list of them reads as names */
 let hidden = new Map<string, string>();
 
+/** The list as it was, while it is being read again: what is out of sight stays so meanwhile */
+let previous: Map<string, string> | null = null;
+const inEffect = () => previous ?? hidden;
+
 let styleEl: HTMLStyleElement | null = null;
 let running = false;
 
-export const isHidden = (guildId?: string | null) => !!guildId && hidden.has(guildId);
+export const isHidden = (guildId?: string | null) => !!guildId && inEffect().has(guildId);
+
+/** Whether a server is out of sight right now: hidden, and not being shown for the moment */
+export const isAway = (guildId?: string | null) => running && isHidden(guildId);
+
 export const count = () => hidden.size;
 export const names = () => [...hidden.entries()];
 
 // ---------------------------------------------------------------- persistence
-
-/** Goes up whenever a list changes, so anything worked out from one knows when it is stale */
-let changed = 0;
-export const changes = () => changed;
 
 const disk = saved<[string, string][] | Record<string, string>>({
     key: KEY,
@@ -36,28 +42,67 @@ const disk = saved<[string, string][] | Record<string, string>>({
     keeps: () => settings.store.persist,
     take(stored) {
         hidden = new Map([...(Array.isArray(stored) ? stored : Object.entries(stored)), ...hidden]);
-        changed++;
-        paint();
     },
     current: () => [...hidden],
-    clear: () => void (hidden = new Map())
+    clear() {
+        previous ??= hidden;
+        hidden = new Map();
+    }
 });
 
+/** The list changed: save it, and draw it */
 function save() {
-    changed++;
     disk.save();
+    changed();
 }
 
-export const { load, isLoaded, invalidate, problem } = disk;
+/** What is wrong right now, for Reqord Settings. Empty when nothing is */
+export const problem = () => disk.problem() || answers.problem();
+
+export async function load() {
+    await disk.load();
+
+    await clearOldShare("HideServers_Known", logger, ids => {
+        for (const id of ids) hidden.delete(id);
+        disk.save();
+    });
+
+    previous = null;
+    if (running) changed();
+}
+
+/** What is saved was replaced by a sync */
+export function reload() {
+    disk.invalidate();
+    void load();
+}
 
 /** "Keep after restart" was switched on or off */
 export const keepSaved = disk.keep;
 export const forgetSaved = disk.forget;
 
+// ---------------------------------------------------------------- other people's profiles
+
+const answers = answersFor("HideServers");
+
+/** Goes up whenever something else may be out of sight */
+let version = 0;
+
+/** Something else is out of sight now: draw the bar again, and any profile that is open */
+function changed() {
+    version++;
+    paint();
+    redraw("UserProfileStore");
+}
+
+/** A server off the bar would still be a Mutual Server on the profile of everybody in it */
+const withoutHidden = leavingOut(() => version, one => isAway(one?.guild?.id ?? one?.id ?? one?.guildId));
+
 // ---------------------------------------------------------------- the list on screen
 
 /** Put on the row of every hidden server. One plain rule hides whatever carries it */
 const GONE = "vc-chs-gone";
+const MARKED = `.${GONE} { display: none !important; }`;
 
 let observer: MutationObserver | null = null;
 let watched: Element | null = null;
@@ -71,14 +116,15 @@ let windowBegan = 0;
 /** Set once the marking has been given up on for this session */
 let tripped = false;
 
+const bar = () => document.querySelector('[data-list-id="guildsnav"]');
 const itemFor = (id: string | number) => document.querySelector(`[data-list-item-id="guildsnav___${id}"]`);
 
 /** The rows that should be off the bar right now */
 function wanted(): Set<Element> {
     const rows = new Set<Element>();
-    if (!running || !hidden.size) return rows;
+    if (!running || !inEffect().size) return rows;
 
-    for (const id of hidden.keys()) {
+    for (const id of inEffect().keys()) {
         // A server on the bar, and the same server inside an open folder.
         const row = itemFor(id)?.closest('[class*="listItem"]');
         if (row) rows.add(row);
@@ -88,7 +134,7 @@ function wanted(): Set<Element> {
     try {
         for (const folder of (SortedGuildStore as any).getGuildFolders?.() ?? []) {
             const ids: string[] = folder?.guildIds ?? [];
-            if (folder?.folderId == null || !ids.length || !ids.every(id => hidden.has(id))) continue;
+            if (folder?.folderId == null || !ids.length || !ids.every(isHidden)) continue;
 
             const group = itemFor(folder.folderId)?.closest('[class*="folderGroup"]');
             if (group) rows.add(group);
@@ -113,7 +159,10 @@ function wanted(): Set<Element> {
  * thirty. A class on the row costs nothing to match and nothing while the bar sits still.
  */
 function paint() {
-    if (tripped) return paintByRule();
+    // Not drawn yet, as Discord starts: a rule is there before the bar is, so nothing hidden shows
+    // for a moment first
+    if (tripped || !bar()) return paintByRule();
+    if (styleEl && styleEl.textContent !== MARKED) styleEl.textContent = MARKED;
 
     const rows = wanted();
 
@@ -128,7 +177,8 @@ function paint() {
 }
 
 /**
- * The slower way of doing the same thing, kept for the day marking the rows goes wrong.
+ * The slower way of doing the same thing, for while there is no bar to mark, and for the day
+ * marking the rows goes wrong.
  *
  * One rule that reaches up from each hidden server's id to its row. It needs nothing kept in
  * step with the page, so it cannot get into an argument with whatever else is changing the
@@ -139,19 +189,20 @@ function paintByRule() {
 
     const rules = [`.${GONE}`];
     if (running) {
-        for (const id of hidden.keys()) rules.push(`[class*="listItem"]:has([data-list-item-id="guildsnav___${id}"])`);
+        for (const id of inEffect().keys()) rules.push(`[class*="listItem"]:has([data-list-item-id="guildsnav___${id}"])`);
 
         try {
             for (const folder of (SortedGuildStore as any).getGuildFolders?.() ?? []) {
                 const ids: string[] = folder?.guildIds ?? [];
-                if (folder?.folderId == null || !ids.length || !ids.every(id => hidden.has(id))) continue;
+                if (folder?.folderId == null || !ids.length || !ids.every(isHidden)) continue;
 
                 rules.push(`[class*="folderGroup"]:has([data-list-item-id="guildsnav___${folder.folderId}"])`);
             }
         } catch { /* the bar is still right without it, bar an empty folder */ }
     }
 
-    styleEl.textContent = rules.join(",\n") + " { display: none !important; }";
+    const text = rules.join(",\n") + " { display: none !important; }";
+    if (styleEl.textContent !== text) styleEl.textContent = text;
 }
 
 /** Mark again, once, after whatever is changing the bar has finished changing it */
@@ -191,7 +242,7 @@ function repaintSoon() {
  * thing watched, and only while something is hidden.
  */
 function watch() {
-    const nav = running && hidden.size && !tripped ? document.querySelector('[data-list-id="guildsnav"]') : null;
+    const nav = running && inEffect().size && !tripped ? bar() : null;
     if (nav === watched && (!nav || observer)) return;
 
     observer?.disconnect();
@@ -211,19 +262,20 @@ export function start() {
 
     styleEl = document.createElement("style");
     styleEl.id = "vc-chs-hidden";
-    styleEl.textContent = `.${GONE} { display: none !important; }`;
     document.head.append(styleEl);
 
-    paint();
+    answers.change("UserProfileStore", "getMutualGuilds", withoutHidden);
+    changed();
 
     // The bar does not exist yet when Discord is still loading, and is built again if the
     // whole interface is. Looked for now and then, which costs nothing once it is found.
     recheck = setInterval(() => {
-        if (hidden.size && !watched?.isConnected) paint();
-    }, 2000);
+        if (inEffect().size && !watched?.isConnected) paint();
+    }, 500);
 }
 
 export function stop() {
+    if (!running) return;
     running = false;
 
     if (recheck) clearInterval(recheck);
@@ -236,6 +288,9 @@ export function stop() {
     for (const row of document.querySelectorAll("." + GONE)) row.classList.remove(GONE);
     styleEl?.remove();
     styleEl = null;
+
+    answers.giveBack();
+    changed();
 }
 
 // ---------------------------------------------------------------- hiding and showing
@@ -257,25 +312,17 @@ export function infoOf(guildId: string): { name: string; image: string | null; d
     return { name: guild.name, image, detail: "Still joined · hidden from the server list" };
 }
 
-export function hideServer(guildId: string): boolean {
-    if (hidden.has(guildId)) return false;
-
+export function hideServer(guildId: string) {
     hidden.set(guildId, nameOf(guildId));
     save();
-    paint();
-    return true;
 }
 
-export function showServer(guildId: string): boolean {
-    if (!hidden.delete(guildId)) return false;
-
-    save();
-    paint();
-    return true;
+export function showServer(guildId: string) {
+    if (hidden.delete(guildId)) save();
 }
 
 /** Every server at once, bar the one you are standing in */
-export function hideAll(except?: string | null): number {
+export function hideAll(except?: string | null) {
     let ids: string[] = [];
     try {
         ids = (SortedGuildStore as any).getFlattenedGuildIds?.() ?? Object.keys(GuildStore.getGuilds());
@@ -283,57 +330,11 @@ export function hideAll(except?: string | null): number {
         ids = Object.keys(GuildStore.getGuilds());
     }
 
-    let n = 0;
-    for (const id of ids) {
-        if (id === except || hidden.has(id)) continue;
-        hidden.set(id, nameOf(id));
-        n++;
-    }
-
-    if (n) {
-        save();
-        paint();
-    }
-
-    return n;
+    for (const id of ids) if (id !== except && !hidden.has(id)) hidden.set(id, nameOf(id));
+    save();
 }
 
-export function showAll(): number {
-    const n = hidden.size;
-    if (!n) return 0;
-
+export function showAll() {
     hidden = new Map();
     save();
-    paint();
-    return n;
-}
-
-/** Every server you are in, shown or hidden. Null until Discord has loaded them */
-export function listNow(): string[] | null {
-    if (!UserStore.getCurrentUser()) return null;
-    return Object.keys(GuildStore.getGuilds() ?? {});
-}
-
-/** Put away servers joined while the plugin was off */
-export function hideFresh(ids: string[]): string[] {
-    const done: string[] = [];
-    for (const id of ids) {
-        if (hidden.has(id)) continue;
-        hidden.set(id, nameOf(id));
-        done.push(id);
-    }
-
-    if (done.length) {
-        save();
-        paint();
-    }
-
-    return done;
-}
-
-/** Called after the list changed underneath - a fetch from the shelf, say */
-export async function reload() {
-    invalidate();
-    await load();
-    paint();
 }

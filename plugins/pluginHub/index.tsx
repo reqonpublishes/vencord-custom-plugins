@@ -60,12 +60,14 @@ export const settings = definePluginSettings({
         default: true,
         onChange: () => refresh()
     },
-    shareHideNew: {
+    // Off unless you ask for it: Streamer Mode counts as sharing, so with OBS open this can be all
+    // day, and somebody writing to you for the first time would never show up
+    hideNewWhileSharing: {
         type: OptionType.BOOLEAN,
         hidden: true,
-        displayName: "Hide new DMs and friends",
-        description: "New friends and DMs stay hidden until the share ends.",
-        default: true,
+        displayName: "Hide new DMs and friend requests",
+        description: "New DMs and friend requests stay hidden until you stop sharing.",
+        default: false,
         onChange: () => refresh()
     },
     shareHideMenus: {

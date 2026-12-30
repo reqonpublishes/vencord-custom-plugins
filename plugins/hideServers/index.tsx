@@ -10,16 +10,14 @@ import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { Channel, Guild } from "@vencord/discord-types";
-import { FluxDispatcher, Menu } from "@webpack/common";
+import { Menu } from "@webpack/common";
 
-import { canHide, channelCount, channelsProblem, hideChannel, invalidateChannels, isChannelHidden, loadChannels, showChannel, startChannels, stopChannels } from "./channels";
+import { leaveOutResults, switcherPatch } from "../_shared/switcher";
+import { canHide, channelCount, channelsProblem, hideChannel, isChannelHidden, loadChannels, reloadChannels, showChannel, startChannels, stopChannels } from "./channels";
 import { EyeIcon, HashIcon, ServerIcon } from "./icons";
-import { knownList } from "./known";
 import { place } from "./menu";
-import { unwatchMutuals, watchMutuals } from "./mutuals";
 import { settings } from "./settings";
-import { count, hideFresh, hideServer, invalidate, isHidden, isLoaded, listNow, load, problem, showServer, start, stop } from "./store";
-import { leaveOutHidden, setSwitcher } from "./switcher";
+import { count, hideServer, isAway, isHidden, load, problem, reload, showServer, start, stop } from "./store";
 import { About } from "./ui";
 import { done } from "./undo";
 
@@ -67,55 +65,20 @@ const channelCtx: NavContextMenuPatchCallback = (children, { channel }: { channe
 /** Whether the plugin is meant to be on */
 let alive = false;
 
-/**
- * Goes up on every start and stop. A start that had to wait checks it is still the latest
- * one: off and on again while the first was waiting is a second start, and only that one
- * should carry on.
- */
+/** Goes up on every start and stop, so a start that had to wait knows whether it is still the latest one */
 let runs = 0;
-
-/**
- * Which servers you were in the last time the plugin was on. A share hides none of them: a
- * server is only new because you just joined it, and it going missing looks like a bug.
- */
-const known = knownList("HideServers_Known", listNow, isHidden, false);
-
-/** Put away what was joined while the plugin could not see, if asked to, and take the list down */
-function catchUp() {
-    known.catchUp(!!settings.store.hideNew, hideFresh, ids => ids.forEach(id => showServer(id)));
-}
-
-/** The catching up booked by a reconnect, so switching off can call it off */
-let connectTimer: ReturnType<typeof setTimeout> | null = null;
-
-function cancelConnect() {
-    if (connectTimer) clearTimeout(connectTimer);
-    connectTimer = null;
-}
-
-/** Discord sends every server again on a reconnect, including any joined meanwhile */
-const afterConnect = () => {
-    known.cancel();
-
-    cancelConnect();
-    connectTimer = setTimeout(() => {
-        connectTimer = null;
-
-        // Switched off in the moment between: nothing is new to an off plugin.
-        if (alive) catchUp();
-    }, 0);
-};
 
 /**
  * Showing everything hidden for a moment, with the plugin left on: its menus still work, and
  * anything hidden meanwhile goes on the list and out of sight once this ends. Never kept past a
  * restart or a stop, so it cannot be forgotten on.
  */
-let peeking = false;
+let showing = false;
 
-function peek(next: boolean) {
-    if (!alive || next === peeking) return;
-    peeking = next;
+function show(next: boolean) {
+    if (!alive || next === showing) return;
+
+    showing = next;
     if (next) {
         stop();
         stopChannels();
@@ -125,10 +88,10 @@ function peek(next: boolean) {
     }
 }
 
-/** A server joined or left while the plugin is on: seen, so not new next time */
-const onListChange = () => void setTimeout(() => alive && known.arrived(hideFresh), 0);
-
 migratePluginSettings("HideServers", "CustomPluginHideServers");
+
+// Read while Discord is still loading, so what is hidden is never on screen for a moment first
+const reading = new Promise(done => setTimeout(done, 0)).then(() => Promise.all([load(), loadChannels()]));
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -140,18 +103,12 @@ export default definePlugin({
 
     settings,
 
-    patches: [
-        {
-            // Where the quick switcher settles on its results, before picking the selected one
-            find: 'static displayName="QuickSwitcherStore"',
-            replacement: {
-                match: /\i=(\i);(?=var \i=\1,\i=\i;switch\(\i\)\{case \i\.\i\.USER_GLOBAL:)/,
-                replace: "$&$self.leaveOutHidden($1);"
-            }
-        }
-    ],
+    patches: [switcherPatch()],
 
-    leaveOutHidden,
+    /** The quick switcher (Ctrl+K). A channel hidden by itself is left in: only the channel list leaves those out */
+    leaveOutHidden(results: any) {
+        if (settings.store.switcher) leaveOutResults(results, ({ record }) => isAway(record?.id) || isAway(record?.guild_id));
+    },
 
     /** Everything but the quick switcher works without the patch, so switching on never waits for a reload */
     patchesLive: () => true,
@@ -166,8 +123,8 @@ export default definePlugin({
     },
 
     /** For Reqord's quick toggles: whether it is showing what it hides for now, and a way to switch */
-    hubShowing: () => peeking,
-    hubShow: (next: boolean) => peek(next),
+    hubShowing: () => showing,
+    hubShow: show,
 
     settingsAboutComponent: () => (
         <About
@@ -187,52 +144,32 @@ export default definePlugin({
         "channel-context": channelCtx
     },
 
-    /** Told by Cloud Sync that the saved copy was replaced, so the next start reads it again */
+    /** Told by Cloud Sync that the saved copy was replaced */
     dataChanged() {
-        invalidate();
-        invalidateChannels();
+        reload();
+        reloadChannels();
     },
 
     async start() {
-        // Only the first start reads from disk. After that the list is already in memory,
-        // and not waiting is what lets switching back on happen at once.
         alive = true;
         const mine = ++runs;
-        if (!isLoaded()) {
-            await load();
 
-            // Switched off again while the list was being read, or off and on again - in
-            // which case the newer start does this.
-            if (mine !== runs) return;
-        }
-        await loadChannels();
-        if (mine !== runs) return;
+        // Switched off again while the lists were being read, or off and on again - in which case
+        // the newer start does this
+        await reading;
+        if (mine !== runs || showing) return;
 
         start();
         startChannels();
-        setSwitcher(true);
-        watchMutuals();
-        FluxDispatcher.subscribe("CONNECTION_OPEN", afterConnect);
-        FluxDispatcher.subscribe("GUILD_CREATE", onListChange);
-        FluxDispatcher.subscribe("GUILD_DELETE", onListChange);
-
-        await known.load();
-        if (mine === runs) catchUp();
     },
 
     stop() {
         alive = false;
-        peeking = false;
+        showing = false;
         runs++;
-        cancelConnect();
-        known.leave();
-        FluxDispatcher.unsubscribe("CONNECTION_OPEN", afterConnect);
-        FluxDispatcher.unsubscribe("GUILD_CREATE", onListChange);
-        FluxDispatcher.unsubscribe("GUILD_DELETE", onListChange);
-        unwatchMutuals();
-        // The bar goes back to how Discord has it; the list of what was hidden is kept.
+
+        // The bar goes back to how Discord has it; the list of what was hidden is kept
         stop();
         stopChannels();
-        setSwitcher(false);
     }
 });

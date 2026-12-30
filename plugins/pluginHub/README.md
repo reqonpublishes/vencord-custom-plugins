@@ -54,6 +54,9 @@ it sees OBS or another recorder running (Discord's settings, under Streamer Mode
 recording outside Discord is caught. That part can be switched off on its own in this plugin's
 settings.
 
+**Hide new DMs and friend requests** keeps what turns up during a share out of sight until you
+stop sharing. It is off unless you turn it on.
+
 Nothing pops up when it happens, because a notice would be on the stream too. Turn the whole
 thing off with the **Screen Share Protection** switch at the top of Reqord Settings.
 

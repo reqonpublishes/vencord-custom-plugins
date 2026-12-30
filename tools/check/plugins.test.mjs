@@ -4,50 +4,8 @@ import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
 import { test } from "node:test";
 
+import { fakeDisk, gate } from "./disk.mjs";
 import { loadPlugin, pluginFolders } from "./load.mjs";
-
-/** A disk that can be slow or broken. Copies on the way in and out, the way the real one does */
-function fakeDisk(saved = {}) {
-    const data = new Map(Object.entries(structuredClone(saved)));
-    const disk = {
-        data,
-        failReads: 0,
-        failWrites: 0,
-        writes: 0,
-        /** set to a promise to hold reads until it is done */
-        gate: null,
-
-        async get(key) {
-            if (disk.gate) await disk.gate;
-            if (disk.failReads > 0) {
-                disk.failReads--;
-                throw new Error("read failed");
-            }
-            return structuredClone(data.get(key));
-        },
-        async set(key, value) {
-            if (disk.failWrites > 0) {
-                disk.failWrites--;
-                throw new Error("write failed");
-            }
-            disk.writes++;
-            data.set(key, structuredClone(value));
-        },
-        async del(key) {
-            data.delete(key);
-        },
-        async update(key, change) {
-            await disk.set(key, change(structuredClone(data.get(key))));
-        }
-    };
-    return disk;
-}
-
-function gate() {
-    let open;
-    const promise = new Promise(resolve => open = resolve);
-    return { promise, open };
-}
 
 test("every plugin is on in a new install", async () => {
     for (const folder of pluginFolders()) {
@@ -374,7 +332,7 @@ test("Known lists: a reconnect before the list is read does not count new as see
     const disk = fakeDisk({ HideDMs_Known: ["1"] });
     const { promise, open } = gate();
     disk.gate = promise;
-    const { knownList } = await loadPlugin("hideDMs/known.ts", { modules: { "@api/DataStore": disk } });
+    const { knownList } = await loadPlugin("hideFriends/known.ts", { modules: { "@api/DataStore": disk } });
 
     const hidden = [];
     const hide = ids => (hidden.push(...ids), ids);
@@ -393,7 +351,7 @@ test("Known lists: a reconnect before the list is read does not count new as see
 test("Known lists: a DM the share hid and you opened is not hidden again when it comes back", async () => {
     const disk = fakeDisk({ HideDMs_Known: ["1"] });
     const win = { vcShareHideNew: true };
-    const { knownList } = await loadPlugin("hideDMs/known.ts", { modules: { "@api/DataStore": disk }, globals: { window: win } });
+    const { knownList } = await loadPlugin("hideFriends/known.ts", { modules: { "@api/DataStore": disk }, globals: { window: win } });
 
     let list = ["1"];
     const hiddenNow = new Set();
@@ -425,7 +383,7 @@ test("Known lists: what a share hid is shown again after a reload in the middle 
     const hide = ids => (ids.forEach(id => hiddenNow.add(id)), ids);
     const show = ids => ids.forEach(id => hiddenNow.delete(id));
     const run = async sharing => {
-        const { knownList } = await loadPlugin("hideDMs/known.ts", { modules: { "@api/DataStore": disk }, globals: { window: { vcShareHideNew: sharing } } });
+        const { knownList } = await loadPlugin("hideFriends/known.ts", { modules: { "@api/DataStore": disk }, globals: { window: { vcShareHideNew: sharing } } });
         const known = knownList("HideDMs_Known", () => ["1", "2", "3"], id => hiddenNow.has(id));
         await known.load();
         known.catchUp(false, hide, show);
@@ -440,62 +398,6 @@ test("Known lists: what a share hid is shown again after a reload in the middle 
     assert.deepEqual([...hiddenNow], ["3", "2"], "still sharing: still hidden");
     await run(false);
     assert.deepEqual([...hiddenNow], ["3"]);
-});
-
-test("Known lists: a server joined during a share is not hidden, and one hidden before comes back", async () => {
-    // 2 was hidden by you; 3 by a share, before this was written down
-    const disk = fakeDisk({ HideServers_Known: ["1", "2"] });
-    const { knownList } = await loadPlugin("hideServers/known.ts", { modules: { "@api/DataStore": disk }, globals: { window: { vcShareHideNew: true } } });
-
-    let list = ["1", "2", "3"];
-    const hiddenNow = new Set(["2", "3"]);
-    const hide = ids => (ids.forEach(id => hiddenNow.add(id)), ids);
-    const known = knownList("HideServers_Known", () => list, id => hiddenNow.has(id), false);
-
-    await known.load();
-    known.catchUp(false, hide, ids => ids.forEach(id => hiddenNow.delete(id)));
-    assert.deepEqual([...hiddenNow], ["2"]);
-
-    list = ["1", "2", "3", "4"];
-    known.arrived(hide);
-    assert.deepEqual([...hiddenNow], ["2"]);
-    known.leave();
-});
-
-test("Hide Servers: the quick switcher loses hidden servers, and headings left with nothing", async () => {
-    const disk = fakeDisk({ HideServers_Hidden: [["1", "Hidden"]] });
-    const options = { persist: true, switcher: true };
-
-    // the store and the switcher have to share one list, so the plugin itself is loaded
-    const { default: plugin } = await loadPlugin("hideServers/index.tsx", {
-        modules: { "@api/DataStore": disk, "@api/Settings": { definePluginSettings: () => ({ store: options }), migratePluginSettings() { } } },
-        globals: { setInterval: () => 0, clearInterval() { }, MutationObserver: class { observe() { } disconnect() { } } }
-    });
-
-    const heading = text => ({ type: "HEADER", record: { text } });
-    const guild = id => ({ type: "GUILD", record: { id } });
-    const channel = (id, guild_id) => ({ type: "TEXT_CHANNEL", record: { id, guild_id } });
-    const all = () => [heading("a"), channel("10", "1"), heading("b"), guild("1"), guild("2"), channel("20", "2"), heading("c"), channel("11", "1")];
-    const run = () => {
-        const list = all();
-        plugin.leaveOutHidden(list);
-        return list;
-    };
-
-    assert.deepEqual(run(), all(), "nothing while it is off");
-    await plugin.start();
-    assert.deepEqual(run(), [heading("b"), guild("2"), channel("20", "2")]);
-
-    const untouched = [heading("empty"), heading("x"), guild("2")];
-    plugin.leaveOutHidden(untouched);
-    assert.equal(untouched.length, 3, "Discord's own headings are left alone when nothing is hidden");
-    for (const odd of [null, undefined, "x", [null, guild("1")]]) plugin.leaveOutHidden(odd);
-
-    options.switcher = false;
-    assert.deepEqual(run(), all());
-    options.switcher = true;
-    plugin.stop();
-    assert.deepEqual(run(), all());
 });
 
 // ---------------------------------------------------------------- friends
@@ -542,18 +444,6 @@ test("Hide Friends: a hide is never announced as somebody removing you, and a re
     notifier.started = false;
     remove("4", { __vcHideFriends: true });
     assert.deepEqual(told, ["1", "2"], "one that is off would hold on to it, and miss a real removal later");
-});
-
-test("Hide DMs: hiding a group is never announced as being removed from it", async () => {
-    const told = [];
-    const plugins = { RelationshipNotifier: { started: true, removeGroup: id => void told.push(id) } };
-    const { noteReal } = await loadPlugin("hideDMs/store.ts", { globals: { Vencord: { Plugins: { plugins } } } });
-
-    noteReal({ type: "CHANNEL_DELETE", channel: { id: "1", type: 3 }, __vcHideDMs: true });
-    noteReal({ type: "CHANNEL_DELETE", channel: { id: "2", type: 1 }, __vcHideDMs: true });
-    noteReal({ type: "CHANNEL_CREATE", channel: { id: "3", type: 3 }, __vcHideDMs: true });
-    noteReal({ type: "CHANNEL_DELETE", channel: { id: "4", type: 3 } });
-    assert.deepEqual(told, ["1"]);
 });
 
 test("Fake Friends: Accept and Decline on a fake never reach Discord, and real ones do", async () => {

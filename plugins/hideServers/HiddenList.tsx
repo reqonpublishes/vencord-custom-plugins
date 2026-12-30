@@ -11,7 +11,7 @@ import { askFirst } from "./ask";
 import { channelCount, channelInfo, hiddenChannels, hideChannel, showAllChannels, showChannel } from "./channels";
 import { EyeIcon, EyeOffIcon, HashIcon } from "./icons";
 import { count, hideAll, hideServer, infoOf, names, showAll, showServer } from "./store";
-import { cl,Empty, IconButton, Panel, RoundButton, Row, Rows } from "./ui";
+import { cl, Empty, IconButton, Panel, RoundButton, Row, Rows } from "./ui";
 import { done } from "./undo";
 
 /**

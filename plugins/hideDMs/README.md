@@ -1,53 +1,40 @@
 # Hide DMs
 
-Take a conversation out of your DM list, for you only.
+Hide conversations from your DM list, for you only.
 
 > [!NOTE]
-> Nothing is closed on Discord's side. The other person is told nothing, the conversation
-> carries on existing, and every message is still there when you bring it back.
+> Nothing is closed on Discord's side. The other person is told nothing, and every message is
+> still there when you bring the DM back.
 
 ## Using it
 
-**Hiding one** — right-click a conversation in the sidebar → **Hide DM**. It leaves the
-list exactly as if you had closed it.
+| To do this | Do this |
+| --- | --- |
+| Hide a DM | Right-click the DM, or the person, and choose **Hide DM** |
+| Hide all of them | **Hide All** in the plugin's settings. The DM you are in is left out |
+| See them for a moment | Right-click your own account in the bottom left and choose **Show Hidden** |
+| Bring one back | Open it from search or a profile, or click **Unhide** in the plugin's settings |
 
-**Hiding all of them** — the plugin's settings page has **Hide All**. The conversation
-you are in is left alone.
-
-**Bringing one back** — open **Settings → Vencord → Plugins → HideDMs**. Every
-hidden conversation is listed there with an **Unhide** button, and **Unhide All** brings back
-the lot.
-
-> [!TIP]
-> Opening a hidden conversation any other way — search, a profile, your friends list — also
-> brings it back, and takes it off the hidden list. Reaching for a conversation is a clear
-> enough way of saying you want it again.
-
-You can also hide from a person: right-click them anywhere, including in your friends
-list, and their DM is found for you.
-
-## Why it is listed in the settings
-
-A hidden conversation is not in the sidebar to be right-clicked, and Discord cannot look it
-up by the person either, because as far as it is concerned the conversation is closed. So
-the way back has to live somewhere that does not depend on finding it.
+A hidden DM does not notify you or ring, and shows no unread badge. New messages are there,
+unread, once you bring it back.
 
 ## Settings
 
 | Setting | What it does |
 | --- | --- |
-| **Add "Hide DM" when you right-click a conversation** | The entry in the sidebar |
-| **Add "Hide DM" when you right-click a person** | The entry on people, including your friends list |
-| **Keep after restart** | Off means they come back next time you open Discord |
-| **Conversations you have hidden** | The list, and the way back |
+| **Show in menus** | Which right-click menus have **Hide DM** |
+| **Keep after restart** | Off: hidden DMs come back the next time Discord starts |
+| **Hidden DMs** | Every hidden DM, with **Unhide** |
 
-## Is this safe?
+A DM that was closed as well as hidden says **Closed** there. Unhide it, and it is back in your
+list as soon as you or they send a message.
 
-Yes. Hiding is one local event — the same one Discord sends your client when you close a DM
-on another device — and bringing it back is its opposite. Nothing is sent, nothing is
-deleted, and nobody else can tell.
+## How it works
+
+Discord keeps every DM exactly as it is. The plugin only changes what Discord's own lists are told
+when they ask which DMs there are, so nothing is sent, nothing is deleted, and switching the plugin
+off shows everything again.
 
 ## Syncing
 
-Install **[Sync](../cloudSync)** and what you hide here can follow you to your phone, and
-back.
+Install **[Sync](../cloudSync)** and what you hide here can follow you to your phone, and back.

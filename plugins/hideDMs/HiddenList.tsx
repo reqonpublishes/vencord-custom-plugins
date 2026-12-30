@@ -5,64 +5,46 @@
  */
 
 import { Button } from "@components/Button";
-import { useForceUpdater } from "@utils/react";
-import { SelectedChannelStore } from "@webpack/common";
+import { PrivateChannelSortStore, useStateFromStores } from "@webpack/common";
 
 import { askFirst } from "./ask";
 import { EyeIcon, EyeOffIcon, GroupIcon } from "./icons";
-import { count, hideAll, hideChat, infoOf, names, showAll, showChat } from "./store";
+import { hideAll, hideChat, infoOf, listed, showAll, showChat } from "./store";
 import { Empty, IconButton, Panel, Row, Rows } from "./ui";
 import { done } from "./undo";
 
-/**
- * The conversations currently hidden, and the way back.
- *
- * This is the only reliable way back. A hidden conversation is not in the sidebar to be
- * right-clicked, and Discord cannot look one up by the person either, because as far as it
- * is concerned the conversation is closed - so the list has to live somewhere that does not
- * depend on finding it.
- */
+/** The DMs that are hidden right now, each with a way back */
 export function HiddenList() {
-    const update = useForceUpdater();
-    const held = names();
+    // Told of every change there: a DM hidden from a menu, or a new one that came in
+    const ids = useStateFromStores([PrivateChannelSortStore], listed, [], (a, b) => a.join() === b.join());
 
     return (
         <Panel
             title="Hidden DMs"
-            count={count()}
+            count={ids.length}
             actions={
                 <>
-                    <IconButton
-                        icon={EyeOffIcon}
-                        variant="secondary"
-                        onClick={() => {
-                            // Not the one on screen: you would be left looking at a
-                            // conversation that is no longer in the list beside it.
-                            hideAll(SelectedChannelStore.getChannelId());
-                            update();
-                        }}
-                    >
+                    <IconButton icon={EyeOffIcon} variant="secondary" onClick={hideAll}>
                         Hide All
                     </IconButton>
-                    {!!count() && (<IconButton
-                        icon={EyeIcon}
-                        variant="secondary"
-                        onClick={() => askFirst({
-                            title: "Unhide every DM?",
-                            text: "They all come back, and the list of which were hidden is gone for good.",
-                            confirm: "Unhide All",
-                            run: () => {
-                                showAll();
-                                update();
-                            }
-                        })}
-                    >
-                        Unhide All
-                    </IconButton>)}
+                    {!!ids.length && (
+                        <IconButton
+                            icon={EyeIcon}
+                            variant="secondary"
+                            onClick={() => askFirst({
+                                title: "Unhide every DM?",
+                                text: "They all come back, and the list of which were hidden is gone for good.",
+                                confirm: "Unhide All",
+                                run: showAll
+                            })}
+                        >
+                            Unhide All
+                        </IconButton>
+                    )}
                 </>
             }
         >
-            {!held.length && (
+            {!ids.length && (
                 <Empty
                     icon={EyeOffIcon}
                     title="No hidden DMs"
@@ -70,14 +52,14 @@ export function HiddenList() {
                 />
             )}
 
-            {!!held.length && (
+            {!!ids.length && (
                 <Rows>
-                    {held.map(([channelId]) => {
-                        const info = infoOf(channelId);
+                    {ids.map(id => {
+                        const info = infoOf(id);
 
                         return (
                             <Row
-                                key={channelId}
+                                key={id}
                                 image={info.image}
                                 icon={info.group ? GroupIcon : undefined}
                                 name={info.name}
@@ -86,10 +68,7 @@ export function HiddenList() {
                                 <Button
                                     size="small"
                                     variant="secondary"
-                                    onClick={() => {
-                                        done("Unhide DM", () => showChat(channelId), () => hideChat(channelId));
-                                        update();
-                                    }}
+                                    onClick={() => done("Unhide DM", () => showChat(id), () => hideChat(id))}
                                 >
                                     Unhide
                                 </Button>

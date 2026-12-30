@@ -8,6 +8,7 @@ import { Settings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
 import { findStoreLazy } from "@webpack";
 
+import { askOfShare } from "../_shared/share";
 import { force, isOn, isView, setOn, usable } from "./hub";
 import { lookingPlain, lookNormal, lookPlain } from "./plain";
 
@@ -95,10 +96,7 @@ export function check() {
         skipped = [...skip];
         raised = usable().filter(entry => isView(entry) && !isOn(entry.plugin) && !skip.includes(entry.plugin)).map(entry => entry.plugin);
 
-        // Read by the hide plugins as they start: anything new since they were last on is
-        // hidden for the length of the share too, and handed back after it.
-        (window as any).vcShareHideNew = opt().shareHideNew !== false;
-
+        askHideNew();
         spread(raised, true);
         if (opt().sharePlain) setTimeout(() => isProtecting() && lookPlain(), 0);
     } else {
@@ -184,12 +182,21 @@ function spread(names: string[], on: boolean) {
     setTimeout(next, 0);
 }
 
+/** Ask the hide plugins to keep what turns up out of sight until the share is over, or not to */
+function askHideNew() {
+    const hideNew = isProtecting() && opt().hideNewWhileSharing === true;
+    askOfShare({ hideNew });
+
+    // for the ones that still look here
+    (window as any).vcShareHideNew = hideNew;
+}
+
 /**
  * The share is over: stop asking for new things to be hidden, and tell the hide plugins that
  * stay on to show what the share hid. The ones that go off hand it back as they stop.
  */
 function shareOver() {
-    (window as any).vcShareHideNew = false;
+    askHideNew();
 
     try {
         window.dispatchEvent(new CustomEvent("vc-share-ended"));
@@ -206,9 +213,7 @@ export function refresh() {
     check();
 
     if (isProtecting()) {
-        // Read by the hide plugins as they start, so this reaches the ones started from here
-        // on. What the running ones already hid stays hidden until the share ends.
-        (window as any).vcShareHideNew = opt().shareHideNew !== false;
+        askHideNew();
         widen();
 
         // switched during a share: takes effect at once
@@ -255,6 +260,7 @@ function widen() {
  */
 function mark() {
     const shared = isProtecting() && opt().shareHideMenus !== false;
+    askOfShare({ hideButtons: shared });
     if ((window as any).vcScreenShared === shared) return;
 
     (window as any).vcScreenShared = shared;

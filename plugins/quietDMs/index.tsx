@@ -11,6 +11,8 @@ import { User } from "@vencord/discord-types";
 import { findByPropsLazy } from "@webpack";
 import { React, showToast, UserStore } from "@webpack/common";
 
+import { opened } from "../_shared/opened";
+
 const logger = new Logger("QuietDMs");
 const ChannelActions = findByPropsLazy("openPrivateChannel", "ensurePrivateChannel");
 
@@ -26,7 +28,10 @@ function openQuietly(userId?: string) {
     const name = UserStore.getUser(userId)?.globalName ?? UserStore.getUser(userId)?.username ?? "them";
 
     Promise.resolve((ChannelActions as any).getOrEnsurePrivateChannel(userId))
-        .then(() => showToast({ text: `DM with ${name} opened`, variant: "success" }))
+        .then((channelId: string) => {
+            opened(channelId);
+            showToast({ text: `DM with ${name} opened`, variant: "success" });
+        })
         .catch((e: unknown) => {
             logger.error("Could not open the DM", e);
             showToast({ text: `Could not open the DM with ${name}`, variant: "critical" });

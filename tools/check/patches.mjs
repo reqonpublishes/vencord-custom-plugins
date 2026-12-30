@@ -3,11 +3,11 @@
 // Discord's scripts are public. They are downloaded and searched as text; none of it is run.
 // Give a folder to keep the downloads in, so running it again only fetches what is new.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Script } from "node:vm";
 
-import { fromVencord, loadPlugin, pluginFolders, vencordPatchTools } from "./load.mjs";
+import { fromVencord, loadPlugin, pluginFolders, PLUGINS, vencordPatchTools } from "./load.mjs";
 
 const SITE = process.env.DISCORD_URL ?? "https://discord.com";
 const AT_ONCE = 16;
@@ -92,6 +92,21 @@ for (const name of pluginFolders()) {
     }
 }
 
+// What the plugins change or ask of Discord's stores, and the events they listen to, read out of
+// their own code: answers.change("Store", "method", ...), truly("Store", "method"), subscribe("EVENT").
+const asked = new Map();
+const events = new Set();
+
+for (const file of readdirSync(PLUGINS, { recursive: true })) {
+    if (!/\.tsx?$/.test(file)) continue;
+
+    const text = readFileSync(join(PLUGINS, file), "utf8");
+    for (const [, store, method] of text.matchAll(/(?:\.change|\btruly)\(\s*"(\w+)",\s*"(\w+)"/g)) {
+        asked.set(store, (asked.get(store) ?? new Set()).add(method));
+    }
+    for (const [, event] of text.matchAll(/(?:\bsubscribe\(|\bdispatch\(\{\s*type: )"([A-Z_]+)"/g)) events.add(event);
+}
+
 const finds = (find, code) => typeof find === "string" ? code.includes(find) : new RegExp(find.source, find.flags.replace("g", "")).test(code);
 
 // ---------------------------------------------------------------- looking
@@ -116,6 +131,17 @@ function modulesOf(text) {
 
     return out;
 }
+
+/** What can be asked of one of Discord's stores, given where its name is in a script */
+function methodsAt(text, named) {
+    const from = text.lastIndexOf("class", named);
+    // Only as far as any store goes. What comes after the class is read as nonsense and left out
+    const file = ts.createSourceFile("store.js", text.slice(from, named + 60_000), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+    return new Set((file.statements[0]?.members ?? []).map(member => member.name?.text));
+}
+
+const stores = new Map();
+const seenEvents = new Set();
 
 // Fakes are kept from Discord by wrapping addRelationship and removeRelationship. That only
 // works while nothing else adds or removes one person, and Accept, Cancel, Remove and Unblock
@@ -145,6 +171,14 @@ const count = await eachScript((name, text) => {
     for (const found of text.matchAll(/\.(put|post|del)\(\{url:[\w$.]+\.USER_RELATIONSHIP\(/g)) senders.add(`${name}@${found.index} ${found[1]}`);
     for (const [from, to] of Object.entries(ROUTES)) {
         if (new RegExp(`[{,]${from}(?::(?:\\w+|\\([\\w,]*\\))=>|\\([\\w,]*\\)\\{)[\\w$]+\\.${to}\\(`).test(text)) routes.add(from);
+    }
+
+    for (const store of asked.keys()) {
+        const at = text.indexOf(`displayName="${store}"`);
+        if (at !== -1) stores.set(store, methodsAt(text, at));
+    }
+    for (const event of events) {
+        if (!seenEvents.has(event) && text.includes(`${event}:`)) seenEvents.add(event);
     }
 
     const maybe = patches.filter(one => finds(one.find, text));
@@ -181,7 +215,7 @@ for (const { plugin, patch, find, replacements, modules } of patches) {
         let code = patched.get(id) ?? original;
 
         for (const { match, replace } of replacements) {
-            const next = code.replace(canonicalizeMatch(match), canonicalizeReplace(replace, "Vencord.Plugins.plugins.X"));
+            const next = code.replace(canonicalizeMatch(match), canonicalizeReplace(replace, `Vencord.Plugins.plugins[${JSON.stringify(plugin)}]`));
 
             if (next === code) problems.push(`no effect on module ${id}: ${match}`);
             else if (!parses(next)) problems.push(`breaks module ${id}: ${match}`);
@@ -210,5 +244,15 @@ console.log(`${sendsGuarded ? "ok    " : "BROKEN"} FakeMessages, FakeCalls: thei
 if (senderObjects.size !== 1) console.log(`         expected one object that sends requests, found: ${[...senderObjects].join("; ") || "none"}`);
 if (!acks || otherAcks) console.log(`         marking as read: ${acks} the way the guard knows, ${otherAcks} another way`);
 
+const gone = [...asked].flatMap(([store, methods]) =>
+    !stores.has(store) ? [`the ${store} itself`] : [...methods].filter(method => !stores.get(store).has(method)).map(method => `${store}.${method}`));
+const quiet = [...events].filter(event => !seenEvents.has(event));
+const answers = [...asked.values()].reduce((n, methods) => n + methods.size, 0);
+
+console.log(`${gone.length ? "BROKEN" : "ok    "} Discord's stores still have all ${answers} things the plugins ask them`);
+if (gone.length) console.log(`         no longer there: ${gone.join(", ")}`);
+console.log(`${quiet.length ? "BROKEN" : "ok    "} Discord still knows all ${events.size} events the plugins use`);
+if (quiet.length) console.log(`         no longer seen: ${quiet.join(", ")}`);
+
 console.log(`\n${patches.length - broken} of ${patches.length} patches work, checked against ${count} scripts.`);
-process.exitCode = broken || !guarded || !sendsGuarded || !patches.length ? 1 : 0;
+process.exitCode = broken || !guarded || !sendsGuarded || gone.length || quiet.length || !patches.length ? 1 : 0;

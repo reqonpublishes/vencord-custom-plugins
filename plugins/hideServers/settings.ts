@@ -29,12 +29,6 @@ export const settings = definePluginSettings({
         description: "Hide Channel shows when you right-click a channel in a server.",
         default: true
     },
-    hideNew: {
-        type: OptionType.BOOLEAN,
-        displayName: "Hide new servers when turned back on",
-        description: "Servers joined while it was off are hidden too.",
-        default: false
-    },
     switcher: {
         type: OptionType.BOOLEAN,
         displayName: "Hide from the quick switcher",

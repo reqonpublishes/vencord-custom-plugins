@@ -175,7 +175,7 @@ function ButtonChoice({ setting, icon: Icon, name, detail }: { setting: "menuBut
 
 /** What Reset Choices puts back: every choice made on this page */
 const CHOICES = [
-    "shareProtection", "streamerMode", "shareHideNew", "shareHideMenus", "shareHidePage", "sharePlain",
+    "shareProtection", "streamerMode", "hideNewWhileSharing", "shareHideMenus", "shareHidePage", "sharePlain",
     "shareRestore", "shareSkip", "menuButtons", "hoverButtons", "undo", "paused", "layout"
 ] as const;
 
@@ -251,7 +251,7 @@ function DeleteData() {
     );
 }
 
-function ShareSwitch({ name, label, detail }: { name: "streamerMode" | "shareHideNew" | "shareHideMenus" | "shareHidePage" | "sharePlain" | "shareRestore"; label: string; detail: string; }) {
+function ShareSwitch({ name, label, detail }: { name: "streamerMode" | "hideNewWhileSharing" | "shareHideMenus" | "shareHidePage" | "sharePlain" | "shareRestore"; label: string; detail: string; }) {
     const value = settings.use([name])[name];
 
     return (
@@ -260,7 +260,7 @@ function ShareSwitch({ name, label, detail }: { name: "streamerMode" | "shareHid
                 <div className={cl("sub-name")}>{label}</div>
                 <div className={cl("item-detail")}>{detail}</div>
             </div>
-            <Switch checked={value !== false} onChange={next => void (settings.store[name] = next)} />
+            <Switch checked={!!value} onChange={next => void (settings.store[name] = next)} />
         </div>
     );
 }
@@ -303,7 +303,7 @@ function ShareOptions() {
             </div>
 
             <ShareSwitch name="streamerMode" label="Also when Streamer Mode is on" detail="Counts Streamer Mode as sharing." />
-            <ShareSwitch name="shareHideNew" label="Hide new DMs and friends" detail="Hides any that arrive while you share." />
+            <ShareSwitch name="hideNewWhileSharing" label="Hide new DMs and friend requests" detail="They show up when you stop sharing." />
             <ShareSwitch name="shareHideMenus" label="Hide plugin buttons" detail="Ctrl still shows them." />
             <ShareSwitch name="shareHidePage" label="Hide this page" detail="Takes this page out of the sidebar." />
             <ShareSwitch name="sharePlain" label="Look like plain Discord" detail="Hides Vencord and every other plugin." />

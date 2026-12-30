@@ -42,10 +42,7 @@ const disk = saved<[string, { name: string; guild: string; }][]>({
     logger: new Logger("HideServers"),
     keeps: () => settings.store.persist,
     take(stored) {
-        if (!Array.isArray(stored)) return;
-
-        hidden = new Map([...stored, ...hidden]);
-        redraw();
+        if (Array.isArray(stored)) hidden = new Map([...stored, ...hidden]);
     },
     current: () => [...hidden],
     clear: () => void (hidden = new Map())
@@ -61,10 +58,16 @@ function save() {
     redraw();
 }
 
-export const loadChannels = disk.load;
+export async function loadChannels() {
+    await disk.load();
+    redraw();
+}
 
-/** Told that the saved copy changed behind its back */
-export const invalidateChannels = disk.invalidate;
+/** What is saved was replaced by a sync */
+export function reloadChannels() {
+    disk.invalidate();
+    void loadChannels();
+}
 
 export const channelsProblem = disk.problem;
 
@@ -87,6 +90,7 @@ function paint() {
 }
 
 export function startChannels() {
+    if (running) return;
     running = true;
     styleEl ??= document.head.appendChild(Object.assign(document.createElement("style"), { id: "vc-chs-channels" }));
     paint();
