@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { del, get, set } from "@api/DataStore";
+import { get, set } from "@api/DataStore";
 import { Logger } from "@utils/Logger";
 
 /** How long to wait before each new try, in ms. The last one repeats for reads */
@@ -37,8 +37,6 @@ export async function tryUntil(what: string, logger: Logger, wanted: () => boole
 interface Options<T> {
     key: string;
     logger: Logger;
-    /** whether it is kept on disk at all - "Keep after restart" */
-    keeps(): boolean;
     /** read what is saved, for a plugin that has an older key to look under too */
     read?(): Promise<T | null | undefined>;
     /**
@@ -59,7 +57,7 @@ interface Options<T> {
  * Read once, then trusted, and never written before it has been read. A change made while the
  * read is still going is kept and saved with the rest as soon as it is done.
  */
-export function saved<T>({ key, logger, keeps, read = () => get<T>(key), take, current, clear }: Options<T>) {
+export function saved<T>({ key, logger, read = () => get<T>(key), take, current, clear }: Options<T>) {
     let loaded = false;
     let loading: Promise<void> | null = null;
 
@@ -81,11 +79,9 @@ export function saved<T>({ key, logger, keeps, read = () => get<T>(key), take, c
         const wanted = () => mine === round;
 
         return loading = (async () => {
-            // Nothing on disk to read when it is not being kept, and what is in memory is the
-            // only copy there is. Switched off during the wait, the same goes.
-            await tryUntil(key, logger, () => wanted() && keeps(), async () => {
+            await tryUntil(key, logger, wanted, async () => {
                 const stored = await read();
-                if (wanted() && keeps() && stored != null) take(stored);
+                if (wanted() && stored != null) take(stored);
             }, () => void (trouble = "Saved data could not be read. Trying again."));
 
             // replaced meanwhile: whoever is waiting wants the new one
@@ -99,7 +95,7 @@ export function saved<T>({ key, logger, keeps, read = () => get<T>(key), take, c
     }
 
     function write(tries = 0) {
-        if (!loaded || !keeps()) return;
+        if (!loaded) return;
 
         dirty = false;
         const mine = ++writes;
@@ -124,7 +120,6 @@ export function saved<T>({ key, logger, keeps, read = () => get<T>(key), take, c
      */
     function save() {
         dirty = true;
-        if (!keeps()) return;
         if (!loaded) return void load();
         if (queued) return;
 
@@ -142,8 +137,6 @@ export function saved<T>({ key, logger, keeps, read = () => get<T>(key), take, c
      * has to be a change to the new list. A save still waiting is of the old one, so it goes.
      */
     function invalidate() {
-        if (!keeps()) return;
-
         round++;
         writes++;
         loaded = false;
@@ -154,24 +147,10 @@ export function saved<T>({ key, logger, keeps, read = () => get<T>(key), take, c
         void load();
     }
 
-    /**
-     * "Keep after restart" was switched on: save what there is now, not at the next change. Switched
-     * off, nothing is left behind on disk.
-     */
-    function keep(on: boolean) {
-        // after the setting itself has changed
-        if (on) return void setTimeout(save, 0);
-
-        writes++;
-        trouble = "";
-        del(key).catch(e => logger.error(`Could not delete ${key}`, e));
-    }
-
     return {
         load,
         save,
         invalidate,
-        keep,
         isLoaded: () => loaded,
         /** What is wrong with reading or saving right now, for Reqord Settings. Empty when nothing is */
         problem: () => trouble

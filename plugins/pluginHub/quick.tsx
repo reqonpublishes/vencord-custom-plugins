@@ -7,7 +7,7 @@
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { Menu } from "@webpack/common";
 
-import { ENTRIES, pluginOf } from "./hub";
+import { ENTRIES, isOn, pluginOf, statusOf } from "./hub";
 import { isProtecting } from "./protect";
 
 /**
@@ -26,23 +26,13 @@ import { isProtecting } from "./protect";
 export const ACCOUNT_MENU = "vc-ap-server-profile";
 
 /** The Hide plugins that are on and can show what they hide for a moment */
-function hiders() {
-    return ENTRIES
-        .filter(entry => entry.section === "hide")
-        .map(entry => ({ entry, plugin: pluginOf(entry.plugin) }))
-        .filter(({ plugin }) => plugin?.started && plugin.hubShow);
-}
+const hiders = () => ENTRIES.map(({ plugin }) => plugin).filter(name => isOn(name) && pluginOf(name).hubShow);
 
-const showing = () => hiders().some(({ plugin }) => plugin.hubShowing?.());
+const showing = () => hiders().some(name => pluginOf(name).hubShowing());
 
 function setShowing(next: boolean) {
-    for (const { plugin } of hiders()) plugin.hubShow(next);
+    for (const name of hiders()) pluginOf(name).hubShow(next);
 }
-
-/** Whether any of them has something hidden right now */
-const anyHidden = () => hiders().some(({ plugin }) => {
-    try { return !!plugin.hubSummary?.(); } catch { return false; }
-});
 
 /**
  * Made like the two options above it: one line whose words say what it will do, greyed out
@@ -57,7 +47,7 @@ export const quickToggles: NavContextMenuPatchCallback = children => {
             <Menu.MenuItem
                 id="vc-hub-show-hidden"
                 label={on ? "Hide Again" : "Show Hidden"}
-                disabled={!on && !anyHidden()}
+                disabled={!on && !hiders().some(statusOf)}
                 action={() => setShowing(!on)}
             />
         </Menu.MenuGroup>
@@ -65,9 +55,4 @@ export const quickToggles: NavContextMenuPatchCallback = children => {
 };
 
 /** A screen share starting: everything that was showing for the moment goes back out of sight */
-export function endShowing() {
-    for (const entry of ENTRIES) {
-        const plugin = pluginOf(entry.plugin);
-        if (plugin?.started && plugin.hubShowing?.()) plugin.hubShow(false);
-    }
-}
+export const endShowing = () => showing() && setShowing(false);

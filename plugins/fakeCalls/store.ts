@@ -7,9 +7,9 @@
 import { answersFor } from "../_shared/answers";
 import { type Made, madeList } from "../_shared/made/list";
 import { rawMessage, rawUser } from "../_shared/made/records";
+import { myId } from "../_shared/people";
 import { redraw } from "../_shared/stores";
 import { openEditCall } from "./CallModal";
-import { settings } from "./settings";
 
 export interface FakeCall extends Made {
     /** In milliseconds */
@@ -37,7 +37,6 @@ const rawCall = ({ id, channelId, authorId, startedAt, endedAt, participants }: 
 export const calls = madeList<FakeCall>({
     plugin: "FakeCalls",
     key: "FakeCalls_Added",
-    keeps: () => settings.store.persist,
     raw: rawCall,
     edit: one => openEditCall(one),
     changed: (one, { timestamp }) => timestamp === undefined ? one : {
@@ -46,6 +45,8 @@ export const calls = madeList<FakeCall>({
         endedAt: one.endedAt === null ? null : one.endedAt + timestamp - one.startedAt
     }
 });
+
+export const isMissed = ({ endedAt, participants }: FakeCall) => endedAt !== null && !participants.includes(myId()!);
 
 /** Whether this is a fake call that is still going */
 const isLive = (channelId: string, messageId: string) => calls.find(channelId, messageId)?.endedAt === null;

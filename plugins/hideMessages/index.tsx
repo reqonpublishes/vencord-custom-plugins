@@ -15,14 +15,11 @@ import { listen } from "../_shared/events";
 import { hoverButton, startCtrlTracking, stopCtrlTracking } from "../_shared/hoverButton";
 import { ChatOffIcon, CloseIcon, EyeIcon, EyeOffIcon, FlagIcon, SearchIcon, SearchOffIcon, StrikeIcon } from "../_shared/icons";
 import { entry, place, undoable } from "../_shared/menu";
-import { About } from "../_shared/ui";
 import { remember } from "../_shared/undo";
-import { plural, tally } from "../_shared/words";
-import { canShow, countHidden, hasHides, hiddenIn, hideMessage, hideRange, load, reload, setOffSearch, showChat, showMessage, stats } from "./hidden";
+import { canShow, count, hasHides, hiddenIn, hideMessage, hideRange, load, reload, setOffSearch, showChat, showMessage } from "./hidden";
 import { HiddenPanel } from "./HiddenPanel";
 import { ask, toLoad } from "./missing";
 import { applyNotIn, clearNotIn, notInChanged, notInSet, renderNotIn, resetNotIn, useNotIn } from "./notIn";
-import { startSearchFill, stopSearchFill } from "./searchFill";
 import { settings } from "./settings";
 import { isShowing, lastShown, quote } from "./shown";
 import { hideChat, problem, show, start, stop } from "./store";
@@ -52,7 +49,7 @@ const choose = (message: Message) => choiceFor(message) === "Unhide Message"
 let from: { channelId: string; id: string; } | null = null;
 
 const messageCtx: NavContextMenuPatchCallback = (children, { message }: { message?: Message; }) => {
-    if (!message || !settings.store.messageMenu) return;
+    if (!message) return;
 
     const { channel_id: channelId, id } = message;
     const choice = choiceFor(message);
@@ -83,21 +80,12 @@ function placeChat(children: any[], channelId?: string | null) {
     );
 }
 
-const channelCtx: NavContextMenuPatchCallback = (children, { channel }: { channel?: Channel; }) => {
-    if (settings.store.channelMenu) placeChat(children, channel?.id ?? SelectedChannelStore.getChannelId());
-};
+const channelCtx: NavContextMenuPatchCallback = (children, { channel }: { channel?: Channel; }) =>
+    placeChat(children, channel?.id ?? SelectedChannelStore.getChannelId());
 
-/** The chat a person's menu is about. In the friends list and on a profile that is your DM with them */
-const chatWith = (user?: User, channel?: Channel) =>
-    channel?.id ?? (user && ChannelStore.getDMFromUserId(user.id)) ?? SelectedChannelStore.getChannelId();
-
-const userCtx: NavContextMenuPatchCallback = (children, { channel, user }: { channel?: Channel; user?: User; }) => {
-    if (settings.store.userMenu) placeChat(children, chatWith(user, channel));
-};
-
-const profileCtx: NavContextMenuPatchCallback = (children, { user }: { user?: User; }) => {
-    if (settings.store.profileMenu) placeChat(children, chatWith(user));
-};
+/** On a person. In the friends list and on a profile it is about your DM with them */
+const userCtx: NavContextMenuPatchCallback = (children, { channel, user }: { channel?: Channel; user?: User; }) =>
+    placeChat(children, channel?.id ?? (user && ChannelStore.getDMFromUserId(user.id)) ?? SelectedChannelStore.getChannelId());
 
 migratePluginSettings("HideMessages", "CustomPluginHideMessages", "CustomHideMessages");
 
@@ -108,7 +96,7 @@ let stops: (() => void)[] = [];
 
 export default definePlugin({
     name: "HideMessages",
-    description: "Hide messages, whole chats, or any message with a word in it.",
+    description: "Hide messages, whole chats and messages with certain words",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
     // A chat has to be right before Discord draws it, not a moment after
@@ -120,33 +108,14 @@ export default definePlugin({
     hubProblem: problem,
 
     /** The list, for the Messages page of Reqord Settings */
-    hubList: { label: "Hidden", count: countHidden, Panel: HiddenPanel },
+    hubList: { label: "Hidden", Panel: HiddenPanel },
 
-    /** One line for Reqord Settings: what is hidden right now */
-    hubSummary() {
-        const { messages, ranges, chats, words, offSearch } = stats();
-        const hidden = tally({ message: messages, range: ranges, "whole conversation": chats, word: words });
-
-        return [hidden && hidden + " hidden", offSearch && plural(offSearch, "chat") + " out of search"].filter(Boolean).join(", ");
-    },
+    /** How much is hidden, for Reqord Settings */
+    hubStatus: count,
 
     /** For Show Hidden: whether it is showing what it hides for now, and a way to switch */
     hubShowing: isShowing,
     hubShow: show,
-
-    settingsAboutComponent: () => (
-        <About
-            icon={ChatOffIcon}
-            title="Hide messages from your own view"
-            steps={[
-                <>Hover a message, or right-click it, and choose <strong>Hide Message</strong>.</>,
-                <><strong>Hide From Here...</strong> then <strong>Hide Up To Here</strong> hides everything between two messages.</>,
-                <>Right-click a DM, channel or person and choose <strong>Hide Messages</strong> to hide the whole history.</>,
-                <>Choose <strong>Hide Words...</strong> to hide every message with a word in it, in one chat or all of them.</>,
-                <>In search's <strong>Filters</strong>, <strong>Not In</strong> leaves DMs out of a search; <strong>Hide From Search</strong> leaves a chat out of every one.</>
-            ]}
-        />
-    ),
 
     contextMenus: {
         "message": messageCtx,
@@ -154,8 +123,9 @@ export default definePlugin({
         "gdm-context": channelCtx,
         "thread-context": channelCtx,
         "user-context": userCtx,
-        "user-profile-actions": profileCtx,
-        "user-profile-overflow-menu": profileCtx
+        // the ... menu on a profile, which hands over a person the same way
+        "user-profile-actions": userCtx,
+        "user-profile-overflow-menu": userCtx
     },
 
     patches: [
@@ -240,7 +210,7 @@ export default definePlugin({
     /** What is hidden is out of sight without any of these, so switching on never waits for a reload */
     patchesLive: () => true,
 
-    messagePopoverButton: hoverButton(settings, EyeOffIcon, message => {
+    messagePopoverButton: hoverButton(EyeOffIcon, message => {
         const label = choiceFor(message);
         return { label, icon: label === "Hide Message" ? EyeOffIcon : EyeIcon, onClick: () => choose(message) };
     }),
@@ -250,7 +220,6 @@ export default definePlugin({
 
     async start() {
         startCtrlTracking("HideMessages");
-        startSearchFill();
         stops = ["SEARCH_QUERY_TEXT_CLEAR", "SEARCH_MESSAGES_CLEAR_ALL"].map(event => listen(event, resetNotIn));
 
         await start();
@@ -258,7 +227,6 @@ export default definePlugin({
 
     stop() {
         stopCtrlTracking("HideMessages");
-        stopSearchFill();
         resetNotIn();
         for (const one of stops) one();
         stops = [];

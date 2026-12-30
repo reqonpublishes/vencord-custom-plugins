@@ -9,97 +9,71 @@ import { Logger } from "@utils/Logger";
 
 import { offList, onAtLoad } from "../_shared/atLoad";
 import {
-    BellIcon, BoltIcon, BookmarkIcon, ChatAddIcon, ChatOffIcon, ClockIcon, CloudIcon, IconComponent, InspectIcon, MailOffIcon, MasksIcon, PersonAddIcon, PersonOffIcon, PhoneAddIcon, ServerIcon, ShieldIcon, SpeedIcon, TimerIcon
+    BellIcon, BoltIcon, BookmarkIcon, ChatAddIcon, ChatOffIcon, ClockIcon, IconComponent, InspectIcon, MailIcon, MailOffIcon, PersonAddIcon, PersonOffIcon, PhoneIcon, PhoneOffIcon, ProfileIcon, RefreshIcon, ServerOffIcon, ShieldIcon, SpeedIcon, TimerIcon
 } from "../_shared/icons";
 import { batched } from "../_shared/stores";
 
 const logger = new Logger("PluginHub");
 
-export type Section = "hide" | "inspect" | "fake" | "tools" | "sync";
+export type Section = "inspect" | "hide" | "fake" | "tools" | "sync";
 
 export interface Entry {
-    /** the plugin's name, as Vencord knows it */
+    /** The plugin's name, as Vencord knows it */
     plugin: string;
-    /** the same name, written for reading */
     label: string;
     icon: IconComponent;
     section: Section;
-    /** what the plugin is for, shown while it has nothing of its own to report */
-    about: string;
-    /** a small fix or extra: listed under Tweaks, folded away, rather than as a row of its own */
-    tweak?: boolean;
+    /** How to use it, or what it does where there is nothing to do, in one line */
+    how: string;
 }
 
-export const SECTIONS: { id: Section; title: string; }[] = [
-    { id: "inspect", title: "Inspect" },
-    { id: "hide", title: "Hide" },
-    { id: "fake", title: "Fake" },
-    { id: "tools", title: "Tools" },
-    { id: "sync", title: "Sync" }
-];
-
-/**
- * Every plugin this page looks after, in the order the right-click menus use.
- *
- * Inspect, Hide and Fake are the ones that change what Discord shows you - and so the ones the
- * switch at the top is about. Turning one off puts the real thing back on screen and keeps
- * everything it was holding, which is what makes it a switch rather than a reset.
- */
+/** Every one of these plugins, in the order the right-click menus have them */
 export const ENTRIES: Entry[] = [
-    { plugin: "InspectMessages", label: "Inspect Messages", icon: InspectIcon, section: "inspect", about: "Change what a message says and when it was sent" },
-    { plugin: "InspectProfiles", label: "Inspect Profiles", icon: MasksIcon, section: "inspect", about: "Change how any profile looks, or steal one and wear it" },
-    { plugin: "HideMessages", label: "Hide Messages", icon: ChatOffIcon, section: "hide", about: "Hide messages, a stretch of them, or a whole chat" },
-    { plugin: "HideDMs", label: "Hide DMs", icon: MailOffIcon, section: "hide", about: "Hide conversations from your DM list" },
-    { plugin: "HideFriends", label: "Hide Friends", icon: PersonOffIcon, section: "hide", about: "Hide friends and friend requests" },
-    { plugin: "HideServers", label: "Hide Servers", icon: ServerIcon, section: "hide", about: "Hide servers and channels from your lists" },
-    { plugin: "HideCall", label: "Hide Call", icon: PhoneAddIcon, section: "hide", about: "Hide the call you are in, for screenshots" },
-    { plugin: "FakeMessages", label: "Fake Messages", icon: ChatAddIcon, section: "fake", about: "Add messages nobody sent" },
-    { plugin: "FakeFriends", label: "Fake Friends", icon: PersonAddIcon, section: "fake", about: "Add friends, requests and blocks that are not real" },
-    { plugin: "FakeCalls", label: "Fake Calls", icon: PhoneAddIcon, section: "fake", about: "Add calls that never happened" },
-    { plugin: "FakeTime", label: "Fake Time", icon: ClockIcon, section: "fake", about: "Move a conversation, or part of one, to another time" },
-    { plugin: "FakeNotifications", label: "Fake Notifications", icon: BellIcon, section: "fake", about: "Set the numbers on your request badges" },
-    { plugin: "FakeMod", label: "Fake Mod", icon: ShieldIcon, section: "fake", about: "Add moderator tools that only look real" },
-    { plugin: "Bookmarks", label: "Bookmarks", icon: BookmarkIcon, section: "tools", about: "Bookmark profiles and find them again from Friends" },
-    { plugin: "QuickRestart", label: "Quick Restart", icon: BoltIcon, section: "tools", about: "Ctrl+R restarts Discord about five times faster", tweak: true },
-    { plugin: "Performance", label: "Performance", icon: SpeedIcon, section: "tools", about: "Fixes the places Discord gets slow or stuck", tweak: true },
-    { plugin: "CallLength", label: "Call Length", icon: TimerIcon, section: "tools", about: "A call timer that counts the whole call and keeps counting through restarts", tweak: true },
-    { plugin: "CloudSync", label: "Cloud Sync", icon: CloudIcon, section: "sync", about: "Sync these plugins with your phone using one private code" }
+    { plugin: "InspectMessages", label: "Inspect Messages", icon: InspectIcon, section: "inspect", how: "Right-click a message to change it" },
+    { plugin: "InspectProfiles", label: "Inspect Profiles", icon: ProfileIcon, section: "inspect", how: "Right-click someone to change their profile" },
+    { plugin: "HideMessages", label: "Hide Messages", icon: ChatOffIcon, section: "hide", how: "Right-click a message or chat to hide it" },
+    { plugin: "HideDMs", label: "Hide DMs", icon: MailOffIcon, section: "hide", how: "Right-click a DM to hide it" },
+    { plugin: "HideFriends", label: "Hide Friends", icon: PersonOffIcon, section: "hide", how: "Right-click a friend or request to hide it" },
+    { plugin: "HideServers", label: "Hide Servers", icon: ServerOffIcon, section: "hide", how: "Right-click a server or channel to hide it" },
+    { plugin: "HideCall", label: "Hide Call", icon: PhoneOffIcon, section: "hide", how: "Right-click the DM you are calling to hide the call" },
+    { plugin: "FakeMessages", label: "Fake Messages", icon: ChatAddIcon, section: "fake", how: "Right-click a message or chat to add one" },
+    { plugin: "FakeFriends", label: "Fake Friends", icon: PersonAddIcon, section: "fake", how: "Right-click someone to fake a friend, request or block" },
+    { plugin: "FakeCalls", label: "Fake Calls", icon: PhoneIcon, section: "fake", how: "Right-click a message or DM to add one" },
+    { plugin: "FakeTime", label: "Fake Time", icon: ClockIcon, section: "fake", how: "Right-click a message or chat to move it in time" },
+    { plugin: "FakeNotifications", label: "Fake Notifications", icon: BellIcon, section: "fake", how: "Set the numbers on your request badges" },
+    { plugin: "FakeMod", label: "Fake Mod", icon: ShieldIcon, section: "fake", how: "Right-click anyone for moderator options that only look real" },
+    { plugin: "Bookmarks", label: "Bookmarks", icon: BookmarkIcon, section: "tools", how: "Right-click someone to bookmark them" },
+    { plugin: "QuietDMs", label: "Quiet DMs", icon: MailIcon, section: "tools", how: "Message on the Friends page opens the DM without leaving" },
+    { plugin: "CallLength", label: "Call Length", icon: TimerIcon, section: "tools", how: "Shows how long a call has been going" },
+    { plugin: "QuickRestart", label: "Quick Restart", icon: BoltIcon, section: "tools", how: "Ctrl+R restarts Discord much faster" },
+    { plugin: "Performance", label: "Performance", icon: SpeedIcon, section: "tools", how: "Keeps chats loading past blocked messages" },
+    { plugin: "CloudSync", label: "Sync", icon: RefreshIcon, section: "sync", how: "Sync these plugins with your phone" }
 ];
 
 /**
- * The fake plugins: off to start with, left off by a screen share, and left off by Turn On when
- * it has nothing to bring back. Making things up is something to choose, not something to come
- * across - and Vencord still has them enabled, so switching one on here needs no reload.
+ * The fake plugins: off to start with, left off by a screen share, and left off by turning all of them
+ * on. Making things up is something to choose, not something to come across.
  */
 export const FAKES = ENTRIES.filter(entry => entry.section === "fake").map(entry => entry.plugin);
 
 /** Whether a plugin changes what Discord shows, rather than being a tool */
 export const isView = (entry: Entry) => entry.section !== "tools" && entry.section !== "sync";
 
-/**
- * What a plugin has to say for itself right now - how much it is hiding or faking.
- *
- * Asked of the plugin rather than worked out here, so this page does not have to know how
- * any of them keep their lists.
- */
-export function summaryOf(entry: Entry): string {
+/** What a plugin says about itself, or nothing when it has nothing to say or can't */
+function ask<T>(name: string, hook: string): T | undefined {
     try {
-        if (pluginOf(entry.plugin)?.started && pluginOf(entry.plugin)?.hubShowing?.()) return "Showing them for now";
-        return pluginOf(entry.plugin)?.hubSummary?.() || "";
-    } catch {
-        return "";
+        return pluginOf(name)?.[hook]?.();
+    } catch (e) {
+        logger.error(`Could not ask ${name} for ${hook}`, e);
     }
 }
 
+/** How much a plugin hides, changed or made up right now, or a word for one that does not count */
+export const statusOf = (name: string) =>
+    isOn(name) && ask<boolean>(name, "hubShowing") ? "Showing" : ask<number | string>(name, "hubStatus") || "";
+
 /** What is wrong with a plugin right now, in its own words. Empty when nothing is */
-export function problemOf(name: string): string {
-    try {
-        return pluginOf(name)?.hubProblem?.() || "";
-    } catch (e) {
-        logger.error(`Could not ask ${name} how it is`, e);
-        return "";
-    }
-}
+export const problemOf = (name: string) => ask<string>(name, "hubProblem") ?? "";
 
 // Through the global rather than imported: importing the plugin manager from a plugin is a
 // circular dependency, and Vencord's own commons dodge it the same way.
@@ -107,21 +81,16 @@ const PM = (): any => (window as any).Vencord?.Plugins;
 
 export const pluginOf = (name: string): any => PM()?.plugins?.[name];
 
-/** Installed at all - somebody may have copied in only some of the folders */
+/** Those that are here: somebody may have copied in only some of the folders */
 export const installed = () => ENTRIES.filter(entry => !!pluginOf(entry.plugin));
+export const entryOf = (name: string) => installed().find(entry => entry.plugin === name);
 
-/** Installed and enabled in Vencord - the ones this page can actually switch */
+/** Those Vencord has enabled, which can be switched without a reload */
 export const usable = () => installed().filter(entry => isEnabled(entry.plugin));
 
 export const isOn = (name: string) => !!pluginOf(name)?.started;
 
-/**
- * Whether Vencord itself has the plugin switched on, on its own Plugins page.
- *
- * That page decides whether a plugin exists at all as far as this one is concerned. One that
- * is disabled there is shown greyed out and left alone: this page pauses and resumes plugins,
- * it does not install them.
- */
+/** Whether Vencord itself has the plugin switched on, on its own Plugins page */
 export const isEnabled = (name: string) => !!Settings.plugins[name]?.enabled;
 
 /**
@@ -257,39 +226,24 @@ export function applyOffList(except: string[] = []) {
 /** The plugins that change what Discord shows and are doing so right now */
 export const applying = () => usable().filter(entry => isView(entry) && isOn(entry.plugin)).map(entry => entry.plugin);
 
+/** On in Vencord, and waiting for a reload before it can do anything */
+export const isWaiting = (name: string) => isEnabled(name) && needsRestart(name) && !offList().includes(name);
+
 /**
- * See the real Discord, or go back to yours.
+ * See the real Discord, or go back to yours. Hands back which plugins were on, for the next time.
  *
- * Which plugins were on is written down before they go off, so coming back brings back those
- * and not every plugin you own. With nothing written down, on means all but the fake ones -
- * or those too, when they are the only ones here.
+ * Those come back then, and not every plugin there is. With none known it is all but the fake ones, or
+ * those too when they are the only ones here.
  */
-export function flipAll(remembered: string[]): { on: boolean; changed: number; remember: string[]; restart: boolean; } {
+export function flipAll(remembered: string[]): string[] {
     const live = applying();
-
     if (live.length) {
-        let changed = 0;
-        batched(() => {
-            for (const name of live) if (setOn(name, false) === "done") changed++;
-        });
-
-        return { on: false, changed, remember: live, restart: false };
+        batched(() => live.forEach(name => setOn(name, false)));
+        return live;
     }
 
     const views = usable().filter(isView).map(entry => entry.plugin);
-    const back = remembered.filter(name => views.includes(name));
-    const real = views.filter(name => !FAKES.includes(name));
-    const usual = real.length ? real : views;
-
-    let changed = 0;
-    let restart = false;
-    batched(() => {
-        for (const name of back.length ? back : usual) {
-            const result = setOn(name, true);
-            if (result === "done") changed++;
-            if (result === "restart") restart = true;
-        }
-    });
-
-    return { on: true, changed, remember: [], restart };
+    const back = [remembered.filter(name => views.includes(name)), views.filter(name => !FAKES.includes(name)), views].find(list => list.length) ?? [];
+    batched(() => back.forEach(name => setOn(name, true)));
+    return [];
 }

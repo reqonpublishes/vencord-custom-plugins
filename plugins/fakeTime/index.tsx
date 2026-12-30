@@ -13,22 +13,19 @@ import { early } from "../_shared/atLoad";
 import { ClockIcon, CloseIcon, FlagIcon } from "../_shared/icons";
 import { entry, place } from "../_shared/menu";
 import { compareIds } from "../_shared/snowflake";
-import { About } from "../_shared/ui";
-import { plural } from "../_shared/words";
 import { settings } from "./settings";
-import { covers, isWhole, load, movedChats, movesOf, problem, shiftOf, start, stop } from "./store";
+import { allMoves, covers, isWhole, load, movesOf, problem, shiftOf, start, stop } from "./store";
 import { openFakeTime } from "./TimeModal";
 
 const forChat = (channelId: string) =>
     entry("vc-cft-time", shiftOf(channelId) ? "Change Fake Time" : "Fake Time", ClockIcon, () => openFakeTime(channelId));
 
 const channelCtx: NavContextMenuPatchCallback = (children, { channel }: { channel?: Channel; }) => {
-    if (!channel?.id || !settings.store.channelMenu || channel.type === 4) return;
+    if (!channel?.id || channel.type === 4) return;
     place(children, 58, forChat(channel.id));
 };
 
 const userCtx: NavContextMenuPatchCallback = (children, { user, channel }: { user?: User; channel?: Channel; }) => {
-    if (!settings.store.userMenu) return;
     const channelId = channel?.id ?? (user && ChannelStore.getDMFromUserId(user.id));
     if (channelId) place(children, 58, forChat(channelId));
 };
@@ -38,7 +35,7 @@ let anchor: { channelId: string; messageId: string; } | null = null;
 
 // The same two steps as Hide Messages' From Here / Up To Here, so a part is picked one way everywhere.
 const messageCtx: NavContextMenuPatchCallback = (children, { message }: { message?: Message; }) => {
-    if (!message?.id || !settings.store.messageMenu) return;
+    if (!message?.id) return;
 
     const channelId = message.channel_id;
     const armed = anchor?.channelId === channelId;
@@ -67,7 +64,7 @@ setTimeout(() => void load(), 0);
 
 export default definePlugin({
     name: "FakeTime",
-    description: "Move a conversation, or part of one, to another time.",
+    description: "Move a chat, or part of one, to another time",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
     // A chat has to be right before Discord draws it, not a moment after
@@ -78,23 +75,8 @@ export default definePlugin({
     /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
 
-    /** One line for Reqord Settings */
-    hubSummary() {
-        const n = movedChats().length;
-        return n ? `${plural(n, "conversation")} moved` : "";
-    },
-
-    settingsAboutComponent: () => (
-        <About
-            icon={ClockIcon}
-            title="Move a conversation in time"
-            steps={[
-                <>Right-click a DM, a channel or a person, open <strong>Fake Options</strong> and choose <strong>Fake Time</strong> to move the whole conversation.</>,
-                <>To move part of it, right-click its first message and choose <strong>Fake Time From Here...</strong>, then its last and choose <strong>Fake Time Up To Here</strong>.</>,
-                <>Set when the latest or first message was sent. The others move with it, the gaps between them kept, fake messages and calls included.</>
-            ]}
-        />
-    ),
+    /** How many chats are moved, for Reqord Settings */
+    hubStatus: () => allMoves().length,
 
     contextMenus: {
         "channel-context": channelCtx,

@@ -16,7 +16,7 @@ async function open({ saved, chats = { [DM]: messages(1, 30), [OTHER]: messages(
     if (saved) disk.data.set("HideMessages_Hidden", saved);
 
     const discord = fakeDiscord({ dms: DMS, chats, path: `/channels/@me/${chat}`, loading: true });
-    const store = { persist: true, button: "always", messageMenu: true, channelMenu: true, userMenu: true, profileMenu: true, ...options };
+    const store = { ...options };
     for (const [name, answers] of Object.entries(made)) discord.make(name, answers);
 
     const early = [];
@@ -174,7 +174,7 @@ test("Show Hidden shows all of it, and Hide Again hides it, with nothing loaded 
 
 test("switched off nothing is hidden, and the settings page still has the list", async () => {
     const { plugin, hidden, shown } = await open({ saved: { messages: [`${DM}:${id(3)}`] }, start: false });
-    assert.deepEqual([shown(), hidden.countHidden()], [ALL, 1]);
+    assert.deepEqual([shown(), hidden.count()], [ALL, 1]);
     await plugin.start();
     assert.deepEqual(shown(), without(ALL, 3));
     assert.equal(plugin.patchesLive(), true, "with no reload for it");
@@ -470,7 +470,7 @@ test("a whole chat hidden while it was not loaded, and one on a server", async (
     const { discord, hidden, hideChat, chats, shown } = await open({ chats: { [DM]: messages(1, 30), [OTHER]: messages(1, 80), [CHANNEL]: messages(1, 30) } });
 
     // Discord was never told of this one
-    const undo = hidden.setEverywhere([{ word: "secret" }]);
+    const undo = hidden.setWords(DM, { everywhere: [{ word: "secret" }] });
     chats.send(OTHER, { id: id(81), content: "secret" });
     hideChat(OTHER);
     undo();
@@ -529,7 +529,7 @@ test("words: in one chat or all of them, any case, anywhere in a message", async
     undo();
     assert.deepEqual(shown(), range(1, odd.length));
 
-    hidden.setEverywhere([{ word: "hello" }, { word: "good bye" }]);
+    hidden.setWords(DM, { everywhere: [{ word: "hello" }, { word: "good bye" }] });
     assert.deepEqual(shown(), [2, 13, 14], "but never half in one text and half in the next");
     assert.deepEqual(shown(OTHER), []);
     hidden.setWords(OTHER, { allowed: true });
@@ -549,7 +549,7 @@ test("words between two dates only hide what was sent then", async () => {
 test("a new message with a hidden word makes no sound, and is there once the word is not hidden", async () => {
     const { hidden, chats, discord, plugin, shown, asked } = await open();
     await chats.read(OTHER);
-    hidden.setEverywhere([{ word: "secret" }]);
+    hidden.setWords(DM, { everywhere: [{ word: "secret" }] });
     asked();
     const told = () => discord.said.filter(({ type }) => type === "MESSAGE_CREATE").length;
 
@@ -581,31 +581,31 @@ test("taking the word off brings the message back, unless the chat was hidden si
     const { hidden, hideChat, chats, shown, asked } = await open({ chats: { [DM]: messages(1, 30), 555: messages(1, 5) }, made: { ChannelSectionStore: { getCurrentSidebarChannelId: () => "555" } } });
     await chats.read("555");
     const send = (chat, n) => {
-        hidden.setEverywhere([{ word: "secret" }]);
+        hidden.setWords(DM, { everywhere: [{ word: "secret" }] });
         chats.send(chat, { id: id(n), content: "secret" });
         asked();
     };
 
     send(DM, 31);
-    hidden.setEverywhere([]);
+    hidden.setWords(DM, { everywhere: [] });
     await wait(0);
     assert.deepEqual([asked(), shown()], [[{ channelId: DM }], range(1, 31)]);
 
     send("555", 31);
-    hidden.setEverywhere([]);
+    hidden.setWords(DM, { everywhere: [] });
     await wait(0);
     assert.deepEqual(asked(), [{ channelId: "555" }], "a thread open next to the chat is on screen too");
 
     send(DM, 32);
     hideChat(DM);
-    hidden.setEverywhere([]);
+    hidden.setWords(DM, { everywhere: [] });
     await wait(0);
     assert.deepEqual([asked(), shown()], [[], []]);
 });
 
 test("an edit can hide a message by its words, and bring it back", async () => {
     const { hidden, chats, shown, asked } = await open();
-    hidden.setEverywhere([{ word: "secret" }]);
+    hidden.setWords(DM, { everywhere: [{ word: "secret" }] });
 
     chats.edit(DM, { id: id(9), content: "now a secret" });
     assert.deepEqual(shown(), without(ALL, 9));
@@ -634,7 +634,7 @@ test("an edit can hide a message by its words, and bring it back", async () => {
 
 test("an edit never takes you away from the older messages you are reading", async () => {
     const { hidden, chats, shown, asked } = await open({ chats: { [DM]: messages(1, 300) } });
-    hidden.setEverywhere([{ word: "secret" }]);
+    hidden.setWords(DM, { everywhere: [{ word: "secret" }] });
     await chats.actions.fetchMessages({ channelId: DM, jump: { messageId: id(50) } });
     asked();
     chats.send(DM, { id: id(301), content: "secret" });
@@ -708,7 +708,7 @@ test("search results: hidden ones, chats out of search, and Not In", async () =>
     const hit = (n, chat = DM) => ({ id: id(n), channel_id: chat, content: `message ${n}` });
     const found = [hit(3), hit(4), hit(8, OTHER), hit(9, OTHER)];
     // Discord has two of that name
-    const { hidden, search, hideChat, discord, plugin } = await open({ made: { SearchMessageStore: { getMessage() { } } }, options: { fillSearch: false } });
+    const { hidden, search, hideChat, discord, plugin } = await open({ made: { SearchMessageStore: { getMessage() { } } } });
     const results = discord.make("SearchMessageStore", { getMessages(which) { return which === "mine" ? found : null; }, getTotalCount: which => which === "mine" ? 100 : 0 });
     const now = () => [results.getMessages("mine").map(one => `${one.channel_id}:${numberOf(one.id)}`), results.getTotalCount("mine")];
     let draws = 0;
@@ -741,18 +741,9 @@ test("search results: hidden ones, chats out of search, and Not In", async () =>
 
     hideChat(OTHER);
     assert.deepEqual(now(), [["10:4"], 97]);
-    assert.deepEqual(search.searchCuts(), [{ channelId: OTHER, before: id(30) }]);
-    for (const n of [9, 30, 31]) assert.equal(search.cutFromSearch(hit(n, OTHER)), n <= 30, `${n}`);
-    assert.equal(search.cutFromSearch(hit(3)), false, "one hidden by itself has to be counted by itself");
-
-    hidden.setEverywhere([{ word: "secret" }, { word: "then", span: [1, 2] }]);
-    assert.deepEqual(["my Secrets", "then", "other", ""].map(search.queryIsHidden), [true, false, false, false]);
-    hidden.setWords(DM, { allowed: true });
-    assert.equal(search.queryIsHidden("secret"), false);
 
     plugin.stop();
     assert.equal(now()[1], 100);
-    assert.equal(search.searchFiltering(), false);
 });
 
 test("something made up in a hidden chat or stretch shows, and hiding it again takes it too", async () => {
@@ -822,7 +813,7 @@ test("one message out of a hidden stretch can be brought back by itself", async 
 
     entries(9)["Unhide Message"]();
     hidden.hideMessage(real(20));
-    hidden.showRange(DM, hidden.hiddenIn(DM).ranges[0]);
+    hidden.unhide([{ kind: "range", channelId: DM, range: hidden.hiddenIn(DM).ranges[0] }]);
     assert.deepEqual(hidden.hiddenIn(DM).spared, [], "nothing is kept about it once the range is gone");
 });
 
@@ -853,7 +844,7 @@ test("the right-click menus do what they say", async () => {
     assert.ok("Show In Search" in menu(plugin, "channel-context", { channel }));
     menu(plugin, "channel-context", { channel })["Unhide Messages"]();
     assert.deepEqual(shown(), ALL);
-    assert.equal(hidden.countHidden(), 0);
+    assert.equal(hidden.count(), 0);
     assert.ok(!("Unhide Messages" in menu(plugin, "channel-context", { channel })));
     hidden.setWords(DM, { here: [{ word: "x" }] });
     assert.ok("Unhide Messages" in menu(plugin, "channel-context", { channel }), "a word is something to unhide too");
@@ -866,7 +857,7 @@ test("undo takes back exactly that one change, whatever was done since", async (
     const undoWords = hidden.setWords(DM, { here: [{ word: "message 12" }], everywhere: [{ word: "message 13" }] });
     hidden.hideRange(DM, id(7), id(9));
     hidden.hideMessage(real(2));
-    hidden.setEverywhere([...hidden.everywhere(), { word: "message 14" }]);
+    hidden.setWords(DM, { everywhere: [...hidden.wordsOf(DM).everywhere, { word: "message 14" }] });
     assert.deepEqual(shown(), without(ALL, 1, 2, range(5, 9), 12, 13, 14));
 
     undoOne();
@@ -876,7 +867,7 @@ test("undo takes back exactly that one change, whatever was done since", async (
     undoRange();
     assert.deepEqual(shown(), without(ALL, 2, range(5, 9), 14), "joined into another one since, so that one stays");
 
-    const undoAll = hidden.showAll();
+    const undoAll = hidden.unhide(hidden.everything());
     assert.deepEqual(shown(), ALL);
     hidden.hideMessage(real(20));
     undoAll();
@@ -890,9 +881,9 @@ test("undo takes back exactly that one change, whatever was done since", async (
     undoFirst();
     assert.deepEqual(shown(), [], "hidden again since, and further");
 
-    hidden.setEverywhere([{ word: "a" }, { word: "b" }]);
-    hidden.setEverywhere([{ word: "b" }])();
-    assert.deepEqual(hidden.everywhere().map(({ word }) => word), ["a", "b"], "in the order they were");
+    hidden.setWords(DM, { everywhere: [{ word: "a" }, { word: "b" }] });
+    hidden.setWords(DM, { everywhere: [{ word: "b" }] })();
+    assert.deepEqual(hidden.wordsOf(DM).everywhere.map(({ word }) => word), ["a", "b"], "in the order they were");
 });
 
 const EVERYTHING = {
@@ -949,8 +940,8 @@ test("words are not in what is saved until there are any, so a sync cannot take 
     hidden.hideMessage(real(1));
     await wait(0);
     assert.deepEqual(Object.keys(saved()), ["messages", "ranges", "channels", "searchOff"]);
-    hidden.setEverywhere([{ word: "x" }]);
-    hidden.setEverywhere([]);
+    hidden.setWords(DM, { everywhere: [{ word: "x" }] });
+    hidden.setWords(DM, { everywhere: [] });
     await wait(0);
     assert.deepEqual([saved().keywords, saved().globalWords, saved().allowedChats], [[], [], []]);
 });
@@ -966,33 +957,14 @@ test("what a hidden message said is kept for the list, and only while it is hidd
     assert.deepEqual(disk.data.get("HideMessages_Previews"), {});
 });
 
-test("with Keep after restart off nothing is saved, and it is once that is on", async () => {
-    const { disk, hidden, real, shown, store, saved } = await open({ options: { persist: false } });
-    hidden.hideMessage(real(5));
-    await wait(0);
-    assert.deepEqual(shown(), without(ALL, 5));
-    assert.equal(disk.data.size, 0);
-
-    store.persist = true;
-    hidden.keep(true);
-    await wait(5);
-    assert.equal(saved().messages.length, 1);
-    store.persist = false;
-    hidden.keep(false);
-    await wait(5);
-    assert.equal(disk.data.size, 0);
-    assert.deepEqual(shown(), without(ALL, 5), "still hidden for now");
-});
-
-test("the summary for Reqord Settings", async () => {
+test("how much is hidden, for Reqord Settings", async () => {
     const { plugin, hidden, hideChat, real } = await open();
-    assert.equal(plugin.hubSummary(), "");
+    assert.equal(plugin.hubStatus(), 0);
     hidden.hideMessage(real(1));
     hidden.hideRange(DM, id(3), id(4));
     hideChat(OTHER);
     hidden.setWords(DM, { here: [{ word: "a" }], everywhere: [{ word: "b" }] });
-    assert.equal(plugin.hubSummary(), "1 message, 1 range, 1 whole conversation, 2 words hidden");
-    assert.equal(plugin.hubList.count(), 5);
+    assert.equal(plugin.hubStatus(), 5);
     hidden.setOffSearch(DM, true);
-    assert.match(plugin.hubSummary(), /, 1 chat out of search$/);
+    assert.equal(plugin.hubStatus(), 6, "a chat left out of search counts too");
 });

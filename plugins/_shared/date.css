@@ -1,118 +1,84 @@
-/* Discord's calendar and the time beside it */
+/* A day and a time, as Discord's own text fields look */
 
 .vc-cp-date {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.vc-cp-date-row {
-    display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    align-items: center;
 }
 
-.vc-cp-date-button {
-    display: inline-flex;
-    flex: 1 1 220px;
-    gap: 10px;
+.vc-cp-date-day,
+.vc-cp-date-time {
+    display: flex;
+    gap: 8px;
     align-items: center;
-    min-height: 40px;
+    height: 40px;
     padding: 0 12px;
-    border: 1px solid var(--input-border, var(--border-subtle));
-    border-radius: 8px;
-    background: var(--input-background, var(--background-mod-subtle));
-    color: var(--text-default);
-    font-size: 15px;
+    border: 1px solid var(--input-border-default);
+    border-radius: var(--radius-sm, 8px);
+    box-sizing: border-box;
+    background: var(--input-background-default);
+    color: var(--input-text-default);
+    font-size: 16px;
+}
+
+.vc-cp-date-day {
+    flex: 1 1 220px;
+    text-align: left;
     cursor: pointer;
 }
 
-.vc-cp-date-button:hover {
-    border-color: var(--input-border-hover, var(--border-normal, var(--border-subtle)));
+.vc-cp-date-day > span {
+    flex: 1 1 auto;
 }
 
-.vc-cp-date-open {
-    border-color: var(--border-strong, rgb(128 128 128 / 45%));
+.vc-cp-date-day:hover,
+.vc-cp-date-time:hover {
+    border-color: var(--input-border-hover);
 }
 
-.vc-cp-date-chevron {
-    margin-left: auto;
-    color: var(--interactive-normal, var(--text-muted));
-    transition: transform .15s ease;
+.vc-cp-date-day[aria-expanded="true"],
+.vc-cp-date-time:focus-within {
+    border-color: var(--input-border-active);
 }
 
-.vc-cp-date-open .vc-cp-date-chevron {
-    transform: rotate(180deg);
-}
-
-.vc-cp-calendar {
+.vc-cp-date-calendar {
     overflow: hidden;
     border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    background: var(--background-surface-high, var(--modal-background));
-    box-shadow: var(--shadow-high, none);
+    border-radius: var(--radius-sm, 8px);
+    background: var(--background-surface-high);
+    box-shadow: var(--shadow-high);
 }
 
-.vc-cp-time {
-    display: inline-flex;
+.vc-cp-date-time {
     gap: 2px;
-    align-items: center;
-    min-height: 40px;
-    padding: 0 6px 0 10px;
-    border: 1px solid var(--input-border, var(--border-subtle));
-    border-radius: 8px;
-    background: var(--input-background, var(--background-mod-subtle));
 }
 
-.vc-cp-time-num {
-    width: 28px;
-    padding: 4px 0;
-    border: none;
+.vc-cp-date-number,
+.vc-cp-date-half {
+    height: 28px;
+    padding: 0;
+    border: 0;
     border-radius: 4px;
     background: none;
-    color: var(--text-default);
-    font-size: 15px;
-    font-variant-numeric: tabular-nums;
+    color: inherit;
+    font: inherit;
     text-align: center;
 }
 
-.vc-cp-time-num:focus {
-    outline: none;
-    background: var(--background-mod-normal);
+.vc-cp-date-number {
+    width: 28px;
+    font-variant-numeric: tabular-nums;
 }
 
-.vc-cp-time-colon {
-    color: var(--text-muted);
-    font-weight: 600;
-}
-
-.vc-cp-time-ampm {
-    display: flex;
-    gap: 2px;
-    margin-left: 8px;
-    padding: 2px;
-    border-radius: 6px;
-    background: var(--background-mod-subtle);
-}
-
-.vc-cp-ampm {
-    padding: 4px 8px;
-    border-radius: 4px;
-    background: none;
-    color: var(--text-muted);
-    font-size: 12px;
-    font-weight: 600;
+.vc-cp-date-half {
+    margin-left: 4px;
+    padding: 0 6px;
     cursor: pointer;
 }
 
-.vc-cp-ampm-on {
-    background: var(--background-mod-strong, rgb(128 128 128 / 24%));
-    color: var(--text-strong, var(--header-primary));
-}
-
-.vc-cp-date-button:focus-visible,
-.vc-cp-ampm:focus-visible {
-    outline: 2px solid var(--focus-primary, #00b0f4);
-    outline-offset: 2px;
+.vc-cp-date-number:focus,
+.vc-cp-date-half:hover,
+.vc-cp-date-half:focus-visible {
+    outline: none;
+    background: var(--background-mod-normal);
 }

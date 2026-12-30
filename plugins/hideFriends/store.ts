@@ -5,15 +5,18 @@
  */
 
 import { get } from "@api/DataStore";
+import { isPluginEnabled } from "@api/PluginManager";
 import { Logger } from "@utils/Logger";
 import { FluxDispatcher } from "@webpack/common";
 
 import { truly } from "../_shared/answers";
 import { guardButtons } from "../_shared/friends/buttons";
 import { HIDE_KEY, moveFakes, Was } from "../_shared/friends/move";
-import { FRIEND, INCOMING, infoOf as personOf, nameOf, NONE, Part, problem as friendsProblem, realType, switchPart, takePart } from "../_shared/friends/people";
+import { FRIEND, INCOMING, nameOf, NONE, Part, problem as friendsProblem, realType, switchPart, takePart } from "../_shared/friends/people";
 import { changed } from "../_shared/friends/refresh";
+import type { Item } from "../_shared/Listed";
 import { clearOldShare } from "../_shared/oldShare";
+import { personOf } from "../_shared/people";
 import { saved } from "../_shared/saved";
 import { hidesNew, newWhileSharing } from "../_shared/share";
 import { storeNamed } from "../_shared/stores";
@@ -95,7 +98,6 @@ takePart(part);
 const disk = saved<Partial<Lists>>({
     key: HIDE_KEY,
     logger,
-    keeps: () => settings.store.persist,
     async read() {
         await moveFakes();
         return get(HIDE_KEY);
@@ -109,10 +111,6 @@ const disk = saved<Partial<Lists>>({
         lists = blank();
     }
 });
-
-/** "Keep after restart" was switched on or off */
-/** "Keep after restart" was switched on or off */
-export const { keep } = disk;
 
 /** What is wrong right now, for Reqord Settings. Empty when nothing is */
 export const problem = () => disk.problem() || friendsProblem();
@@ -190,8 +188,6 @@ export function unhide(...ids: string[]) {
 /** Every friend at once */
 export const hideAll = () => hide(...((truly("RelationshipStore", "getFriendIDs") ?? []) as string[]).filter(id => !isHidden(id)));
 
-export const unhideAll = () => unhide(...friends(), ...hiddenRequests());
-
 /** Show Hidden, and Hide Again */
 export function show(next: boolean) {
     if (!running || next === showing) return;
@@ -203,18 +199,23 @@ export function show(next: boolean) {
 
 export const isShowing = () => showing;
 
-// ---------------------------------------------------------------- the settings page
+// ---------------------------------------------------------------- the list of them
 
-export const friends = () => Object.keys(lists.hidden);
-export const hiddenRequests = () => [...new Set([...requests().filter(isRequestHidden), ...Object.keys(lists.dismissed)])];
+/** Every friend, then every request, with the ones that are only hidden for the share first */
+export const listed = () => [...new Set([...Object.keys(lists.hidden), ...requests().filter(isRequestHidden), ...Object.keys(lists.dismissed)])];
 
-/** Somebody hidden as the settings list draws them, as a friend or as a request */
-export function infoOf(id: string, type: number) {
-    const info = personOf(id, lists.hidden[id] ?? lists.dismissed[id]);
-    const forNow = type === INCOMING && !(id in lists.dismissed);
+/** Somebody hidden as the list shows them */
+export function infoOf(id: string): Item {
+    const { name, tag, image } = personOf(id, lists.hidden[id] ?? lists.dismissed[id]);
+    const isFriend = id in lists.hidden;
 
-    const detail = [info.detail, forNow && "Hidden while you share", realType(id) !== type && "Not on this account"];
-    return { ...info, detail: detail.filter(Boolean).join(" · ") };
+    const detail = [
+        tag,
+        !isFriend && "Friend request",
+        !isFriend && !(id in lists.dismissed) && "Until you stop sharing",
+        realType(id) !== (isFriend ? FRIEND : INCOMING) && "Not on this account"
+    ];
+    return { id, name, image, detail: detail.filter(Boolean).join(" · ") };
 }
 
 // ---------------------------------------------------------------- the Implicit tab
@@ -224,6 +225,9 @@ export function infoOf(id: string, type: number) {
  * without being friends. That says about as much as the friends list, so it can be hidden too.
  */
 const TAB = "#implicit-tab-label { display: none !important; }";
+
+/** Whether there is such a tab to hide */
+export const hasImplicit = () => isPluginEnabled("ImplicitRelationships");
 
 let styleEl: HTMLStyleElement | null = null;
 

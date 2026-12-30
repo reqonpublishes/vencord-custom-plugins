@@ -58,6 +58,16 @@ const standIn = given => new Proxy({}, {
     getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true })
 });
 
+/** What a page keeps until it is closed */
+function storage() {
+    const kept = new Map();
+    return {
+        getItem: key => kept.get(key) ?? null,
+        setItem: (key, value) => void kept.set(key, String(value)),
+        removeItem: key => void kept.delete(key)
+    };
+}
+
 class Logger {
     error() { }
     warn() { }
@@ -103,10 +113,11 @@ async function load(entry, { modules = {}, globals = {} } = {}) {
         "@utils/Logger": { Logger },
         "@utils/types": { default: plugin => plugin, StartAt: { Init: "Init", DOMContentLoaded: "DOMContentLoaded", WebpackReady: "WebpackReady" } },
         "@api/Settings": { definePluginSettings: () => ({ store: {}, use: () => ({}) }), Settings: { plugins: {} }, migratePluginSettings() { } },
-        ...modules
+        ...modules,
+        "@webpack/common": { i18n: { intl: { currentLocale: "en-US" } }, ...modules["@webpack/common"] }
     };
 
-    const page = { addEventListener() { }, removeEventListener() { }, ...globals };
+    const page = { addEventListener() { }, removeEventListener() { }, sessionStorage: storage(), ...globals };
     const module = { exports: {} };
     const scope = {
         module,
@@ -114,6 +125,7 @@ async function load(entry, { modules = {}, globals = {} } = {}) {
         require: path => standIn(given[path]),
         window: page,
         document: anything,
+        sessionStorage: page.sessionStorage,
         VencordNative: anything,
         IS_DEV: false,
         createElement: anything,

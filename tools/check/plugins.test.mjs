@@ -94,15 +94,13 @@ test("A new install: fakes are off, everything else is on, and so are the usual 
 
     hub.applyOffList();
     assert.deepEqual(on(), all.filter(name => !FAKE_PLUGINS.includes(name)));
-    assert.deepEqual([...hubSettings.shareSkip].sort(), FAKE_PLUGINS);
     assert.deepEqual([hubSettings.menuButtons, hubSettings.hoverButtons], ["always", "ctrl"]);
     assert.equal(hubSettings.shareProtection, true);
 
-    // one switched on stays on, and the lists do not change each other
+    // one switched on stays on
     assert.equal(hub.setOn("FakeCalls", true), "done");
     hub.applyOffList();
     assert.ok(on().includes("FakeCalls"));
-    assert.ok(hubSettings.shareSkip.includes("FakeCalls"));
     assert.ok(hub.FAKES.includes("FakeCalls"));
 });
 
@@ -140,7 +138,7 @@ test("Turn On brings back what was on, and never fakes nobody turned on", async 
     hub.applyOffList();
     const usual = on();
 
-    const { remember } = hub.flipAll([]);
+    const remember = hub.flipAll([]);
     assert.ok(!on().some(name => name.startsWith("Hide") || name.startsWith("Inspect")));
     hub.flipAll(remember);
     assert.deepEqual(on(), usual);
@@ -150,7 +148,7 @@ test("Turn On brings back what was on, and never fakes nobody turned on", async 
     assert.deepEqual(on(), usual, "with nothing to bring back");
 
     hub.setOn("FakeTime", true);
-    hub.flipAll(hub.flipAll([]).remember);
+    hub.flipAll(hub.flipAll([]));
     assert.ok(on().includes("FakeTime"), "one that was on comes back");
 });
 
@@ -158,11 +156,10 @@ test("Turn On brings back what was on, and never fakes nobody turned on", async 
 
 async function list(disk, options = {}) {
     const { saved } = await loadPlugin("_shared/saved.ts", { modules: { "@api/DataStore": disk } });
-    const box = { items: {}, keeps: true };
+    const box = { items: {} };
     const store = saved({
         key: "K",
         logger: { error() { } },
-        keeps: () => box.keeps,
         take: stored => void (box.items = { ...stored, ...box.items }),
         current: () => box.items,
         clear: () => void (box.items = {}),
@@ -251,30 +248,6 @@ test("a read that a sync overtook is dropped, and whoever waited gets the new li
     await loading;
 
     assert.deepEqual(box.items, { synced: 1 });
-});
-
-test("Keep after restart: off never touches the disk, on saves straight away, off again deletes", async () => {
-    const disk = fakeDisk();
-    const { store, box } = await list(disk);
-    box.keeps = false;
-    await store.load();
-
-    box.items.mine = 1;
-    store.save();
-    store.invalidate();
-    await wait(5);
-    assert.equal(disk.writes, 0);
-    assert.deepEqual(box.items, { mine: 1 }, "memory is the only copy, so it stays");
-
-    box.keeps = true;
-    store.keep(true);
-    await wait(20);
-    assert.deepEqual(disk.data.get("K"), { mine: 1 });
-
-    box.keeps = false;
-    store.keep(false);
-    await wait(5);
-    assert.equal(disk.data.has("K"), false);
 });
 
 // ---------------------------------------------------------------- plugins' own lists
@@ -578,22 +551,6 @@ test("Presets: knows which is worn, and whether a look can be had again", async 
     assert.equal(store.isWearing("nobody", "gone"), false);
 });
 
-test("Extra searches and leaving a call are off in a new install", async () => {
-    for (const [file, name] of [["hideMessages/settings.ts", "fillSearch"], ["inspectProfiles/index.tsx", "leaveCall"]]) {
-        const defs = [];
-        await loadPlugin(file, {
-            modules: {
-                "@api/Settings": {
-                    Settings: { plugins: {} },
-                    migratePluginSettings() { },
-                    definePluginSettings: def => (defs.push(def), { store: {}, use: () => ({}) })
-                }
-            }
-        });
-        assert.equal(defs.find(def => name in def)[name].default, false, name);
-    }
-});
-
 // ---------------------------------------------------------------- putting two devices together
 
 test("Merge: additions and removals on both sides are all kept", async () => {
@@ -782,8 +739,7 @@ test("Sync: a shelf without fakes leaves this computer's fakes alone", async () 
     const disk = fakeDisk({ FakeFriends_State: mine, HideFriends_State: { hidden: { 1: "a" } } });
     const { bringDown } = await sync({ disk, answers: [shelf({ hideFriends: { hidden: { 2: "b" } } })] });
 
-    const { applied } = await bringDown();
-    assert.deepEqual(applied, ["Hide Friends"]);
+    assert.deepEqual(await bringDown(), ["Hide Friends"]);
     assert.deepEqual(disk.data.get("FakeFriends_State"), mine);
     assert.deepEqual(disk.data.get("HideFriends_State").hidden, { 2: "b" });
 });
@@ -818,7 +774,7 @@ test("Sync: fields of the wrong kind are left out rather than saved", async () =
     const answers = [shelf({ hideDMs: { chats: "broken" }, fakeMessages: { messages: { 1: [{ id: "5" }], 2: "broken" } }, hideServers: [] })];
     const { bringDown } = await sync({ disk, answers });
 
-    assert.deepEqual((await bringDown()).applied, ["Fake Messages"]);
+    assert.deepEqual(await bringDown(), ["Fake Messages"]);
     assert.deepEqual(disk.data.get("HideDMs_Hidden"), [["1", "a"]]);
     assert.deepEqual(disk.data.get("FakeMessages_Added"), [["1", [{ id: "5" }]]]);
 });

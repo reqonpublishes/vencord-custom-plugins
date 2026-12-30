@@ -9,92 +9,35 @@ import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
 import { User } from "@vencord/discord-types";
-import { findByPropsLazy, findStoreLazy } from "@webpack";
-import { FluxDispatcher, showToast, UserStore } from "@webpack/common";
 
-import { onAtLoad } from "../_shared/atLoad";
-import { InspectIcon, MasksIcon, UndoIcon } from "../_shared/icons";
+import { early } from "../_shared/atLoad";
+import { listen, lookAt } from "../_shared/events";
+import { ProfileIcon } from "../_shared/icons";
 import { entry, place } from "../_shared/menu";
 import { myId } from "../_shared/people";
-import { menuSettings, toggles } from "../_shared/settings";
-import { About } from "../_shared/ui";
+import { hasStarted, onceStarted } from "../_shared/stores";
 import { startHealing, stopHealing } from "./heal";
 import { forgetUnused, preload, whenReady } from "./images";
 import { openInspect } from "./InspectModal";
-import { redrawPresence, startPresence, stopPresence } from "./presence";
-import { ProfilesPanel } from "./ProfilesPanel";
-import { avatarFor, bannerFor, joinedAt, presetAccountId, presetForAccount, profileLoaded, realAccountCount, realUser, redraw, startRewriting, stopRewriting } from "./rewrite";
-import { loadWhole, stealLook } from "./steal";
-import { asRecord, editedIds, freeName, invalidate, load, lookFor, onChange, presetCalled, presetNames, problem, revert, savePreset, setInSwitcher, setLook, wornPreset } from "./store";
-
-/** Discord's own voice actions; disconnect is what the hang-up button runs */
-const VoiceActions = findByPropsLazy("selectVoiceChannel", "disconnect");
-
-const ApplicationStreamingStore: any = findStoreLazy("ApplicationStreamingStore");
-
-/**
- * Switching while you share your screen can leave the call, as a real account switch would.
- * Everybody in it sees you go, so it only happens if it was asked for.
- */
-function hangUp() {
-    if (settings.store.leaveCall && ApplicationStreamingStore.getCurrentUserActiveStream?.()) VoiceActions.disconnect();
-}
+import * as presence from "./presence";
+import { ProfileList } from "./ProfileList";
+import * as rewrite from "./rewrite";
+import { loadWhole } from "./steal";
+import { asRecord, editedIds, load, lookFor, onChange, presetCalled, problem, reload, revert, setInSwitcher, setLook, tell, wornPreset } from "./store";
 
 const settings = definePluginSettings({
-    ...toggles(() => settings, "entries", "Right-click entries", "Which entries show when you right-click someone.", { inspectEntry: "Inspect Profile", stealEntry: "Steal Profile", resetEntry: "Reset Profile" }, ["stealEntry", "resetEntry"]),
-    ...menuSettings(() => settings, "those entries", { userMenu: "People", profileMenu: "Profiles" }),
-    leaveCall: {
-        type: OptionType.BOOLEAN,
-        displayName: "Leave the call when you switch while sharing",
-        description: "Looks more like a real account switch. Everyone in the call sees you leave.",
-        default: false
-    },
-    // parts Steal leaves out - picked in the Presets tab
-    stealSkip: { type: OptionType.CUSTOM, default: [] as string[] },
-    // shop ids kept at the top of each kind in the Collectibles tab - picked by right-clicking
-    favourites: { type: OptionType.CUSTOM, default: {} as Record<string, string[]> },
-    profiles: {
+    list: {
         type: OptionType.COMPONENT,
-        component: ProfilesPanel
-    }
+        component: ProfileList
+    },
+    // Parts of a profile that Steal leaves out, picked in the Presets tab
+    stealSkip: { type: OptionType.CUSTOM, default: [] as string[] },
+    // Favorites in the Collectibles tab, as ids of the shop
+    favourites: { type: OptionType.CUSTOM, default: {} as Record<string, string[]> }
 });
 
-/** Keep somebody's whole profile as a preset, named after them */
-async function steal(user: User) {
-    // whatever has not loaded yet is asked for first, so the copy is the whole thing
-    await loadWhole(user.id);
-
-    const look = stealLook(user.id);
-    // A name made only of symbols reads as nothing in a list, so the username stands in
-    const shown = (user as any).globalName;
-    const theirs = shown && /[\p{L}\p{N}]/u.test(shown) ? shown : user.username;
-    // never over one that is already there
-    const called = look ? freeName(theirs, look) : theirs;
-    if (!look || savePreset(called, look) !== "saved") {
-        showToast({ text: "Could not read their profile", variant: "critical" });
-        return;
-    }
-
-    showToast({
-        text: profileLoaded(user.id) ? `Stole ${called}. Wear it from Presets` : `Stole ${called}. Discord would not send their full profile, so their bio and badges are missing`,
-        variant: "success"
-    });
-}
-
-const userMenu = (enabled: () => boolean): NavContextMenuPatchCallback => (children, { user }: { user?: User; }) => {
-    if (!enabled() || !user?.id) return;
-
-    const { inspectEntry, stealEntry, resetEntry } = settings.store;
-    const isMe = user.id === myId();
-
-    place(children, 6,
-        inspectEntry && entry("vc-cip-inspect", "Inspect Profile", InspectIcon, () => openInspect(user.id)),
-        stealEntry && entry("vc-cip-steal", "Steal Profile", MasksIcon, () => void steal(user)),
-        resetEntry && lookFor(user.id) && entry("vc-cip-reset", isMe ? "Reset My Profile" : "Reset Profile", UndoIcon, () => {
-            revert(user.id);
-            showToast({ text: isMe ? "Your real profile is back" : "Their real profile is back", variant: "default" });
-        })
-    );
+const userMenu: NavContextMenuPatchCallback = (children, { user }: { user?: User; }) => {
+    if (user?.id) place(children, 6, entry("vc-cip-inspect", "Inspect Profile", ProfileIcon, () => openInspect(user.id)));
 };
 
 /**
@@ -105,14 +48,9 @@ const userMenu = (enabled: () => boolean): NavContextMenuPatchCallback => (child
  * badges or colours. Asked for once here instead, the same request opening it makes.
  */
 function loadMine() {
-    const me = UserStore.getCurrentUser()?.id;
-    if (me && lookFor(me) && !profileLoaded(me)) void loadWhole(me);
+    const me = myId();
+    if (me && lookFor(me) && !rewrite.profileLoaded(me)) void loadWhole(me);
 }
-
-let unwatch: (() => void) | null = null;
-
-/** Running - the tab patch reads this, as it stays in Discord's code after a stop */
-let active = false;
 
 /** Every picture any changed profile or preset uses */
 function picturesInUse() {
@@ -121,36 +59,40 @@ function picturesInUse() {
 }
 
 /** Pictures nothing uses any more are let go - a little after the last change, not on every one */
-let tidyTimer: ReturnType<typeof setTimeout> | null = null;
+let tidying: ReturnType<typeof setTimeout> | undefined;
 function tidyPictures() {
-    if (tidyTimer) clearTimeout(tidyTimer);
-    tidyTimer = setTimeout(() => void forgetUnused(picturesInUse()), 5000);
+    clearTimeout(tidying);
+    tidying = setTimeout(() => void forgetUnused(picturesInUse()), 5000);
 }
-let runs = 0;
 
-/** Whether the Switch Accounts drag guard is on. Put on once: an interceptor cannot be taken off */
-let guardingMoves = false;
+function show() {
+    rewrite.redrawProfiles();
+    presence.redrawPresence();
+}
+
+// A picture kept on this computer shows once it has been read
+whenReady(tell);
+
+// Read while Discord is still loading, whether the plugin is on or not: the settings page lists them
+const ready = new Promise<void>(resolve => setTimeout(() => resolve(load().then(() => preload(picturesInUse()))), 0));
+
+/** What to undo on stopping */
+let undo: (() => void)[] = [];
+
+/** Whether it runs. What it changes in Discord's own code stays there after a stop */
+let active = false;
 
 export default definePlugin({
     name: "InspectProfiles",
-    description: "Change how any profile looks, or steal one and wear it.",
+    description: "Change how any profile looks, or copy one and wear it",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
     dependencies: ["UserSettingsAPI"],
 
-    settings,
+    // Before Discord draws anybody, so nobody shows as they really are for a moment first
+    get startAt() { return early("InspectProfiles"); },
 
-    settingsAboutComponent: () => (
-        <About
-            icon={InspectIcon}
-            title="Make any profile look how you want"
-            steps={[
-                <>Right-click anybody, yourself included, and choose <strong>Inspect Profile</strong>. The preview updates as you type.</>,
-                <><strong>Steal Profile</strong> keeps everything about them as a preset: names, bio, date, badges, pictures, colours and connections.</>,
-                <>Open your own profile and wear a preset from the <strong>Presets</strong> tab.</>
-            ]}
-        />
-    ),
+    settings,
 
     patches: [
         {
@@ -260,30 +202,27 @@ export default definePlugin({
         }
     ],
 
-    avatarFor,
-    joinedAt,
+    avatarFor: rewrite.avatarFor,
+    bannerFor: rewrite.bannerFor,
+    joinedAt: rewrite.joinedAt,
 
     /** A Switch Accounts row was chosen. True when it was ours to handle, so nothing logs in */
     switchTo(accountId: string) {
         if (!active) return false;
-        const me = UserStore.getCurrentUser()?.id;
+        const me = myId();
         if (!me) return false;
 
-        const name = presetForAccount(accountId);
+        const name = rewrite.presetForAccount(accountId);
         if (name) {
             const look = presetCalled(name);
             if (!look) return false;
 
-            setLook(me, { ...look });
-            hangUp();
-            showToast({ text: `You now look like ${name}`, variant: "success" });
+            setLook(me, look);
             return true;
         }
 
         if (accountId === me && lookFor(me)) {
             revert(me);
-            hangUp();
-            showToast({ text: "You look like yourself again", variant: "success" });
             return true;
         }
 
@@ -293,12 +232,12 @@ export default definePlugin({
     /** Which Switch Accounts row is ticked: the preset you wear, rather than the account wearing it */
     isActiveRow(rowId: string, meId?: string) {
         const worn = active && meId ? wornPreset(meId) : undefined;
-        return worn ? rowId === presetAccountId(worn) : rowId === meId;
+        return worn ? rowId === rewrite.presetAccountId(worn) : rowId === meId;
     },
 
     /** A preset row's X: off the list, the preset itself kept */
     removeFromSwitcher(accountId: string) {
-        const name = active && presetForAccount(accountId);
+        const name = active && rewrite.presetForAccount(accountId);
         if (!name) return false;
 
         setInSwitcher(name, false);
@@ -307,93 +246,66 @@ export default definePlugin({
 
     /** Whether you are wearing a look - your profile then shows the tabs anyone else's would */
     wearing(userId: string) {
-        return active && userId === UserStore.getCurrentUser()?.id && !!lookFor(userId);
+        return active && userId === myId() && !!lookFor(userId);
     },
 
     /** Whether the look you wear decides the Board: shown only when it has something on it */
     boardFromLook(userId: string) {
-        return active && userId === UserStore.getCurrentUser()?.id && lookFor(userId)?.widgets !== undefined;
+        return active && userId === myId() && lookFor(userId)?.widgets !== undefined;
     },
-    bannerFor,
-
-    /** Whether the picture patches went in, which is only when Discord loaded with this on */
-    patchesLive: () => onAtLoad("InspectProfiles"),
 
     /** What is wrong right now, for Reqord Settings. Empty when nothing is */
-    hubProblem: problem,
+    hubProblem: () => problem() || rewrite.problem() || presence.problem(),
 
-    /** One line for Reqord Settings */
-    hubSummary() {
-        const n = editedIds().length;
-        const p = presetNames().length;
-        return [n && `${n} changed`, p && `${p} preset${p === 1 ? "" : "s"}`].filter(Boolean).join(", ");
-    },
+    /** How many are changed, for Reqord Settings */
+    hubStatus: () => editedIds().length,
 
-    /** Told by Cloud Sync that the saved copy was replaced, so the next start reads it again */
-    dataChanged: invalidate,
+    /** Told by Cloud Sync that the saved copy was replaced */
+    dataChanged: reload,
 
     // For Bookmarks, so it never writes down a name or picture that was changed here
-    realUser,
-
-    flux: {
-        // the plugin starts before Discord knows who you are, and Discord is busiest just after
-        // connecting, so your own profile is asked for a moment later
-        CONNECTION_OPEN() {
-            setTimeout(loadMine, 3000);
-        }
-    },
+    realUser: rewrite.realUser,
 
     contextMenus: {
-        "user-context": userMenu(() => settings.store.userMenu !== false),
-        "user-profile-actions": userMenu(() => settings.store.profileMenu !== false),
-        "user-profile-overflow-menu": userMenu(() => settings.store.profileMenu !== false),
+        "user-context": userMenu,
+        "user-profile-actions": userMenu,
+        "user-profile-overflow-menu": userMenu,
         // A bot's popout - Discord's own account among them - has a "..." menu of its own
-        "user-bot-profile-overflow-menu": userMenu(() => settings.store.profileMenu !== false),
-        "non-user-bot-profile-overflow-menu": userMenu(() => settings.store.profileMenu !== false)
+        "user-bot-profile-overflow-menu": userMenu,
+        "non-user-bot-profile-overflow-menu": userMenu
     },
 
-    async start() {
+    start() {
         active = true;
-        const mine = ++runs;
+        rewrite.startRewriting();
+        presence.startPresence();
+        void ready.then(() => active && show());
 
-        // Dragging in Switch Accounts reorders the saved accounts by place in the list - and the
-        // presets are only in the list shown. A drag that touches one of them is let go of here,
-        // before it can shuffle the real accounts by places they do not have.
-        if (!guardingMoves) {
-            guardingMoves = true;
-            FluxDispatcher.addInterceptor((action: any) =>
-                action?.type === "MULTI_ACCOUNT_MOVE_ACCOUNT" && active
-                && (action.from >= realAccountCount() || action.to >= realAccountCount()));
-        }
-        await load();
-        if (mine !== runs) return;
+        // Discord is busiest just after it connects, so your own profile is asked for a moment later
+        const loadSoon = () => void setTimeout(() => active && loadMine(), 3000);
+        if (hasStarted()) loadMine();
+        onceStarted(() => active && startHealing());
 
-        // Pictures kept on this computer are read before Discord first asks for them, and
-        // anything showing is told to draw again as each one becomes ready.
-        whenReady(redraw);
-        await preload(picturesInUse());
-        if (mine !== runs) return;
-
-        startRewriting();
-        startHealing();
-        startPresence();
-        loadMine();
-        unwatch = onChange(() => {
-            redraw();
-            redrawPresence();
-            tidyPictures();
-            loadMine();
-        });
+        undo = [
+            listen("CONNECTION_OPEN", loadSoon),
+            onChange(() => {
+                show();
+                tidyPictures();
+                loadMine();
+            }),
+            // Dragging in Switch Accounts reorders the saved accounts by place in the list - and the
+            // presets are only in the list shown. A drag that touches one of them is let go of here,
+            // before it can shuffle the real accounts by places they do not have.
+            lookAt(({ type, from, to }) => type === "MULTI_ACCOUNT_MOVE_ACCOUNT" && Math.max(from, to) >= rewrite.realAccountCount())
+        ];
     },
 
     stop() {
         active = false;
-        runs++;
-        unwatch?.();
-        unwatch = null;
-        stopRewriting();
+        for (const run of undo) run();
+        undo = [];
+        rewrite.stopRewriting();
+        presence.stopPresence();
         stopHealing();
-        stopPresence();
     }
 });
-

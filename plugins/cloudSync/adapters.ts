@@ -328,9 +328,13 @@ const fakeNotifications: Adapter = {
     }
 };
 
+/** In the order of the right-click menus. Hide Friends goes before Fake Friends, which shares its record */
 export const ADAPTERS: Adapter[] = [
-    hideMessages, inspectMessages, fakeMessages, hideDMs, hideFriends, fakeFriends, hideServers, fakeCalls, fakeNotifications
+    inspectMessages, hideMessages, hideDMs, hideFriends, hideServers, fakeMessages, fakeFriends, fakeCalls, fakeNotifications
 ];
+
+/** How a part is told apart from the others, and the name of the setting it is synced by */
+export const partOf = ({ option, shelfKey }: Adapter) => option ?? shelfKey;
 
 /**
  * Lay what this client has over what the shelf holds, for one plugin.

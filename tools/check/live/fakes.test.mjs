@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 
 import { becomes, DM, live, MESSAGE, stays, WINDOW } from "./app.mjs";
-import { ADA, ALL, answered, BOX, CHAT, flip, FOUND, found, from, path, retype, ROW, said, search, times } from "./chat.mjs";
+import { ADA, ALL, answered, BOX, CHAT, flip, FOUND, found, from, path, pick, retype, ROW, said, search, setTime, times } from "./chat.mjs";
 import { dmOf, person } from "./world.mjs";
 
 const HOUR = 3_600_000;
@@ -23,11 +23,11 @@ live("Fakes", {
     async "a fake message goes where it was added, and so do replies and changes to it"(open) {
         const app = await open({ path });
         await fake(app, "great", "Add Fake Message");
-        await write(app, "made up", "Add Message");
+        await write(app, "made up", "Add");
         await becomes(said(app), after("great", "made up"));
 
         await fake(app, "made up", "Fake Reply");
-        await write(app, "an answer", "Add Reply");
+        await write(app, "an answer", "Add");
         await becomes(said(app), after("great", "made up", "an answer"));
         await becomes(answered(app), ["made up"]);
 
@@ -50,8 +50,8 @@ live("Fakes", {
         const app = await open({ path });
         const reactions = () => app.run(row => document.querySelectorAll(row + ' [class*="reactionInner"]').length, ROW);
         await fake(app, "see you soon", "Add Fake Message");
-        await app.click(WINDOW + " button", "You");
-        await write(app, "mine", "Add Message");
+        await pick(app, "You");
+        await write(app, "mine", "Add");
         await becomes(said(app), [...ALL, "mine"]);
 
         await app.click(BOX);
@@ -66,7 +66,7 @@ live("Fakes", {
 
         await app.choose(CHAT + MESSAGE, "mine too", "Forward");
         await app.wanted(WINDOW, "Forward To");
-        await app.click(WINDOW + " button", "Cleo");
+        await app.click(WINDOW + ' [class*="vc-cp-row-click"]', "Cleo");
         await press(app, "Send");
         await app.load("/channels/@me/" + dmOf(2));
         await becomes(said(app), [...ALL, "mine too"]);
@@ -85,13 +85,13 @@ live("Fakes", {
         const said = async () => (await app.texts(CHAT + MESSAGE)).filter(text => /call/.test(text)).map(text => text.replace(/ ?—.*$/, ""));
         const JOIN = `${CHAT}${MESSAGE} [class*="actionAnchor"]`;
         await fake(app, "great", "Add Fake Call");
-        await press(app, "Add Call");
+        await press(app, "Add");
         await becomes(said, ["Ada started a call that lasted 5 minutes."]);
         assert.deepEqual(await app.texts(JOIN), []);
 
         await app.choose(CHAT + MESSAGE, "started a call", "Fake Options", "Edit Fake Call");
         await app.wanted(WINDOW, "Edit Fake Call");
-        await flip(app, "Still going");
+        await pick(app, "Ongoing");
         await press(app, "Save");
         await becomes(said, ["Ada started a call."]);
         const voice = () => app.ask("RTCConnectionStore", "getState");
@@ -113,14 +113,15 @@ live("Fakes", {
         const real = await times(app)();
         const moved = Object.fromEntries(Object.entries(real).map(([text, at]) => [text, at + HOUR]));
         await app.choose(DM, "Ada", "Fake Options", "Fake Time");
-        await press(app, "+1h");
+        await app.wanted(WINDOW, "Fake Time");
+        await setTime(app, real["see you soon"] + HOUR);
         await press(app, "Apply");
         await becomes(times(app), moved);
 
         // What is added goes by what shows
         await fake(app, "found it", "Add Fake Message");
-        await press(app, "Ada");
-        await write(app, "made up", "Add Message");
+        await pick(app, "Ada");
+        await write(app, "made up", "Add");
         await becomes(said(app), after("found it", "made up"));
         const withFake = times => ({ ...times, "made up": times["found it"] + 60_000 });
         await becomes(times(app), withFake(moved));
@@ -138,7 +139,7 @@ live("Fakes", {
         const changed = ALL.with(4, "never said");
         const highlighted = () => app.run(row => [...document.querySelectorAll(row + ' [class*="mentioned"]')].map(one => one.querySelector('[id^="message-content-"]').textContent), ROW);
         await app.choose(CHAT + MESSAGE, "found it", "Inspect Message");
-        await flip(app, "Highlighted message");
+        await flip(app, "Mentions you");
         await write(app, "never said", "Apply");
         await becomes(said(app), changed);
         await becomes(highlighted, ["never said"]);
@@ -164,7 +165,7 @@ live("Fakes", {
     async "search goes by what shows"(open) {
         const app = await open({ path });
         await fake(app, "great", "Add Fake Message");
-        await write(app, "never there", "Add Message");
+        await write(app, "never there", "Add");
         await app.choose(CHAT + MESSAGE, "bring the red one", "Inspect Message");
         await write(app, "never said", "Apply");
 

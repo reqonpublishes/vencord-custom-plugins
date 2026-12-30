@@ -7,16 +7,11 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { hoverSettings, keepSetting, menuSettings } from "../_shared/settings";
-import { AddedSetting } from "./AddedPanel";
-import { messages } from "./store";
+import { AddedPanel } from "./AddedPanel";
 
 export const settings = definePluginSettings({
-    ...menuSettings(() => settings, "Add Fake Message", { messageMenu: "Messages", channelMenu: "Conversations" }),
-    ...hoverSettings(() => settings, "Add Fake Message"),
-    ...keepSetting("Fake messages stay", on => messages.keep(on)),
-    clearAll: {
+    list: {
         type: OptionType.COMPONENT,
-        component: AddedSetting
+        component: AddedPanel
     }
 });

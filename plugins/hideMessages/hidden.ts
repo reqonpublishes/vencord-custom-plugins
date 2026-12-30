@@ -11,7 +11,6 @@ import { MessageStore } from "@webpack/common";
 import { saved } from "../_shared/saved";
 import { touch as touchShown } from "../_shared/shown";
 import { compareIds, idNow } from "../_shared/snowflake";
-import { settings } from "./settings";
 import { cleanRules, cleanWord, Rule, Span } from "./words";
 
 /**
@@ -74,13 +73,9 @@ export interface Hides {
 }
 
 let ready = new Map<string, Hides | null>();
-let version = 0;
 
-/** Goes up whenever something else may be hidden, or in sight */
-export const hidesVersion = () => version;
-
+/** Something else may be hidden, or in sight */
 export function touch() {
-    version++;
     ready = new Map();
     touchShown();
 }
@@ -167,9 +162,13 @@ function chatTakenBack(before: Chat, after: Chat, now: Chat): Chat {
     };
 }
 
+/** A chat is left alone by the words for every chat, for as long as there are any */
+const tidied = (now: All): All => now.words.length ? now : [...now.chats].filter(([, { allowed }]) => allowed)
+    .reduce((was, [channelId]) => put(was, channelId, () => ({ allowed: false })), now);
+
 function edit(change: (was: All) => All): () => void {
     const before = all;
-    const after = all = change(before);
+    const after = all = tidied(change(before));
     if (!disk.isLoaded()) since.push(change);
 
     disk.save();
@@ -204,11 +203,13 @@ export function hideMessage(message: any) {
     return inChat(message.channel_id, ({ messages }) => ({ messages: added(messages, message.id) }));
 }
 
-/** One message, whether it was hidden by itself or with others. A word in it still hides it */
-export const showMessage = (channelId: string, id: string) => inChat(channelId, chat => ({
+const withoutMessage = (chat: Chat, id: string) => ({
     messages: chat.messages.filter(one => one !== id),
     spared: inWhole(chat, id) ? added(chat.spared, id) : chat.spared
-}));
+});
+
+/** One message, whether it was hidden by itself or with others. A word in it still hides it */
+export const showMessage = (channelId: string, id: string) => inChat(channelId, chat => withoutMessage(chat, id));
 
 /** Everything between two messages and the two themselves, whichever was picked first */
 export function hideRange(channelId: string, a: string, b: string) {
@@ -220,22 +221,14 @@ export function hideRange(channelId: string, a: string, b: string) {
     }));
 }
 
-export const showRange = (channelId: string, range: Range) =>
-    inChat(channelId, ({ ranges }) => ({ ranges: ranges.filter(one => rangeKey(one) !== rangeKey(range)) }));
-
 /** A whole chat, up to this id. `later` are messages in it from after that which are to go as well */
 export function hideUpTo(channelId: string, upTo: string, later: any[] = []) {
     for (const message of later) note(message);
     return inChat(channelId, ({ messages }) => ({ upTo, spared: [], messages: added(messages, ...later.map(({ id }) => id)) }));
 }
 
-/** A chat hidden as a whole. What was hidden in it one by one stays hidden */
-export const showWhole = (channelId: string) => inChat(channelId, () => ({ upTo: null }));
-
 /** Everything hidden in one chat, and its words. The ones for every chat still count there */
 export const showChat = (channelId: string) => inChat(channelId, () => NOTHING);
-
-export const showAll = () => edit(() => ({ chats: new Map(), words: [] }));
 
 /** Made up just now. Somewhere that is hidden as a whole it would never be seen otherwise */
 export const spare = (channelId: string, id: string) => void inChat(channelId, ({ spared }) => ({ spared: added(spared, id) }));
@@ -275,20 +268,54 @@ export function setWords(channelId: string, { here, everywhere, allowed }: Parti
     });
 }
 
-export function setEverywhere(words: Rule[]) {
-    wordsKnown = true;
-    return edit(was => ({ ...was, words: newWords(was.words, words) }));
+// ---------------------------------------------------------------- the list of it
+
+/** One thing you hid. Without a chat it is hidden in all of them */
+export type Hidden = { channelId: string | null; } & (
+    { kind: "message"; id: string; } |
+    { kind: "range"; range: Range; } |
+    /** The whole chat, up to this id */
+    { kind: "chat"; upTo: string; } |
+    { kind: "word"; rule: Rule; } |
+    /** The chat, but only from search */
+    { kind: "search"; }
+);
+
+/** Everything you hid, one by one */
+export const everything = (): Hidden[] => [
+    ...all.words.map((rule): Hidden => ({ kind: "word", channelId: null, rule })),
+    ...[...all.chats].flatMap(([channelId, { messages, ranges, upTo, words, offSearch }]): Hidden[] => [
+        ...upTo === null ? [] : [{ kind: "chat", channelId, upTo } as const],
+        ...offSearch ? [{ kind: "search", channelId } as const] : [],
+        ...words.map(rule => ({ kind: "word", channelId, rule }) as const),
+        ...ranges.map(range => ({ kind: "range", channelId, range }) as const),
+        ...messages.map(id => ({ kind: "message", channelId, id }) as const)
+    ])
+];
+
+/** How much that is */
+export const count = () => everything().length;
+
+const without = (words: Rule[], { word }: Rule) => words.filter(one => one.word !== word);
+
+function takeOff(was: All, one: Hidden): All {
+    if (one.channelId === null) return one.kind === "word" ? { ...was, words: without(was.words, one.rule) } : was;
+
+    return put(was, one.channelId, chat => {
+        switch (one.kind) {
+            case "message": return withoutMessage(chat, one.id);
+            case "range": return { ranges: chat.ranges.filter(range => rangeKey(range) !== rangeKey(one.range)) };
+            case "chat": return { upTo: null };
+            case "word": return { words: without(chat.words, one.rule) };
+            case "search": return { offSearch: false };
+        }
+    });
 }
 
-// ---------------------------------------------------------------- what the lists show
-
-/** Every chat with something set for it */
-export const chatIds = () => [...all.chats.keys()];
+/** Unhide any of it. What else is hidden stays that way */
+export const unhide = (gone: Hidden[]) => edit(was => gone.reduce(takeOff, was));
 
 export const hiddenIn = (channelId: string): Chat => chatIn(all, channelId);
-
-/** The words for every chat */
-export const everywhere = () => all.words;
 
 /** Whether a message is hidden for anything but a word in it, so that showMessage() brings it back */
 export function canShow(channelId: string, id: string) {
@@ -300,29 +327,6 @@ export function canShow(channelId: string, id: string) {
 export function hasHides(channelId: string) {
     const { messages, ranges, upTo, words, allowed } = chatIn(all, channelId);
     return !!messages.length || !!ranges.length || upTo !== null || !!words.length || allowed;
-}
-
-/** Whether anything is hidden anywhere, in the chats or only from search */
-export const hidesAnything = () => !!all.words.length || [...all.chats.values()].some(chat =>
-    chat.messages.length || chat.ranges.length || chat.upTo !== null || chat.words.length || chat.offSearch);
-
-export function stats() {
-    const chats = [...all.chats.values()];
-    const sum = (count: (chat: Chat) => number) => chats.reduce((n, chat) => n + count(chat), 0);
-
-    return {
-        messages: sum(chat => chat.messages.length),
-        ranges: sum(chat => chat.ranges.length),
-        chats: sum(chat => chat.upTo === null ? 0 : 1),
-        words: sum(chat => chat.words.length) + all.words.length,
-        offSearch: sum(chat => chat.offSearch ? 1 : 0)
-    };
-}
-
-/** Everything hidden, as one number */
-export function countHidden() {
-    const { messages, ranges, chats, words } = stats();
-    return messages + ranges + chats + words;
 }
 
 // ---------------------------------------------------------------- on disk
@@ -394,7 +398,6 @@ function parse(stored: Stored): All {
 const disk = saved<Stored>({
     key: "HideMessages_Hidden",
     logger,
-    keeps: () => settings.store.persist,
     read: async () => await get<Stored>("HideMessages_Hidden") ?? {},
     take(stored) {
         all = since.reduce((was, change) => change(was), parse(stored));
@@ -447,7 +450,6 @@ let previews: Record<string, Preview> = {};
 const previewsDisk = saved<Record<string, Preview>>({
     key: "HideMessages_Previews",
     logger,
-    keeps: () => settings.store.persist,
     take: stored => void (previews = { ...stored, ...previews }),
     current: () => disk.isLoaded() ? Object.fromEntries(Object.entries(previews).filter(([key]) => isHiddenKey(key))) : previews,
     clear: () => void (previews = {})
@@ -502,9 +504,4 @@ export function reload() {
     disk.invalidate();
     reading = null;
     void load();
-}
-
-/** "Keep after restart" was switched on or off */
-export function keep(on: boolean) {
-    for (const one of [disk, previewsDisk]) one.keep(on);
 }

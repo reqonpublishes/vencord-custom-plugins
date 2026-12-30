@@ -9,10 +9,10 @@ import { ChannelStore, GuildStore, IconUtils, SortedGuildStore } from "@webpack/
 
 import { answersFor, leavingOut } from "../_shared/answers";
 import { hiddenList } from "../_shared/hidden";
+import type { Item } from "../_shared/Listed";
 import { redraw } from "../_shared/stores";
 import { channelLists } from "./channelLists";
 import { barWithout, foldersWithout } from "./serverBar";
-import { settings } from "./settings";
 
 /**
  * Hidden servers and channels stay exactly as they are in Discord: you are still in them and still
@@ -21,7 +21,6 @@ import { settings } from "./settings";
  */
 
 const logger = new Logger("HideServers");
-const keeps = () => settings.store.persist;
 
 /** Whether the plugin is on. While it is off, what you hide only goes on the list */
 let on = false;
@@ -39,8 +38,8 @@ function changed() {
 }
 
 /** With the name each had when it was hidden, for one you are not in any more */
-export const servers = hiddenList<string>({ key: "HideServers_Hidden", oldShare: "HideServers_Known", logger, keeps, changed });
-export const channels = hiddenList<{ name: string; guild: string; }>({ key: "HideServers_Channels", logger, keeps, changed });
+export const servers = hiddenList<string>({ key: "HideServers_Hidden", oldShare: "HideServers_Known", logger, changed });
+export const channels = hiddenList<{ name: string; guild: string; }>({ key: "HideServers_Channels", logger, changed });
 
 /** Whether one is out of sight right now */
 export const isServerAway = (guildId?: string | null) => on && !showing && servers.has(guildId);
@@ -96,11 +95,6 @@ export function reload() {
     channels.reload();
 }
 
-/** "Keep after restart" was switched on or off */
-export function keep(on: boolean) {
-    for (const list of [servers, channels]) list.keep(on);
-}
-
 /** What is wrong right now, for Reqord Settings. Empty when nothing is */
 export const problem = () => servers.problem() || channels.problem() || answers.problem();
 
@@ -108,7 +102,6 @@ export const problem = () => servers.problem() || channels.problem() || answers.
 
 /** Each of these hands back how to undo it */
 export const hideServer = (guildId: string) => servers.add([guildId], nameOf);
-export const showServer = (guildId: string) => servers.remove([guildId]);
 
 /** Every server at once, but for the one you are in */
 export function hideAll(except?: string | null) {
@@ -120,36 +113,44 @@ export function hideAll(except?: string | null) {
 export const canHide = (channel: any): boolean => !!channel?.guild_id && channel.type !== 4;
 
 export const hideChannel = (channel: any) => channels.add([channel.id], () => ({ name: channel.name, guild: channel.guild_id }));
-export const showChannel = (channelId: string) => channels.remove([channelId]);
 
-export function showAll() {
-    servers.remove(servers.ids());
-    channels.remove(channels.ids());
+/** One or the other. A server's first channel can have the very same id */
+interface Place { guildId?: string; channelId?: string; }
+
+export function unhide(...places: Place[]) {
+    const ids = (which: keyof Place) => places.flatMap(place => place[which] ?? []);
+    const undos = [servers.remove(ids("guildId")), channels.remove(ids("channelId"))];
+    return () => undos.forEach(undo => undo());
 }
 
-// ---------------------------------------------------------------- the settings list
+// ---------------------------------------------------------------- the list of them
+
+export const count = () => servers.size() + channels.size();
 
 const nameOf = (guildId: string): string => GuildStore.getGuild(guildId)?.name ?? servers.get(guildId) ?? guildId;
 
-/** A hidden server as the list draws it: its picture, its name and a quieter line */
-export function serverInfo(guildId: string): { name: string; image: string | null; detail?: string; } {
-    const guild: any = GuildStore.getGuild(guildId);
+const iconOf = (guild: any) => guild?.icon && IconUtils.getGuildIconURL({ id: guild.id, icon: guild.icon, size: 64 });
 
-    return {
-        name: nameOf(guildId),
-        image: guild?.icon ? IconUtils.getGuildIconURL({ id: guildId, icon: guild.icon, size: 64 }) ?? null : null,
-        detail: guild ? undefined : "You are not in this server"
-    };
+const GONE = "Not on this account";
+
+/** A hidden server as the list shows it */
+export function serverInfo(guildId: string): Item & Place {
+    const guild = GuildStore.getGuild(guildId);
+    return { id: `server-${guildId}`, guildId, name: nameOf(guildId), image: iconOf(guild), square: true, detail: guild ? undefined : GONE };
 }
 
-/** A hidden channel: its name, and the server it is in */
-export function channelInfo(channelId: string): { name: string; detail: string; } {
+/** A hidden channel, with the server it is in */
+export function channelInfo(channelId: string): Item & Place {
     const saved = channels.get(channelId);
-    const channel: any = ChannelStore.getChannel(channelId);
+    const channel = ChannelStore.getChannel(channelId);
     const guild = GuildStore.getGuild(channel?.guild_id ?? saved?.guild);
 
     return {
+        id: channelId,
+        channelId,
         name: "#" + (channel?.name ?? saved?.name ?? channelId),
-        detail: guild ? channel ? guild.name : `${guild.name} · Deleted` : "You are not in this server"
+        image: iconOf(guild),
+        square: true,
+        detail: !guild ? GONE : channel ? guild.name : `${guild.name} · Deleted`
     };
 }

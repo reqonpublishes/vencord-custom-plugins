@@ -25,7 +25,7 @@ const CACHES = ["HideMessages_Previews", "InspectProfiles_ShopList"];
 const isOurs = (key: unknown): key is string => typeof key === "string" && OURS.test(key) && !CACHES.includes(key);
 
 /** Cloud Sync's own settings that belong to this copy of Discord. The code works like a password */
-const STAYS = ["link", "lastSync", "lastUp", "lastDown"];
+const STAYS = ["link", "lastSync"];
 
 /** Marks something JSON has no way to write */
 const KIND = "__vcKind";

@@ -14,8 +14,6 @@ import { early } from "../_shared/atLoad";
 import { searchPatch } from "../_shared/friends/search";
 import { BlockIcon, IconComponent, MailIcon, PersonAddIcon, PersonRemoveIcon, SendIcon } from "../_shared/icons";
 import { place, undoable } from "../_shared/menu";
-import { About } from "../_shared/ui";
-import { tally } from "../_shared/words";
 import { settings } from "./settings";
 import { Fake, fakeAs, fakeOf, listed, load, problem, reload, start, stop, unfake, wouldShow } from "./store";
 
@@ -30,8 +28,8 @@ const KINDS: { fake: Fake; add: string; remove: string; icon: IconComponent; ran
 const item = (id: string, label: string, icon: IconComponent, run: () => () => void) => undoable("vc-cff-" + id, label, icon, run);
 
 /** Somebody faked shows the one way back. Anybody else shows what can be faked about them */
-const userCtx = (wanted: () => boolean): NavContextMenuPatchCallback => (children, { user }: { user?: User; }) => {
-    if (!user || !wanted() || user.id === UserStore.getCurrentUser()?.id) return;
+const userCtx: NavContextMenuPatchCallback = (children, { user }: { user?: User; }) => {
+    if (!user || user.id === UserStore.getCurrentUser()?.id) return;
 
     const { id } = user;
     const now = KINDS.find(kind => kind.fake === fakeOf(id));
@@ -42,14 +40,12 @@ const userCtx = (wanted: () => boolean): NavContextMenuPatchCallback => (childre
     }
 };
 
-const inProfiles = userCtx(() => settings.store.profileMenu);
-
 // Read while Discord is still loading, whether the plugin is on or not: the settings page lists them
 setTimeout(() => void load(), 0);
 
 export default definePlugin({
     name: "FakeFriends",
-    description: "Add friends, requests and blocks that are not real.",
+    description: "Add fake friends, friend requests and blocks",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
 
@@ -67,27 +63,14 @@ export default definePlugin({
     /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
 
-    /** One line for Reqord Settings: how much is faked */
-    hubSummary: () => tally({ friend: listed("friended").length, request: listed("incoming").length + listed("pending").length, block: listed("blocked").length }),
-
-    settingsAboutComponent: () => (
-        <About
-            icon={PersonAddIcon}
-            title="Fake friends, requests and blocks"
-            steps={[
-                <>Right-click someone and open <strong>Fake Options</strong>.</>,
-                <>Make them a friend, a request to or from you, or blocked.</>,
-                <>To add someone you share nothing with, use their user ID below.</>,
-                <>Accept, Decline, Remove and Unblock on anything fake never reach Discord.</>
-            ]}
-        />
-    ),
+    /** How many there are, for Reqord Settings */
+    hubStatus: () => listed().length,
 
     contextMenus: {
-        "user-context": userCtx(() => settings.store.userMenu),
+        "user-context": userCtx,
         // the ... menu on a profile, which hands over a person the same way
-        "user-profile-actions": inProfiles,
-        "user-profile-overflow-menu": inProfiles
+        "user-profile-actions": userCtx,
+        "user-profile-overflow-menu": userCtx
     },
 
     /** Told by Cloud Sync that the saved copy was replaced */

@@ -7,15 +7,11 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { keepSetting, menuSettings } from "../_shared/settings";
-import { AddedSetting } from "./AddedPanel";
-import { calls } from "./store";
+import { AddedPanel } from "./AddedPanel";
 
 export const settings = definePluginSettings({
-    ...menuSettings(() => settings, "Add Fake Call", { messageMenu: "Messages", channelMenu: "Conversations and people" }),
-    ...keepSetting("Fake calls stay", on => calls.keep(on)),
-    clearAll: {
+    list: {
         type: OptionType.COMPONENT,
-        component: AddedSetting
+        component: AddedPanel
     }
 });

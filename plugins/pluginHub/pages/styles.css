@@ -1,0 +1,82 @@
+/* ---------------------------------------------------------------- Home */
+
+.vc-hub-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 8px;
+}
+
+.vc-hub-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md, 12px);
+    background: var(--card-background-default);
+    color: var(--icon-strong);
+}
+
+.vc-hub-tile-click {
+    cursor: pointer;
+}
+
+.vc-hub-tile-click:hover {
+    border-color: var(--border-strong);
+}
+
+.vc-hub-tile-line {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.vc-hub-tile-name {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-strong);
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 20px;
+    text-align: left;
+    cursor: inherit;
+}
+
+.vc-hub-tile-status {
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.vc-hub-tile-problem {
+    margin-top: -12px;
+    color: var(--text-feedback-warning);
+    font-size: 14px;
+    line-height: 18px;
+}
+
+/* ---------------------------------------------------------------- Messages */
+
+.vc-hub-off {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+/* ---------------------------------------------------------------- Tools, and a plugin's own window */
+
+.vc-hub-tool {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+}
+
+.vc-hub-options {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding-bottom: 2px;
+}

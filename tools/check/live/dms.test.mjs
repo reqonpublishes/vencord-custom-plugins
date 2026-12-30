@@ -55,7 +55,7 @@ live("DMs", {
         // Message on a friend, with Quiet DMs: it opens in the list and you stay where you are
         await app.click('[aria-label="Message Ada"]');
         await becomes(app.dms, without("Dan"));
-        assert.equal(await app.run(() => location.pathname), "/channels/@me");
+        assert.equal(await app.path(), "/channels/@me");
 
         // a link or a notification
         await app.run(id => window.Vencord.Webpack.Common.NavigationRouter.transitionTo("/channels/@me/" + id), dmOf(3));

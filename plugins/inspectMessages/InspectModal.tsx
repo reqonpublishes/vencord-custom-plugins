@@ -8,13 +8,16 @@ import { Message, ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { Modal, openModal, useState } from "@webpack/common";
 
 import { DateField } from "../_shared/DateField";
-import { FilesField, fromAttachment, PickedFile } from "../_shared/files";
-import { Chip, Chips, Hint, MessageText, Nested, Private, Section, Switch, Switches, TimeField } from "../_shared/form";
+import { fromAttachment, PickedFile } from "../_shared/files";
+import { FilesField } from "../_shared/FilesField";
+import { MessageText, Nested, TimeField } from "../_shared/form";
 import { editMade } from "../_shared/made";
+import { SwitchRow } from "../_shared/native";
+import { Group, Section } from "../_shared/ui";
 import { remember } from "../_shared/undo";
 import { change, lookInto, revert, wouldMention } from "./store";
 
-/** Change what a message shows: when it was sent, its text, its files and how it looks */
+/** Change what a message shows: its text, its files, when it was sent and how it looks */
 function InspectModal({ rootProps, message }: { rootProps: RenderModalProps; message: Message; }) {
     // As it was when this was opened
     const [was] = useState(() => lookInto(message));
@@ -27,7 +30,7 @@ function InspectModal({ rootProps, message }: { rootProps: RenderModalProps; mes
     // Goes by what it says, until you choose
     const [highlight, setHighlight] = useState(edit?.highlight);
     const [files, setFiles] = useState<PickedFile[]>(edit?.files ?? (real.attachments ?? []).map(fromAttachment));
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState("");
 
     const apply = () => {
         const undo = change(message, { content, sentAt, editedAt: showsEdited ? editedAt : null, highlight, files });
@@ -42,7 +45,7 @@ function InspectModal({ rootProps, message }: { rootProps: RenderModalProps; mes
     if (edit) {
         actions.push({
             text: "Revert",
-            variant: "critical-primary",
+            variant: "critical-secondary",
             onClick() {
                 remember("Revert Message", revert(real.id));
                 rootProps.onClose();
@@ -51,42 +54,17 @@ function InspectModal({ rootProps, message }: { rootProps: RenderModalProps; mes
     }
 
     return (
-        <Modal
-            {...rootProps}
-            size="md"
-            title="Inspect Message"
-            notice={error ? { message: error, type: "critical" } : undefined}
-            actions={actions}
-        >
-            <Section label="Message">
+        <Modal {...rootProps} size="md" title="Inspect Message" notice={error ? { message: error, type: "critical" } : undefined} actions={actions}>
+            <Section>
                 <MessageText value={content} onChange={setContent} onDone={apply} />
             </Section>
-
-            <Section label="Sent">
-                <TimeField value={sentAt} onChange={setSentAt} sets={{ Now: Date.now, Original: () => was.reallySentAt }} />
-            </Section>
-
-            <Section label="Appearance">
-                <Switches>
-                    <Switch title="Highlighted message" detail="Looks as if it mentioned you" value={highlight ?? wouldMention(real, content)} onChange={setHighlight} />
-                    <Switch title={"Show \"(edited)\" tag"} detail="Adds the edited marker" value={showsEdited} onChange={setShowsEdited} />
-                    {showsEdited && (
-                        <Nested>
-                            <DateField value={editedAt} withTime maxToday={false} onChange={setEditedAt} />
-                            <Chips>
-                                <Chip wide onClick={() => setEditedAt(Date.now())}>Now</Chip>
-                                <Chip wide onClick={() => setEditedAt(sentAt)}>Same as sent</Chip>
-                            </Chips>
-                        </Nested>
-                    )}
-                </Switches>
-            </Section>
-
-            <Section label="Pictures and files">
-                <FilesField files={files} onChange={setFiles} onError={setError} />
-                <Hint>Take any off, or pick, paste or drop new ones here.</Hint>
-                <Private>Only you see this change. Nothing is sent to Discord.</Private>
-            </Section>
+            <TimeField label="Sent" value={sentAt} to={["Real Time", was.reallySentAt]} onChange={setSentAt} />
+            <FilesField files={files} onChange={setFiles} onError={setError} />
+            <Group>
+                <SwitchRow label="Mentions you" checked={highlight ?? wouldMention(real, content)} onChange={setHighlight} />
+                <SwitchRow label="Edited" checked={showsEdited} onChange={setShowsEdited} />
+                {showsEdited && <Nested><DateField value={editedAt} onChange={setEditedAt} withTime /></Nested>}
+            </Group>
         </Modal>
     );
 }

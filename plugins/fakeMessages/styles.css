@@ -1,35 +1,40 @@
-/* ---------------------------------------------------------------- the message a reply answers */
+/* What a reply answers, as Discord has it above the message box */
 
 .vc-cfm-reply {
     display: flex;
+    gap: 16px;
     align-items: center;
-    gap: 6px;
-    min-width: 0;
-    padding-top: 10px;
-    color: var(--text-muted);
-    font-size: 13px;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm, 8px);
+    background: var(--background-mod-subtle);
+    font-size: 14px;
+    line-height: 18px;
 }
 
-.vc-cfm-reply svg {
-    flex: none;
-}
-
-.vc-cfm-reply img {
-    flex: none;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-}
-
-.vc-cfm-reply-name {
-    flex: none;
-    font-weight: 600;
-    color: var(--header-primary, var(--text-default));
-}
-
-.vc-cfm-reply-text {
+.vc-cfm-reply-to {
     overflow: hidden;
-    white-space: nowrap;
+    color: var(--text-subtle);
     text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
+.vc-cfm-reply-to strong {
+    color: var(--text-strong);
+    font-weight: 500;
+}
+
+.vc-cfm-ping {
+    flex: 0 0 auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.vc-cfm-ping-on {
+    color: var(--text-link);
+}

@@ -11,33 +11,26 @@ import definePlugin, { OptionType } from "@utils/types";
 import { Guild, Message, ModalAction, RenderModalProps, User } from "@vencord/discord-types";
 import { Alerts, Menu, Modal, openModal, showToast, TextArea, UserStore, useState } from "@webpack/common";
 
-import { ShieldIcon } from "../_shared/icons";
 import { holds, isTail } from "../_shared/menu";
-import { menuSettings } from "../_shared/settings";
-import { About, cl } from "../_shared/ui";
+import { personOf } from "../_shared/people";
 import { Power, POWERS, Rank, RANK_NAME, RANKS, reaches, Target } from "./powers";
 
 const settings = definePluginSettings({
     rank: {
         type: OptionType.SELECT,
-        displayName: "Your rank",
-        description: "Which moderator you appear as.",
-        options: [
-            { label: "Trial Moderator", value: "trial", default: true },
-            { label: "Moderator", value: "moderator" },
-            { label: "Senior Moderator", value: "senior" }
-        ]
+        displayName: "Rank",
+        description: "",
+        options: RANKS.map(value => ({ value, label: RANK_NAME[value], default: value === "trial" }))
     },
     showLocked: {
         type: OptionType.BOOLEAN,
         displayName: "Show locked actions",
-        description: "Actions above your rank show greyed out, with the rank they need.",
+        description: "Greyed out, with the rank they need",
         default: true
-    },
-    ...menuSettings(() => settings, "the moderation options", { profileMenu: "Profiles", userMenu: "People", serverMenu: "Servers", messageMenu: "Messages" })
+    }
 });
 
-const rank = (): Rank => (RANKS as readonly string[]).includes(settings.store.rank as string) ? settings.store.rank as Rank : "trial";
+const rank = (): Rank => settings.store.rank;
 
 /** A case number of the shape a ticket system gives out. Made up on the spot, and kept nowhere */
 function caseNumber() {
@@ -65,10 +58,7 @@ function NoteModal({ rootProps, power, name }: { rootProps: RenderModalProps; po
 
     return (
         <Modal {...rootProps} size="sm" title={fill(power.title, name)} actions={actions}>
-            <section className={cl("section", "section-last")}>
-                <TextArea value={text} onChange={(next: string) => setText(next)} placeholder="What other moderators should know" rows={4} />
-                <div className={cl("hint")}>{power.body}</div>
-            </section>
+            <TextArea label="Note" helperText={power.body} value={text} onChange={setText} rows={4} autoFocus />
         </Modal>
     );
 }
@@ -156,52 +146,36 @@ function place(children: any[], entries: any, after: string[]) {
     else children.splice(before, 0, entries);
 }
 
-const nameOf = (user: User) => (user as any).globalName ?? user.username;
-
-const onUser = (enabled: () => boolean): NavContextMenuPatchCallback => (children, { user }: { user?: User; }) => {
-    if (!enabled() || !user || user.id === UserStore.getCurrentUser()?.id) return;
-    place(children, group("user", nameOf(user)), ["report-user", "block"]);
+const userCtx: NavContextMenuPatchCallback = (children, { user }: { user?: User; }) => {
+    if (!user || user.id === UserStore.getCurrentUser()?.id) return;
+    place(children, group("user", personOf(user.id).name), ["report-user", "block"]);
 };
 
 const serverCtx: NavContextMenuPatchCallback = (children, { guild }: { guild?: Guild; }) => {
-    if (!settings.store.serverMenu || !guild) return;
+    if (!guild) return;
     place(children, group("server", guild.name), ["report-guild", "leave-guild", "privacy"]);
 };
 
 const messageCtx: NavContextMenuPatchCallback = (children, { message }: { message?: Message; }) => {
-    if (!settings.store.messageMenu || !message?.author || message.author.id === UserStore.getCurrentUser()?.id) return;
-    place(children, group("message", nameOf(message.author)), ["report", "delete"]);
+    if (!message?.author || message.author.id === UserStore.getCurrentUser()?.id) return;
+    place(children, group("message", personOf(message.author.id).name), ["report", "delete"]);
 };
 
 export default definePlugin({
     name: "FakeMod",
-    description: "Add moderator tools that only look real.",
+    description: "Add moderator options that only look real",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
 
     settings,
 
-    settingsAboutComponent: () => (
-        <About
-            icon={ShieldIcon}
-            title="Menus that look like moderator tools"
-            note="Only you see this. Every entry asks, says it was done, and does nothing: nothing is sent and nobody's account or server is touched."
-            steps={[
-                <>Open the <strong>...</strong> menu on a profile, or right-click a person, a server or a message.</>,
-                <>Your <strong>Rank</strong> decides which entries work. A <strong>Trial Moderator</strong> can view, note, send for review and escalate; the rest are greyed out with the rank they need.</>
-            ]}
-        />
-    ),
-
-    /** One line for Reqord Settings */
-    hubSummary() {
-        return RANK_NAME[rank()];
-    },
+    /** The rank, for Reqord Settings */
+    hubStatus: () => RANK_NAME[rank()],
 
     contextMenus: {
-        "user-context": onUser(() => settings.store.userMenu),
-        "user-profile-actions": onUser(() => settings.store.profileMenu),
-        "user-profile-overflow-menu": onUser(() => settings.store.profileMenu),
+        "user-context": userCtx,
+        "user-profile-actions": userCtx,
+        "user-profile-overflow-menu": userCtx,
         "guild-context": serverCtx,
         "message": messageCtx
     }

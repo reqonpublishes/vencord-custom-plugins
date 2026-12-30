@@ -301,24 +301,6 @@ test("What you hid: a sync, read again without anything showing, and only what i
     assert.deepEqual(list.ids(), ["2"]);
 });
 
-test("What you hid: not on disk while that is off, and there again once it is on", async () => {
-    const disk = fakeDisk({ Key: [["1", "one"]] });
-    const { list, set } = await hiddenOn(disk);
-    await list.load();
-
-    set.keeps = false;
-    list.keep(false);
-    list.add(["2"], () => "two");
-    await wait(5);
-    assert.equal(disk.data.has("Key"), false);
-    assert.deepEqual(list.ids(), ["1", "2"], "hidden until Discord is closed");
-
-    set.keeps = true;
-    list.keep(true);
-    await wait(5);
-    assert.deepEqual(disk.data.get("Key"), [["1", "one"], ["2", "two"]]);
-});
-
 test("What you hid: a failed read is said, and never saved over", async () => {
     const disk = fakeDisk({ Key: [["1", "one"]] });
     disk.failReads = 1;

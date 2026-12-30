@@ -14,15 +14,13 @@ import { hoverButton, startCtrlTracking, stopCtrlTracking } from "../_shared/hov
 import { InspectIcon } from "../_shared/icons";
 import { entry, place } from "../_shared/menu";
 import { realOf } from "../_shared/shown";
-import { About } from "../_shared/ui";
-import { tally } from "../_shared/words";
 import { EditedPanel } from "./EditedPanel";
 import { inspect } from "./InspectModal";
 import { settings } from "./settings";
 import { count, load, problem, reload, start, stop } from "./store";
 
 const messageCtx: NavContextMenuPatchCallback = (children, { message }: { message?: Message; }) => {
-    if (message?.id && settings.store.messageMenu) place(children, 5, entry("vc-cim-inspect", "Inspect Message", InspectIcon, () => inspect(message)));
+    if (message?.id) place(children, 5, entry("vc-cim-inspect", "Inspect Message", InspectIcon, () => inspect(message)));
 };
 
 migratePluginSettings("InspectMessages", "CustomPluginInspectMessages", "CustomPluginQuickInspect", "CustomQuickInspect", "QuickInspect");
@@ -32,7 +30,7 @@ setTimeout(() => void load(), 0);
 
 export default definePlugin({
     name: "InspectMessages",
-    description: "Change what a message says and when it was sent.",
+    description: "Change what a message says and when it was sent",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
     // A chat has to be right before Discord draws it, not a moment after
@@ -44,22 +42,10 @@ export default definePlugin({
     hubProblem: problem,
 
     /** The list, for the Messages page of Reqord Settings */
-    hubList: { label: "Changed", count, Panel: EditedPanel },
+    hubList: { label: "Changed", Panel: EditedPanel },
 
-    /** One line for Reqord Settings: how many there are */
-    hubSummary: () => tally({ "changed message": count() }),
-
-    settingsAboutComponent: () => (
-        <About
-            icon={InspectIcon}
-            title="Change how a message looks to you"
-            steps={[
-                <>Right-click a message and choose <strong>Inspect Message</strong>. Holding Ctrl over a message shows a button for it too.</>,
-                <>Change its text, its files, when it was sent, the edited tag or the mention highlight.</>,
-                <>Open it again and choose <strong>Revert</strong> to show the real message.</>
-            ]}
-        />
-    ),
+    /** How many there are, for Reqord Settings */
+    hubStatus: count,
 
     // Where Discord takes something off a message to send it on: that is what the message really says
     patches: [
@@ -99,7 +85,7 @@ export default definePlugin({
         "message": messageCtx
     },
 
-    messagePopoverButton: hoverButton(settings, InspectIcon, message => ({ label: "Inspect", icon: InspectIcon, onClick: () => inspect(message) })),
+    messagePopoverButton: hoverButton(InspectIcon, message => ({ label: "Inspect", icon: InspectIcon, onClick: () => inspect(message) })),
 
     /** Told by Cloud Sync that the saved copy was replaced */
     dataChanged: reload,

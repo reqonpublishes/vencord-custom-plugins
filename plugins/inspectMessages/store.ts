@@ -18,7 +18,6 @@ import { chatOf } from "../_shared/messages";
 import { myId } from "../_shared/people";
 import { saved } from "../_shared/saved";
 import { asShown, changed, isSafe, movedBy, type Part, problemOf, realOf, shownVersion, takePart, withChange } from "../_shared/shown";
-import { settings } from "./settings";
 
 /**
  * Messages that show something else than they say: another text, time, files or highlight.
@@ -77,7 +76,6 @@ type Stored = Map<string, Edit> | Record<string, Edit>;
 const disk = saved<Stored>({
     key: KEY,
     logger,
-    keeps: () => settings.store.persist,
     async read() {
         const stored = await get<Stored>(KEY);
         if (stored !== undefined) return stored;
@@ -105,12 +103,6 @@ export const { load } = disk;
 export function reload() {
     disk.invalidate();
     void disk.load().then(tell);
-}
-
-/** "Keep after restart" was switched on or off */
-export function keep(on: boolean) {
-    disk.keep(on);
-    if (!on) del(OLD_KEY).catch(e => logger.error(`Could not delete ${OLD_KEY}`, e));
 }
 
 export const count = () => edits.size;

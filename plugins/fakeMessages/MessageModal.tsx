@@ -4,84 +4,84 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { Message, RenderModalProps } from "@vencord/discord-types";
-import { ChannelStore, MessageStore, Modal, openModal, UserStore, useState } from "@webpack/common";
+import "./styles.css";
 
-import { FilesField, PickedFile } from "../_shared/files";
-import { Choice, Choices, Hint, MessageText, Private, Section, Switch, Switches, TextBox, TimeField } from "../_shared/form";
-import { ReplyIcon } from "../_shared/icons";
+import { classNameFactory } from "@api/Styles";
+import { Message, RenderModalProps } from "@vencord/discord-types";
+import { ChannelStore, MessageStore, Modal, openModal, useState } from "@webpack/common";
+
+import type { PickedFile } from "../_shared/files";
+import { FilesField } from "../_shared/FilesField";
+import { MessageText, PersonField, TimeField } from "../_shared/form";
 import { showsAt } from "../_shared/made/list";
 import { placeAt } from "../_shared/made/place";
+import { SwitchRow } from "../_shared/native";
 import { myId, personOf } from "../_shared/people";
+import { Group, Section } from "../_shared/ui";
 import { remember } from "../_shared/undo";
 import { answeredBy, FakeMessage, messages, replyOf } from "./store";
-import { cl } from "./styles";
 
-/** Past this many, the people to pick from are no quick pick any more */
-const MOST_PEOPLE = 6;
+const cl = classNameFactory("vc-cfm-");
 
 interface Seed {
     channelId: string;
     authorId?: string;
     /** When it shows as sent */
     sentAt?: number;
-    /** The message it is added from, which it can answer */
+    /** The message it is added from */
     from?: Message;
-    /** Whether it answers that one to begin with */
+    /** Whether it answers that one */
     reply?: boolean;
     /** The one to change, instead of adding one */
     was?: FakeMessage;
 }
 
-/** The message a reply answers, the way Discord shows it above one */
-function Answered({ message }: { message: any; }) {
-    const { name, image } = personOf(message.author?.id);
+/** Which message it answers and whether that mentions its author, as Discord has it above the message box */
+function ReplyBar({ message, ping, onPing }: { message: any; ping: boolean; onPing(on: boolean): void; }) {
     return (
         <div className={cl("reply")}>
-            <ReplyIcon height={16} width={16} />
-            {image && <img src={image} alt="" />}
-            <span className={cl("reply-name")}>{name}</span>
-            <span className={cl("reply-text")}>{message.content || (message.attachments?.length ? "Click to see attachment" : "a message")}</span>
+            <span className={cl("reply-to")}>Replying to <strong>{personOf(message.author?.id).name}</strong></span>
+            <button type="button" aria-pressed={ping} className={cl("ping", ping ? "ping-on" : "")} onClick={() => onPing(!ping)}>
+                @ {ping ? "On" : "Off"}
+            </button>
         </div>
     );
 }
 
 /** Add a message or a reply, or change one that was added */
-function MessageModal({ rootProps, seed: { channelId, from, was: stored, ...seed } }: { rootProps: RenderModalProps; seed: Seed; }) {
+function MessageModal({ rootProps, seed: { channelId, from, reply, was: stored, ...seed } }: { rootProps: RenderModalProps; seed: Seed; }) {
     const was = stored && messages.shown(stored);
     const me = myId()!;
     const recipients: string[] = (ChannelStore.getChannel(channelId) as any)?.recipients ?? [];
 
     // Everybody it would be natural for a message here to be from
-    const people = [...new Set([was?.authorId, seed.authorId, ...recipients, me].filter(Boolean) as string[])].slice(0, MOST_PEOPLE);
+    const people = [...new Set([was?.authorId, seed.authorId, ...recipients, me].filter(Boolean) as string[])];
     // A reply is usually from the other side: to theirs it is from you, to yours from them
     const replier = from?.author?.id === me ? people.find(id => id !== me) : me;
 
     const shows = was && showsAt(was, was.sentAt);
     // What a forward says is what the message in it says
     const says = was?.forward ?? was;
-    const answered: any = was?.reply ? MessageStore.getMessage(channelId, was.reply.messageId) ?? answeredBy(was) : from;
+    const answered = was?.reply ? MessageStore.getMessage(channelId, was.reply.messageId) ?? answeredBy(was) : reply && from;
 
-    const [authorId, setAuthorId] = useState(was?.authorId ?? (seed.reply ? replier : seed.authorId) ?? people[0]);
-    const [other, setOther] = useState(false);
-    const [replying, setReplying] = useState(was ? !!was.reply : !!seed.reply);
+    const [authorId, setAuthorId] = useState(was?.authorId ?? (reply ? replier : seed.authorId) ?? people[0]);
     const [ping, setPing] = useState(was?.reply ? !!was.reply.ping : true);
     const [content, setContent] = useState(says?.content ?? "");
     const [files, setFiles] = useState<PickedFile[]>(says?.files ?? []);
     const [sentAt, setSentAt] = useState(shows ?? seed.sentAt ?? Date.now());
     const [edited, setEdited] = useState(!!was?.edited);
     const [highlight, setHighlight] = useState(!!was?.highlight);
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState("");
 
     /** Change something, and take back what was wrong with it */
     const set = <T,>(change: (to: T) => void) => (to: T) => {
         change(to);
-        setError(null);
+        setError("");
     };
 
     const save = () => {
         if (!authorId) return setError("Choose who the message is from.");
-        if (!content.trim() && !files.length) return setError("Type what the message says, or add a file.");
+        if (!content.trim() && !files.length) return setError("Type a message or add a file.");
 
         // It keeps its place as long as its time is the same
         const isThere = was && sentAt === shows;
@@ -93,7 +93,7 @@ function MessageModal({ rootProps, seed: { channelId, from, was: stored, ...seed
             // It was edited when it was, unless it shows as sent at another time now
             editedAt: edited && isThere ? was.editedAt : undefined,
             highlight: highlight || undefined,
-            reply: !replying ? undefined : was?.reply ? { ...was.reply, ping: ping || undefined } : from && replyOf(from, ping)
+            reply: was?.reply ? { ...was.reply, ping: ping || undefined } : reply && from ? replyOf(from, ping) : undefined
         };
         const text = { content, files: files.length ? files : undefined };
         const one: FakeMessage = was?.forward
@@ -105,81 +105,28 @@ function MessageModal({ rootProps, seed: { channelId, from, was: stored, ...seed
         rootProps.onClose();
     };
 
-    const typed: any = other && authorId ? UserStore.getUser(authorId) : null;
-
     return (
         <Modal
             {...rootProps}
             size="md"
-            title={was ? "Edit Fake Message" : replying ? "Fake Reply" : "Add Fake Message"}
+            title={was ? "Edit Fake Message" : reply ? "Fake Reply" : "Add Fake Message"}
             notice={error ? { message: error, type: "critical" } : undefined}
             actions={[
-                { text: was ? "Save" : replying ? "Add Reply" : "Add Message", variant: "primary", onClick: save },
+                { text: was ? "Save" : "Add", variant: "primary", onClick: save },
                 { text: "Cancel", variant: "secondary", onClick: rootProps.onClose }
             ]}
         >
-            {answered && (
-                <Section label="Reply">
-                    <Switches>
-                        <Answered message={answered} />
-                        <Switch title="Reply to this message" value={replying} onChange={setReplying} />
-                        {replying && <Switch title="Mention them" detail={"Discord's \"@ On\": the reply mentions who it answers"} value={ping} onChange={setPing} />}
-                    </Switches>
-                </Section>
-            )}
-
-            <Section label={was?.forward ? "Forwarded message" : "Message"}>
+            <Section>
+                {answered && <ReplyBar message={answered} ping={ping} onPing={setPing} />}
                 <MessageText value={content} onChange={set(setContent)} onDone={save} />
             </Section>
-
-            <Section label="From">
-                <Choices>
-                    {people.map(id => {
-                        const { name, tag, image } = personOf(id);
-                        const pick = () => {
-                            setOther(false);
-                            set(setAuthorId)(id);
-                        };
-                        return <Choice key={id} on={!other && authorId === id} onPick={pick} image={image} name={name} detail={id === me ? "You" : tag} />;
-                    })}
-                    <Choice
-                        on={other}
-                        onPick={() => {
-                            setOther(true);
-                            setAuthorId("");
-                        }}
-                        name="Someone else"
-                        detail="By user ID"
-                    />
-                </Choices>
-                {other && (
-                    <>
-                        <TextBox inputMode="numeric" value={authorId} placeholder="User ID" autoFocus onChange={text => set(setAuthorId)(text.replace(/[^0-9]/g, ""))} />
-                        <Hint>
-                            {typed
-                                ? `From ${personOf(authorId!).name} (${personOf(authorId!).tag})`
-                                : "Right-click a person and choose Copy User ID. The name appears once Discord has loaded them."}
-                        </Hint>
-                    </>
-                )}
-            </Section>
-
-            <Section label="Sent">
-                <TimeField value={sentAt} onChange={set(setSentAt)} />
-            </Section>
-
-            <Section label="Appearance">
-                <Switches>
-                    <Switch title="Highlighted message" detail="Looks as if it mentioned you" value={highlight} onChange={setHighlight} />
-                    <Switch title={"Show \"(edited)\" tag"} detail="Adds the edited marker" value={edited} onChange={setEdited} />
-                </Switches>
-            </Section>
-
-            <Section label="Pictures and files">
-                <FilesField files={files} onChange={setFiles} onError={setError} />
-                <Hint>Pick them, paste them or drop them here.</Hint>
-                <Private>Only you see this message. Nothing is sent to Discord.</Private>
-            </Section>
+            <PersonField label="From" people={people} picked={authorId} onPick={set(setAuthorId)} anyone />
+            <TimeField label="Sent" value={sentAt} to={["Now", Date.now()]} onChange={setSentAt} />
+            <FilesField files={files} onChange={set(setFiles)} onError={setError} />
+            <Group>
+                <SwitchRow label="Mentions you" checked={highlight} onChange={setHighlight} />
+                <SwitchRow label="Edited" checked={edited} onChange={setEdited} />
+            </Group>
         </Modal>
     );
 }

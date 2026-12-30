@@ -46,6 +46,27 @@ export const flip = (app, title) => app.run((all, title) => {
     has(rows.at(-1)).click();
 }, WINDOW + " div", title);
 
+/** Set the day and time in the open window, as picking them does */
+export const setTime = (app, ms) => app.run((box, ms) => {
+    const one = document.querySelector(box);
+    let fiber = one[Object.keys(one).find(key => key.startsWith("__reactFiber$"))];
+    while (!("withTime" in fiber.memoizedProps)) fiber = fiber.return;
+    fiber.memoizedProps.onChange(ms);
+}, WINDOW + ' [class~="vc-cp-date"]', ms);
+
+/** Pick one of the choices in the open window */
+export const pick = (app, name) => app.click(WINDOW + ' [class*="vc-cp-section"] :is([role="radio"], [role="option"], [role="row"], button)', name);
+
+/** Type the words to hide, and close that window */
+export async function hideWords(app, ...words) {
+    await app.click(WINDOW + ' [aria-label="Words"]');
+    for (const word of words) {
+        await app.type(word);
+        await app.key("Enter");
+    }
+    await app.click(WINDOW + " button", "Apply");
+}
+
 /** Search in this chat */
 export async function search(app, text) {
     await app.click('[aria-label="Search ada_x"]');

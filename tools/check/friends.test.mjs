@@ -38,7 +38,7 @@ async function open({ hidden = [], requests = [], fakes = {}, disk = fakeDisk(),
     const discord = fakeDiscord({ relationships: people, loading: true });
     if (actions) discord.actions = actions;
     const { RelationshipStore, FriendRequestsStore, UserProfileStore } = discord.stores;
-    const store = { persist: true, userMenu: true, profileMenu: true, hideImplicit: true, ...options };
+    const store = { hideImplicit: true, ...options };
     const asked = [];
 
     const [hidePlugin, hide, fakePlugin, fake, share] = await loadTogether(
@@ -123,7 +123,7 @@ test("Hide Friends: a hidden request is out of the lists and the numbers, each k
     assert.deepEqual([friends.getPendingCount(), friends.getSpamCount(), friends.getPendingIgnoredCount()], [0, 0, 0]);
     assert.equal(friends.isSpam("6"), false);
 
-    hide.unhideAll();
+    hide.unhide(...hide.listed());
     await settle();
     assert.deepEqual([friends.getPendingCount(), friends.getSpamCount(), friends.getPendingIgnoredCount()], [1, 1, 1]);
     assert.deepEqual(incoming(requests), ["3"]);
@@ -137,7 +137,7 @@ test("Friends: nothing Discord holds is ever changed, and all it is told is what
     const steps = [
         () => hide.hide("1", "3", "6", "7", "8"), () => hide.show(true), () => hide.show(false),
         () => fake.fakeAs("9", "friended"), () => fake.fakeAs("9", "blocked"), () => fake.fakeAs("2", "blocked"), () => fake.fakeAs("8", "incoming"),
-        () => fake.unfakeAll(), () => hide.unhideAll()
+        () => fake.unfake(...fake.listed()), () => hide.unhide(...hide.listed())
     ];
     for (const step of steps) {
         step();
@@ -235,7 +235,7 @@ test("Hide Friends: a request that comes in during a share is out of sight until
     real("ADD", { id: "9", type: INCOMING });
     await settle();
     assert.deepEqual([incoming(requests), friends.getPendingCount(), friends.getRelationshipType("9")], [["3"], 1, NONE]);
-    assert.deepEqual(hide.hiddenRequests(), ["9"], "but listed, with a way back");
+    assert.deepEqual(hide.listed(), ["9"], "but listed, with a way back");
 
     hide.unhide("9");
     await settle();
@@ -263,7 +263,7 @@ test("Hide Friends: once it is really over, or they ask again, they are off the 
     real("REMOVE", { id: "1", type: FRIEND });
     real("REMOVE", { id: "3", type: INCOMING });
     await settle();
-    assert.deepEqual([hide.friends(), hide.hiddenRequests()], [[], []]);
+    assert.deepEqual(hide.listed(), []);
 
     real("ADD", { id: "1", type: FRIEND });
     real("ADD", { id: "3", type: INCOMING });
@@ -331,7 +331,7 @@ test("Fake Friends: a real friend faked as blocked, and somebody you ignore fake
     await settle();
     assert.deepEqual([friends.isFriend("7"), friends.isIgnored("7"), friends.getPendingIgnoredCount(), friends.getIgnoredIDs()], [true, true, 0, ["7"]]);
 
-    fake.unfakeAll();
+    fake.unfake(...fake.listed());
     await settle();
     assert.deepEqual([friends.isFriend("8"), friends.getIgnoredIDs().sort(), friends.getPendingIgnoredCount()], [true, ["7", "8"], 1]);
 });
@@ -389,7 +389,7 @@ test("Friends: Add Friend on somebody hidden brings them back, faked meanwhile o
     assert.equal(friends.getRelationshipType("2"), INCOMING, "a fake counts before a hide");
     await discord.actions.addRelationship({ userId: "2" });
     await settle();
-    assert.deepEqual([friends.isFriend("2"), fake.fakeOf("2"), hide.friends()], [true, null, []]);
+    assert.deepEqual([friends.isFriend("2"), fake.fakeOf("2"), hide.listed()], [true, null, []]);
     assert.deepEqual(discord.sent, []);
 });
 
@@ -438,7 +438,7 @@ test("Fake Friends: buttons are still caught while a long list is on its way out
     await actions.addRelationship({ userId: "159" });
     await actions.removeRelationship("158");
     assert.deepEqual(sent, []);
-    fake.unfakeAll(); // emptied before it is done
+    fake.unfake(...fake.listed()); // emptied before it is done
 
     for (let i = 0; i < 500 && incoming(requests).length > 1; i++) await turn();
     await settle();
@@ -533,17 +533,9 @@ test("Friends: a sync that replaced the lists shows nobody for a moment first", 
     read();
     await settle();
 
-    assert.deepEqual([hide.friends(), hide.hiddenRequests(), fake.listed("blocked")], [["1"], ["3"], ["8"]]);
+    assert.deepEqual([hide.listed(), fake.listed()], [["1", "3"], ["9", "8"]]);
     assert.deepEqual([friends.isFriend("2"), friends.isBlocked("8"), friends.getPendingCount()], [true, true, 0]);
     assert.ok(seen.length && seen.every(([one, nine]) => !one && nine));
-});
-
-test("Friends: Keep after restart off leaves nothing on disk", async () => {
-    const { hide, fake, disk } = await open({ options: { persist: false } });
-    hide.hide("1");
-    fake.fakeAs("9", "friended");
-    await settle();
-    assert.equal(disk.writes, 0);
 });
 
 // ---------------------------------------------------------------- beside other plugins
@@ -560,8 +552,8 @@ test("Friends: Implicit Relationships writes on the list it is given, and hidden
 
     assert.deepEqual(shownAs(friends), { 2: 1, 3: 3, 4: 4, 5: 2, 6: 3, 7: 3, 8: 1, 9: 1, 30: 5, 31: 5 });
     assert.equal(friends.types.get("1"), FRIEND);
-    hide.unhideAll();
-    fake.unfakeAll();
+    hide.unhide(...hide.listed());
+    fake.unfake(...fake.listed());
     await settle();
     assert.deepEqual(shownAs(friends), { 1: 1, 2: 1, 3: 3, 4: 4, 5: 2, 6: 3, 7: 3, 8: 1, 30: 5, 31: 5 });
 });

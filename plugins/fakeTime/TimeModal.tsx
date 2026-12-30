@@ -7,12 +7,11 @@
 import { ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { ChannelStore, MessageStore, Modal, openModal, useState } from "@webpack/common";
 
-import { Choice, Hint, Private, Section, TimeField } from "../_shared/form";
-import { ChatIcon, ClockIcon } from "../_shared/icons";
+import { TimeField } from "../_shared/form";
 import { placeOf } from "../_shared/places";
+import { Hint } from "../_shared/ui";
 import { remember } from "../_shared/undo";
-import { plural } from "../_shared/words";
-import { describe, isWhole, latestReal, messagesIn, moveOf, movesOf, msFor, outOfOrder, Part, realTimeOf, setMove, setMoves, whichPart } from "./store";
+import { describe, isWhole, latestReal, moveOf, msFor, outOfOrder, Part, realTimeOf, removeMoves, setMove, whichPart } from "./store";
 
 /** A message in a few words, for saying which part is which */
 function snippet(message: any): string {
@@ -26,70 +25,60 @@ function snippet(message: any): string {
 /**
  * Move a conversation, or part of one, in time.
  *
- * Asked as "when was it sent" rather than "how far": that is the one moment you can picture -
- * the latest message for a whole conversation, the first one for a part - and every other
- * message moves with it, the gaps between them kept.
+ * It is asked as "when was it sent" rather than "how far", as that is the one moment you can picture:
+ * the latest message of a whole conversation, the first one of a part. Every other message moves with
+ * it, with the gaps between them kept.
  */
 function TimeModal({ rootProps, channelId, part }: { rootProps: RenderModalProps; channelId: string; part: Part; }) {
-    const channel: any = ChannelStore.getChannel(channelId);
     const whole = isWhole(part);
     const own = moveOf(channelId, part);
 
     // From the list in the settings, the chat may not be loaded: then a part goes by the names it was given
-    const ends = [part.from, part.to].map(id => id && MessageStore.getMessage(channelId, id));
-    const [first, last] = ends.map((message, i) => message ? snippet(message) : [own?.first, own?.last][i]);
-    const count = ends.every(Boolean) ? messagesIn(channelId, part).length : 0;
+    const [first, last] = [part.from, part.to].map((id, i) => {
+        const message = id && MessageStore.getMessage(channelId, id);
+        return message ? snippet(message) : [own?.first, own?.last][i];
+    });
 
     const anchorId = part.from ?? part.to;
-    const real = anchorId ? realTimeOf(channelId, anchorId) : latestReal(channelId, channel?.lastMessageId);
-    // where it reads now: its own move, or the one it is under - a part of a moved chat starts there
+    const real = anchorId ? realTimeOf(channelId, anchorId) : latestReal(channelId, (ChannelStore.getChannel(channelId) as any)?.lastMessageId);
+    // Where it reads now: its own move, or the one it is under. A part of a moved chat starts there
     const under = anchorId ? msFor(channelId, anchorId) : 0;
-    const [shift, setDraft] = useState(own?.ms ?? under);
-    const clash = whole ? null : outOfOrder(channelId, part, shift);
-
-    const change = (label: string, run: () => void) => {
-        const before = movesOf(channelId);
-        run();
-        remember(label, () => setMoves(channelId, before));
-        rootProps.onClose();
-    };
+    const [shift, setShift] = useState(own?.ms ?? under);
+    const clash = !whole && outOfOrder(channelId, part, shift);
 
     const apply = () => {
-        if (!own && shift === under) return rootProps.onClose();
-        change("Fake Time", () => setMove(channelId, whole ? {} : { ...part, first, last }, shift));
+        if (own || shift !== under) remember("Fake Time", setMove(channelId, whole ? {} : { ...part, first, last }, shift));
+        rootProps.onClose();
     };
 
     const actions: ModalAction[] = [
         { text: "Apply", variant: "primary", onClick: apply },
         { text: "Cancel", variant: "secondary", onClick: rootProps.onClose }
     ];
-    if (own) actions.push({ text: "Reset", variant: "critical-primary", onClick: () => change("Reset Fake Time", () => setMove(channelId, part, 0)) });
+    if (own) {
+        actions.push({
+            text: "Reset",
+            variant: "critical-secondary",
+            onClick() {
+                remember("Reset Fake Time", removeMoves([{ channelId, move: own }]));
+                rootProps.onClose();
+            }
+        });
+    }
 
     return (
-        <Modal {...rootProps} size="md" title="Fake Time" actions={actions}>
-            <Section label="Conversation">
-                <Choice {...placeOf(channelId)} icon={ChatIcon} />
-            </Section>
-
-            {!whole && (
-                <Section label="Messages">
-                    <Choice icon={ClockIcon} name={whichPart({ ...part, first, last })} detail={count ? plural(count, "message") : undefined} />
-                </Section>
-            )}
-
-            <Section label={whole ? "Latest message" : "First message"}>
-                <TimeField value={real + shift} onChange={next => setDraft(next - real)} sets={{ Real: () => real }} />
-                <Hint warns={!!clash}>
-                    {clash === "after"
-                        ? "Now later than the message after it, so the times read out of order."
-                        : clash === "before"
-                            ? "Now earlier than the message before it, so the times read out of order."
-                            : !shift
-                                ? (whole ? "Every message shows when it was really sent." : "These messages show when they were really sent.")
-                                : `${whole ? "Every message moves" : "These messages move"} ${describe(shift).toLowerCase()}, the gaps between them kept.`}
-                </Hint>
-                <Private>Only you see this time. Nothing is sent to Discord.</Private>
-            </Section>
+        <Modal
+            {...rootProps}
+            size="md"
+            title="Fake Time"
+            subtitle={[placeOf(channelId).name, whichPart({ ...part, first, last })].filter(Boolean).join(" · ")}
+            actions={actions}
+        >
+            <TimeField label={whole ? "Latest message" : "First message"} value={real + shift} to={["Real Time", real]} onChange={next => setShift(next - real)}>
+                {clash
+                    ? <Hint warns>{clash === "after" ? "Later than the message after it" : "Earlier than the message before it"}</Hint>
+                    : !!shift && <Hint>{whole ? "Every message shows" : "These messages show"} {describe(shift)}</Hint>}
+            </TimeField>
         </Modal>
     );
 }

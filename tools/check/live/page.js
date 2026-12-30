@@ -77,6 +77,12 @@
             try { message = JSON.parse(data); } catch { return; }
             said.push(message);
             if (message.op === 1 || message.op === 40) return setTimeout(() => this.give({ op: 11, s: null, t: null, d: null }), 0);
+            // You join a call, go to another or leave
+            if (message.op === 4) {
+                const { guild_id = null, channel_id = null, self_mute = false, self_deaf = false } = message.d;
+                const state = { user_id: ready.user.id, session_id: ready.session_id, guild_id, channel_id, self_mute, self_deaf, self_video: false, mute: false, deaf: false, suppress: false, request_to_speak_timestamp: null };
+                return setTimeout(() => this.event("VOICE_STATE_UPDATE", state), 0);
+            }
             if (message.op === 2) {
                 current = this;
                 setTimeout(() => this.event("READY", structuredClone(ready)), 0);

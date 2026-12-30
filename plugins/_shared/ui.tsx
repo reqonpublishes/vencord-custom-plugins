@@ -4,187 +4,125 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./ui.css";
-
-import { classNameFactory } from "@api/Styles";
-import { Button, ButtonProps } from "@components/Button";
-import { Tooltip, useState } from "@webpack/common";
+import { TabBar, useEffect, useState } from "@webpack/common";
 import type { ReactNode } from "react";
 
-import { IconComponent, LockIcon } from "./icons";
+import { cl } from "./classes";
+import { ChevronDownIcon, IconComponent } from "./icons";
+import { TextButton } from "./native";
 
-/** The classes all of these plugins share, in ui.css */
-export const cl = classNameFactory("vc-cp-");
+/** What these plugins' pages, windows and lists are made of, around Discord's own controls in native.tsx */
 
-/**
- * A plugin's own classes, for one that has a stylesheet of its own.
- *
- * Every name is given both ways, so the shared look applies as it does everywhere else and the
- * plugin's own stylesheet can add to it.
- */
-export function classesOf(prefix: string): typeof cl {
-    const own = classNameFactory(prefix);
-    return (...names) => `${cl(...names)} ${own(...names)}`;
+/** Draw again whenever `listen` is told that something changed. Hands back how to do it anyway */
+export function useRedraw(listen: (changed: () => void) => () => void) {
+    const [, redraw] = useState(0);
+    const again = () => redraw(n => n + 1);
+    useEffect(() => listen(again), []);
+    return again;
 }
 
-/** A button with an icon in front of its label */
-export function IconButton({ icon: Icon, children, ...props }: ButtonProps & { icon: IconComponent; }) {
+/** What is on a page of settings, from top to bottom */
+export const Groups = ({ children }: { children: ReactNode; }) => <div className={cl("groups")}>{children}</div>;
+
+/** A part of a page. The lines in it are as far apart as those of Discord's own settings */
+export const Group = ({ title, children }: { title?: string; children: ReactNode; }) => (
+    <section className={cl("group")}>
+        {title && <h2 className={cl("heading")}>{title}</h2>}
+        {children}
+    </section>
+);
+
+/** Discord's tabs, by id and name */
+export const Tabs = ({ tabs, picked, onPick }: { tabs: readonly (readonly [id: string, label: string])[]; picked: string; onPick(id: any): void; }) => (
+    <TabBar type="top" look="brand" className={cl("tabs")} selectedItem={picked} onItemSelect={onPick}>
+        {tabs.map(([id, label]) => <TabBar.Item key={id} id={id} className={cl("tab")}>{label}</TabBar.Item>)}
+    </TabBar>
+);
+
+/** Things side by side: a field, and what there is to press for it */
+export const Line = ({ children }: { children: ReactNode; }) => <div className={cl("line")}>{children}</div>;
+
+/** A part of a window: its name, what belongs at the other end of that line, and what is in it */
+export function Section({ title, action, children }: { title?: string; action?: ReactNode; children?: ReactNode; }) {
     return (
-        <Button size="small" {...props}>
-            <Icon className={cl("btn-icon")} height={16} width={16} />
-            {children}
-        </Button>
-    );
-}
-
-/** An icon-only button with its name on hover. Clicks on it do not reach the row it sits on. */
-export function RoundButton({ icon: Icon, label, danger, onClick }: { icon: IconComponent; label: string; danger?: boolean; onClick(): void; }) {
-    return (
-        <Tooltip text={label}>
-            {(props: any) => (
-                <button
-                    {...props}
-                    type="button"
-                    aria-label={label}
-                    className={cl("round", danger ? "round-danger" : "")}
-                    onClick={event => {
-                        event.stopPropagation();
-                        onClick();
-                    }}
-                >
-                    <Icon height={18} width={18} />
-                </button>
-            )}
-        </Tooltip>
-    );
-}
-
-/**
- * The card at the top of a plugin's settings: what it does, in one line.
- *
- * The steps are there for whoever wants them - one click opens them - and out of the way for
- * everybody who already knows. The page leads with the settings, not a manual.
- */
-export function About({ icon: Icon, title, steps, note = "Only you see this. Nothing is sent to Discord." }: {
-    icon: IconComponent;
-    title: string;
-    steps: ReactNode[];
-    /** the line under the steps, or false where there is nothing to say */
-    note?: string | false;
-}) {
-    const [open, setOpen] = useState(false);
-
-    return (
-        <div className={cl("about", open ? "about-open" : "")}>
-            <button type="button" className={cl("about-head")} aria-expanded={open} onClick={() => setOpen(o => !o)}>
-                <div className={cl("tile")}>
-                    <Icon height={20} width={20} />
-                </div>
-                <div className={cl("about-title")}>{title}</div>
-                <span className={cl("about-more")}>
-                    How it works
-                    <svg aria-hidden viewBox="0 0 24 24" height={16} width={16} className={cl("about-chevron")}>
-                        <path fill="currentColor" d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z" />
-                    </svg>
-                </span>
-            </button>
-            {open && (
-                <div className={cl("about-body")}>
-                    <ol className={cl("steps")}>
-                        {steps.map((step, i) => <li key={i}>{step}</li>)}
-                    </ol>
-                    {note && (
-                        <div className={cl("private")}>
-                            <LockIcon height={14} width={14} />
-                            <span>{note}</span>
-                        </div>
-                    )}
-                </div>
-            )}
-        </div>
-    );
-}
-
-/** A list that shows its first few and a way to the rest, so a page never grows without end */
-export function Rows({ children, first = 6 }: { children: ReactNode[]; first?: number; }) {
-    const [all, setAll] = useState(false);
-    const list = children.filter(Boolean);
-    const extra = list.length - first;
-
-    return (
-        <div className={cl("rows")}>
-            {all || extra <= 1 ? list : list.slice(0, first)}
-            {extra > 1 && (
-                <button type="button" className={cl("show-all")} onClick={() => setAll(a => !a)}>
-                    {all ? "Show less" : `Show all ${list.length}`}
-                </button>
-            )}
-        </div>
-    );
-}
-
-/** A titled block with its actions on the right */
-export function Panel({ title, count, actions, children }: { title?: string; count?: number; actions?: ReactNode; children?: ReactNode; }) {
-    return (
-        <div className={cl("panel")}>
-            {(title || actions) && (
-                <div className={cl("panel-head")}>
-                    <div className={cl("panel-title")}>
-                        {title}
-                        {count != null && <span className={cl("pill")}>{count}</span>}
-                    </div>
-                    {actions && <div className={cl("actions")}>{actions}</div>}
+        <section className={cl("section")} aria-label={title}>
+            {(title || action) && (
+                <div className={cl("head")}>
+                    <h3 className={cl("title")}>{title}</h3>
+                    {action && <div className={cl("actions")}>{action}</div>}
                 </div>
             )}
             {children}
-        </div>
+        </section>
     );
 }
 
-/** One entry in a list: a picture, a name, a quieter line under it, and what can be done */
-export function Row({ image, icon: Icon, round = true, name, detail, children, onClick, title }: {
+/** A line under a field. One that warns is about something you may not want */
+export const Hint = ({ children, warns }: { children: ReactNode; warns?: boolean; }) =>
+    <div className={cl("hint", warns ? "hint-warns" : "")}>{children}</div>;
+
+/** A picture of somebody or somewhere. While there is none, an icon or the first letter of the name */
+export function Face({ image, icon: Icon, name, square }: { image?: string | null; icon?: IconComponent; name: string; square?: boolean; }) {
+    const shape = square ? "face-square" : "";
+    if (image) return <img className={cl("face", shape)} src={image} alt="" />;
+
+    const [letter = "?"] = name.replace(/^#/, "");
+    return <div className={cl("face", "face-blank", shape)}>{Icon ? <Icon size="sm" /> : letter.toUpperCase()}</div>;
+}
+
+/** One of a list: a picture, a name, maybe a line under that, and what can be done */
+export function Row({ detail, children, onClick, open, ...face }: {
     image?: string | null;
     icon?: IconComponent;
-    round?: boolean;
-    name: ReactNode;
+    square?: boolean;
+    name: string;
     detail?: ReactNode;
     children?: ReactNode;
-    /** the row itself opens something - the person, the chat */
+    /** The row itself opens something */
     onClick?(): void;
-    title?: string;
+    /** What it opens is right under it, and this is whether it does right now */
+    open?: boolean;
 }) {
     return (
         <div
             className={cl("row", onClick ? "row-click" : "")}
-            title={title}
-            role={onClick ? "button" : undefined}
-            tabIndex={onClick ? 0 : undefined}
-            onClick={onClick}
-            onKeyDown={onClick && (event => event.key === "Enter" && onClick())}
+            {...onClick && {
+                role: "button",
+                tabIndex: 0,
+                "aria-expanded": open,
+                onClick,
+                onKeyDown: (event: any) => event.key === "Enter" && event.target === event.currentTarget && onClick()
+            }}
         >
-            {image
-                ? <img className={cl("avatar", round ? "avatar-round" : "avatar-square")} src={image} alt="" />
-                : (
-                    <div className={cl("avatar", "avatar-blank", round ? "avatar-round" : "avatar-square")}>
-                        {Icon ? <Icon height={16} width={16} /> : String(name).slice(0, 1).toUpperCase()}
-                    </div>
-                )}
+            <Face {...face} />
             <div className={cl("row-text")}>
-                <div className={cl("row-name")}>{name}</div>
+                <div className={cl("row-name")}>{face.name}</div>
                 {detail && <div className={cl("row-detail")}>{detail}</div>}
             </div>
-            {children && <div className={cl("actions")}>{children}</div>}
+            {children && <div className={cl("actions")} onClick={event => event.stopPropagation()}>{children}</div>}
+            {open !== undefined && <ChevronDownIcon className={cl("chevron", open ? "chevron-open" : "")} />}
         </div>
     );
 }
 
-/** What a list says when there is nothing in it */
-export function Empty({ icon: Icon, title, text }: { icon: IconComponent; title: string; text: string; }) {
+/** A list that shows its first few and a way to the rest */
+export function Rows({ children, first = 8 }: { children: ReactNode[]; first?: number; }) {
+    const [all, setAll] = useState(false);
+    const isLong = children.length > first + 1;
+
     return (
-        <div className={cl("empty")}>
-            <Icon height={22} width={22} />
-            <div className={cl("empty-title")}>{title}</div>
-            <div className={cl("empty-text")}>{text}</div>
+        <div className={cl("rows")}>
+            {isLong && !all ? children.slice(0, first) : children}
+            {isLong && <div className={cl("rest")}><TextButton text={all ? "Show less" : `Show all ${children.length}`} onClick={() => setAll(!all)} /></div>}
         </div>
     );
 }
+
+/** What a page says when there is nothing on it */
+export const Empty = ({ icon: Icon, title, text }: { icon: IconComponent; title: string; text: string; }) => (
+    <div className={cl("empty")}>
+        <Icon size="lg" />
+        <h3 className={cl("title")}>{title}</h3>
+        <div className={cl("hint")}>{text}</div>
+    </div>
+);

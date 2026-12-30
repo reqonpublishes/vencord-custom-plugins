@@ -7,35 +7,22 @@
 import { get, update } from "@api/DataStore";
 import { Logger } from "@utils/Logger";
 
-import { Adapter, ADAPTERS, overlay } from "./adapters";
+import { Adapter, ADAPTERS, overlay, partOf } from "./adapters";
 import { merge, oneFakeEach, same } from "./merge";
-import { isKept, isPluginEnabled, settings } from "./settings";
+import { isPluginEnabled, settings } from "./settings";
 import { Changed, codeOf, fetchShelf, isCode, recordOf, sendShelf, Shelf } from "./shelf";
 
 const logger = new Logger("CloudSync");
 
 /**
- * Only the plugins you asked to share, and only the ones enabled in Vencord.
+ * What is picked under What to sync, of the plugins enabled in Vencord.
  *
  * A plugin switched off on Vencord's Plugins page is left out in both directions: nothing of
  * its is sent, and nothing is written for it, so what the cloud holds for it stays as the
  * other device left it. One that is only paused from Reqord Settings still counts - it
  * is still yours, just not being applied.
  */
-function picked(): Adapter[] {
-    return ADAPTERS.filter(adapter => settings.store[adapter.option ?? adapter.shelfKey] !== false && isPluginEnabled(adapter.plugin));
-}
-
-/**
- * The picked ones that keep what they hold on disk.
- *
- * One with "Keep after restart" off is left out both ways, and said to be: it never reads
- * the disk, so what was fetched for it would be reported as synced while nothing changed.
- */
-const chosen = () => picked().filter(adapter => isKept(adapter.plugin));
-
-/** Picked, but left out because "Keep after restart" is off for them */
-const notKept = () => picked().filter(adapter => !isKept(adapter.plugin)).map(adapter => adapter.label);
+const chosen = () => ADAPTERS.filter(adapter => settings.store[partOf(adapter)] !== false && isPluginEnabled(adapter.plugin));
 
 function code(): string {
     const held = codeOf(settings.store.link ?? "");
@@ -45,7 +32,7 @@ function code(): string {
     return held;
 }
 
-/** The buttons are in two places, and two syncs at once would work from each other's leftovers */
+/** Two at once would work from each other's leftovers */
 let busy = false;
 
 async function alone<T>(run: () => Promise<T>): Promise<T> {
@@ -58,9 +45,6 @@ async function alone<T>(run: () => Promise<T>): Promise<T> {
         busy = false;
     }
 }
-
-/** How a part is told apart from the others: two plugins can share a record */
-const partOf = (adapter: Adapter) => adapter.option ?? adapter.shelfKey;
 
 /**
  * What each part was when this computer and the cloud last agreed, which is how a later sync
@@ -98,7 +82,8 @@ async function changeShelf<T>(where: string, change: (shelf: Shelf) => Promise<{
         const { next, result } = await change(shelf);
 
         try {
-            return { at: await sendShelf(where, { ...next, from: "desktop", merges: true }, rev), next, result };
+            await sendShelf(where, { ...next, from: "desktop", merges: true }, rev);
+            return { next, result };
         } catch (e) {
             if (!(e instanceof Changed) || tries === TRIES) throw e;
         }
@@ -123,12 +108,14 @@ const couldNotSave = (failed: string[], saved: string[]) =>
  *
  * The cloud is sent the result before anything is saved here. If it stops in between, the
  * next sync finds the cloud ahead and carries on from there.
+ *
+ * Hands back what was synced, as the other two do.
  */
-export const syncNow = () => alone(async (): Promise<{ at: string | null; synced: string[]; skipped: string[]; }> => {
+export const syncNow = () => alone(async (): Promise<string[]> => {
     const where = code();
     const base = await readBase(where);
 
-    const { at, next, result: parts } = await changeShelf(where, async shelf => {
+    const { next, result: parts } = await changeShelf(where, async shelf => {
         const plugins = { ...shelf.plugins };
         const parts: { adapter: Adapter; ours: Record<string, any>; }[] = [];
 
@@ -172,7 +159,7 @@ export const syncNow = () => alone(async (): Promise<{ at: string | null; synced
     await saveBase(where, agreed);
     if (failed.length) throw couldNotSave(failed, synced);
 
-    return { at, synced, skipped: notKept() };
+    return synced;
 });
 
 /**
@@ -182,10 +169,10 @@ export const syncNow = () => alone(async (): Promise<{ at: string | null; synced
  * something unhidden here does not come back on the next fetch - and everything it does not
  * own is left exactly as the phone wrote it.
  */
-export const sendUp = () => alone(async (): Promise<{ at: string | null; sent: string[]; skipped: string[]; }> => {
+export const sendUp = () => alone(async (): Promise<string[]> => {
     const where = code();
 
-    const { at, next, result: sent } = await changeShelf(where, async shelf => {
+    const { next, result: sent } = await changeShelf(where, async shelf => {
         const plugins = { ...shelf.plugins };
         const sent: Adapter[] = [];
 
@@ -202,7 +189,7 @@ export const sendUp = () => alone(async (): Promise<{ at: string | null; sent: s
     });
 
     await saveBase(where, Object.fromEntries(sent.map(adapter => [partOf(adapter), next.plugins[adapter.shelfKey]])));
-    return { at, sent: sent.map(adapter => adapter.label), skipped: notKept() };
+    return sent.map(adapter => adapter.label);
 });
 
 /**
@@ -213,9 +200,9 @@ export const sendUp = () => alone(async (): Promise<{ at: string | null; sent: s
  * the way up and everything it registered on the way down is rebuilt. Without it the new
  * data sits on disk while the old data is still on screen.
  */
-export const bringDown = () => alone(async (): Promise<{ at: string | null; applied: string[]; skipped: string[]; }> => {
+export const bringDown = () => alone(async (): Promise<string[]> => {
     const where = code();
-    const { at, shelf } = await fetchShelf(where);
+    const { shelf } = await fetchShelf(where);
 
     const applied: string[] = [];
     const failed: string[] = [];
@@ -242,7 +229,7 @@ export const bringDown = () => alone(async (): Promise<{ at: string | null; appl
     await saveBase(where, agreed);
     if (failed.length) throw couldNotSave(failed, applied);
 
-    return { at, applied, skipped: notKept() };
+    return applied;
 });
 
 function restart(names: string[]) {

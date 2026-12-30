@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 
 import { becomes, DM, ENTRY, live, MESSAGE, stays, WINDOW } from "./app.mjs";
-import { ADA, ALL, CHAT, FOUND, found, from, LIST, path, said, search } from "./chat.mjs";
+import { ADA, ALL, CHAT, FOUND, found, from, hideWords, LIST, path, pick, said, search, setTime } from "./chat.mjs";
 import { dmOf, message, NOW, person, world } from "./world.mjs";
 
 const PINS = '[aria-label="Pinned Messages"]';
@@ -91,11 +91,8 @@ live("Messages", {
         const app = await open({ path });
         const inbox = () => app.ask("ReadStateStore", "getUnreadCount", dmOf(1));
         await hide(app, "great", "Hide Words...");
-        await app.click(WINDOW + " button", "Every chat");
-        await app.click('[placeholder^="A word or phrase"]');
-        await app.type("Red");
-        await app.key("Enter");
-        await app.click(WINDOW + " button", "Apply");
+        await pick(app, "Every chat");
+        await hideWords(app, "Red");
         await becomes(said(app), without("bring the red one"));
 
         const late = from(app.account, person(0), "the red one, please", Date.now());
@@ -175,10 +172,7 @@ live("Messages", {
         const app = await open({ account, path });
         await becomes(async () => (await said(app)()).at(-1), "spam 299");
         await hide(app, "spam 299", "Hide Words...");
-        await app.click('[placeholder^="A word or phrase"]');
-        await app.type("spam");
-        await app.key("Enter");
-        await app.click(WINDOW + " button", "Apply");
+        await hideWords(app, "spam");
         await becomes(inSight(app, "line 149"), true);
 
         await app.load();
@@ -250,10 +244,11 @@ live("Messages", {
         await app.choose(DM, "Ada", "Hide Options", "Hide Messages");
         await becomes(said(app), []);
         await app.choose(DM, "Ada", "Fake Options", "Add Fake Message");
-        await app.click(WINDOW + " button", "-1d");
+        await app.wanted(WINDOW, "Add Fake Message");
+        await setTime(app, Date.now() - 24 * 3_600_000);
         await app.click(WINDOW + " textarea");
         await app.type("made up");
-        await app.click(WINDOW + " button", "Add Message");
+        await app.click(WINDOW + " button", "Add");
         await becomes(said(app), ["made up"]);
 
         await app.load();
@@ -297,13 +292,16 @@ live("Messages", {
         const app = await open({ path });
         await hide(app, "great");
         await app.choose(DM, "Cleo", "Hide Options", "Hide Messages");
-        const rows = () => app.texts('[class*="vc-chm-chat"]');
+        const chats = () => app.texts('[class~="vc-cp-chat"] > [class*="vc-cp-row"] [class~="vc-cp-row-name"]');
         await app.run(() => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings("reqord_messages_panel"));
-        await app.click('[role="tab"], button', "Hidden");
-        await becomes(async () => (await app.texts('[class*="vc-chm-chat"] [class*="name"]')), ["Ada", "Cleo"]);
-        await app.click('[aria-label="Unhide All Here"]');
-        await becomes(async () => (await rows()).length, 1);
+        await app.click('[role="tab"]', "Hidden");
+        await becomes(async () => (await chats()).sort(), ["Ada", "Cleo"]);
+        const [, last] = await chats();
+        await app.click('[class~="vc-cp-chat"] [aria-label="Unhide All"]');
+        await becomes(chats, [last]);
         await app.click("button", "Unhide All");
+        // the window that asks, not settings behind it
+        await app.click(WINDOW + ':not(:has([role="tab"])) button', "Unhide All");
         await app.wanted("div", "Nothing hidden");
         await app.key("Escape");
         await becomes(said(app), ALL);

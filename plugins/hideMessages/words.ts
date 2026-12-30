@@ -5,6 +5,7 @@
  */
 
 import { timeOf } from "../_shared/snowflake";
+import { dayAndTime } from "../_shared/time";
 
 /**
  * Finding messages by a word in them.
@@ -20,6 +21,13 @@ export interface Rule {
     word: string;
     /** Only messages sent in between. Without it, any of them */
     span?: Span;
+}
+
+/** When a word hides messages, in words. Nothing for one that does at any time */
+export function spanText([from, to]: Span = [null, null]): string {
+    if (from !== null && to !== null) return `${dayAndTime(from)} – ${dayAndTime(to)}`;
+    if (from !== null) return `From ${dayAndTime(from)}`;
+    return to !== null ? `Until ${dayAndTime(to)}` : "";
 }
 
 /** A word as it is kept: lower case, with single spaces */

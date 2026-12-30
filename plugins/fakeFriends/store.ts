@@ -11,11 +11,12 @@ import { UserStore, UserUtils } from "@webpack/common";
 import { truly } from "../_shared/answers";
 import { guardButtons, isGuarded, problem as buttonsProblem } from "../_shared/friends/buttons";
 import { FAKE_KEY, FAKE_LISTS, moveFakes, Was } from "../_shared/friends/move";
-import { BLOCKED, FRIEND, INCOMING, infoOf as personOf, nameOf, OUTGOING, Part, problem as friendsProblem, realType, switchPart, takePart, typeWithout } from "../_shared/friends/people";
+import { BLOCKED, FRIEND, INCOMING, nameOf, OUTGOING, Part, problem as friendsProblem, realType, switchPart, takePart, typeWithout } from "../_shared/friends/people";
 import { changed } from "../_shared/friends/refresh";
+import type { Item } from "../_shared/Listed";
 import { isLoaded, onLoaded } from "../_shared/loaded";
+import { personOf } from "../_shared/people";
 import { saved } from "../_shared/saved";
-import { settings } from "./settings";
 
 /**
  * Somebody faked is nothing new to Discord. They only show as a friend, a request or blocked on this
@@ -25,6 +26,9 @@ import { settings } from "./settings";
 const logger = new Logger("FakeFriends");
 
 export type Fake = "friended" | "incoming" | "pending" | "blocked";
+
+/** What each is called */
+export const NAMES: Record<Fake, string> = { friended: "Friend", incoming: "Incoming request", pending: "Outgoing request", blocked: "Blocked" };
 
 /** What each fake shows somebody as */
 const TYPE: Record<Fake, number> = { friended: FRIEND, incoming: INCOMING, pending: OUTGOING, blocked: BLOCKED };
@@ -56,7 +60,8 @@ let lists = blank();
 let previous: Lists | null = null;
 const inEffect = () => previous ?? lists;
 
-const onLists = () => FAKES.flatMap(fake => Object.keys(lists[fake]));
+/** Everybody on them, friends first */
+export const listed = () => FAKES.flatMap(fake => Object.keys(lists[fake]));
 
 // ---------------------------------------------------------------- who is faked
 
@@ -130,7 +135,6 @@ export function wouldShow(id: string, fake: Fake): boolean {
 const disk = saved<Partial<Lists>>({
     key: FAKE_KEY,
     logger,
-    keeps: () => settings.store.persist,
     async read() {
         await moveFakes();
         return get(FAKE_KEY);
@@ -138,7 +142,7 @@ const disk = saved<Partial<Lists>>({
     take(stored) {
         // Somebody faked while this was being read stays as that. With the rest from before they
         // would be two things at once
-        const mine = new Set(onLists());
+        const mine = new Set(listed());
 
         for (const name of [...FAKE_LISTS, "made"] as const) {
             const rest = Object.entries(stored[name] ?? {}).filter(([id]) => !mine.has(id));
@@ -152,9 +156,15 @@ const disk = saved<Partial<Lists>>({
     }
 });
 
-/** "Keep after restart" was switched on or off */
-/** "Keep after restart" was switched on or off */
-export const { keep } = disk;
+/** Why somebody cannot be faked as that: what they really are to you */
+export function already(id: string): string {
+    switch (realType(id)) {
+        case BLOCKED: return "Already blocked";
+        case INCOMING: return "Already sent you a request";
+        case OUTGOING: return "Already got a request from you";
+        default: return "Already your friend";
+    }
+}
 
 /** What is wrong right now, for Reqord Settings. Empty when nothing is */
 export const problem = () => disk.problem() || buttonsProblem() || friendsProblem();
@@ -163,8 +173,10 @@ export async function load() {
     await disk.load();
 
     // From before that was kept, or from the phone
-    const without = onLists().filter(id => !lists.made[id]);
-    for (const id of without) lists.made[id] = { since: new Date(lists.pending[id] ?? Date.now()).toISOString() };
+    const without = listed().filter(id => !lists.made[id]);
+    for (const id of without) {
+        lists.made[id] = { since: new Date(lists.pending[id] ?? Date.now()).toISOString() };
+    }
     if (without.length) disk.save();
 
     previous = null;
@@ -227,12 +239,11 @@ export const fakeAs = (id: string, fake: Fake) => edit([id], () => {
 
 export const unfake = (...ids: string[]) => edit(ids, () => { });
 
-export const unfakeAll = () => unfake(...everybody());
-
-// ---------------------------------------------------------------- the settings page
-
-export const listed = (fake: Fake) => Object.keys(lists[fake]);
-export const infoOf = (id: string) => personOf(id, lists.made[id]?.name ?? lists.friended[id] ?? lists.incoming[id] ?? lists.blocked[id]);
+/** Somebody faked as the list shows them */
+export function infoOf(id: string): Item {
+    const { name, tag, image } = personOf(id, lists.made[id]?.name ?? lists.friended[id] ?? lists.incoming[id] ?? lists.blocked[id]);
+    return { id, name, image, detail: `${tag} · ${NAMES[fakeOf(id)!]}` };
+}
 
 // ---------------------------------------------------------------- on and off
 

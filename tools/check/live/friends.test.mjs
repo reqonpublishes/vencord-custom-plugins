@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 
 import { becomes, DM, ENTRY, live, PERSON, stays, WINDOW } from "./app.mjs";
+import { pick } from "./chat.mjs";
 import { dmOf, person, world } from "./world.mjs";
 
 const ALL = ["Ada", "Benny", "Cleo", "Dan"];
@@ -119,14 +120,25 @@ live("Friends", {
         const zoe = { ...user(77, "Zoe"), id: "200000000000000077" };
         const app = await open({ api: ({ method }, url) => method === "GET" && url.pathname.endsWith("/users/" + zoe.id) ? zoe : undefined });
         await app.run(() => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings("vencord_additional_settings_panel"));
-        await app.click('[aria-label="Fake Friends settings"]');
-        for (const [id, kind, said] of [[zoe.id, "Friend", "Zoe is now your friend."], [person(8), "Incoming request", "Ivy sent you a friend request."]]) {
-            await app.click(WINDOW + ' [role="radio"]', kind);
+        await app.click('[class*="vc-hub-tile-name"]', "Fake Friends");
+        const rows = () => app.texts(WINDOW + ' [class~="vc-cp-row-name"]');
+        const add = async (id, kind) => {
+            await pick(app, kind);
             await app.click(WINDOW + ' input[placeholder="User ID"]');
             await app.type(id);
-            await app.key("Enter");
-            await app.wanted(WINDOW + " div", said);
-        }
+        };
+        await add(person(0), "Friend");
+        await app.wanted(WINDOW, "Ada");
+        await app.key("Enter");
+        await app.wanted(WINDOW, "Already your friend");
+        await app.run(box => document.querySelector(box).select(), WINDOW + ' input[placeholder="User ID"]');
+        await app.type(zoe.id);
+        await app.wanted(WINDOW, "Zoe");
+        await app.key("Enter");
+        await becomes(rows, ["Zoe"]);
+        await add(person(8), "Incoming request");
+        await app.click(WINDOW + " button", "Add");
+        await becomes(async () => (await rows()).sort(), ["Ivy", "Zoe"]);
         await app.load();
         await app.tab("All");
         await becomes(app.friends, [...ALL, "Zoe"]);
@@ -137,12 +149,12 @@ live("Friends", {
 
     async "what really happens ends a fake, and hiding somebody who is no friend any more"(open) {
         const app = await open();
-        const says = plugin => app.run(name => window.Vencord.Plugins.plugins[name].hubSummary(), plugin);
+        const says = plugin => app.run(name => window.Vencord.Plugins.plugins[name].hubStatus(), plugin);
         await app.tab("All");
         await app.choose(PERSON, "Dan", "Hide Options", "Hide Friend");
         await becomes(app.friends, without("Dan"));
         await app.real("RELATIONSHIP_REMOVE", relationship(3, 1));
-        await becomes(() => says("HideFriends"), "");
+        await becomes(() => says("HideFriends"), 0);
         await app.real("RELATIONSHIP_ADD", relationship(3, 1, "Dan"));
         await becomes(app.friends, ALL, "friends again is a new friend, who was never hidden");
 
@@ -150,7 +162,7 @@ live("Friends", {
         await app.choose(DM, "Hana", "Fake Options", "Fake Incoming Request");
         await becomes(async () => (await app.friends()).sort(), ["Eve", "Finn", "Hana"]);
         await app.real("RELATIONSHIP_ADD", relationship(7, 3, "Hana"));
-        await becomes(() => says("FakeFriends"), "");
+        await becomes(() => says("FakeFriends"), 0);
         await becomes(async () => (await app.friends()).sort(), ["Eve", "Finn", "Hana"]);
         await app.real("RELATIONSHIP_REMOVE", relationship(7, 3));
         await becomes(async () => (await app.friends()).sort(), ["Eve", "Finn"]);

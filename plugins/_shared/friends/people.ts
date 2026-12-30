@@ -295,19 +295,8 @@ export function switchPart(part: Part, next: boolean) {
 
 // ---------------------------------------------------------------- names
 
-/** What to call somebody: as Discord has them, or as they were called when they were put on a list */
-export function nameOf(id: string, saved?: string): string {
+/** What somebody is called, to be kept with them on a list */
+export function nameOf(id: string): string {
     const user: any = UserStore.getUser(id);
-    return user?.globalName || user?.username || saved || id;
-}
-
-/** Somebody on a list as a settings page draws them */
-export function infoOf(id: string, saved?: string): { name: string; image: string | null; detail: string; } {
-    const user: any = UserStore.getUser(id);
-
-    return {
-        name: nameOf(id, saved),
-        image: user?.getAvatarURL?.(undefined, 64) ?? null,
-        detail: user ? "@" + user.username : "Not loaded on this device"
-    };
+    return user?.globalName || user?.username || id;
 }

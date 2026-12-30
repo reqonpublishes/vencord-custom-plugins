@@ -9,13 +9,13 @@ import "./hoverButton.css";
 import { Message } from "@vencord/discord-types";
 import { ChannelStore, useLayoutEffect, useRef } from "@webpack/common";
 
-import { choices, type When } from "./choices";
+import { choices } from "./choices";
 import { IconComponent } from "./icons";
 import { hidesButtons } from "./share";
 
 /**
  * The button a plugin has in the bar above a message. It is there always, only while Ctrl is held, or
- * never: that is chosen on Reqord Settings for all of them, or in each plugin without that.
+ * never, as chosen on Reqord Settings.
  */
 
 /** On a button that only shows while Ctrl is held, and on the page while it is */
@@ -79,26 +79,22 @@ function withCtrl(Icon: IconComponent): IconComponent {
     return CtrlIcon;
 }
 
-/** A plugin's own choice. There were others before, and what they were is closest to Ctrl */
-export const ownChoice = (button: unknown): When => button === "always" || button === "never" ? button : "ctrl";
-
 interface Button {
     label: string;
     icon: IconComponent;
     onClick(): void;
 }
 
-/** One for a plugin with hoverSettings. `on` says what it is on a message, and `icon` is it in Vencord's settings */
-export const hoverButton = (settings: { store: any; }, icon: IconComponent, on: (message: Message) => Button) => ({
+/** `on` says what it is on a message, and `icon` is it in Vencord's settings */
+export const hoverButton = (icon: IconComponent, on: (message: Message) => Button) => ({
     icon,
     render(message: Message) {
-        const when = choices.hover ?? ownChoice(settings.store.button);
-        if (when === "never") return null;
+        if (choices.buttons === "never") return null;
 
         const { label, icon, onClick } = on(message);
         return {
             label,
-            icon: when === "ctrl" || hidesButtons() ? withCtrl(icon) : icon,
+            icon: choices.buttons === "ctrl" || hidesButtons() ? withCtrl(icon) : icon,
             message,
             channel: ChannelStore.getChannel(message.channel_id),
             onClick

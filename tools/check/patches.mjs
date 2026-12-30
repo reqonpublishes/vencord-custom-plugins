@@ -107,6 +107,12 @@ for (const file of readdirSync(PLUGINS, { recursive: true })) {
     for (const [, event] of text.matchAll(/(?:\b(?:subscribe|listen)\(|\bdispatch\(\{\s*type: )"([A-Z_]+)"/g)) events.add(event);
 }
 
+// Discord's own controls, each told by what is in its code, and its icons, by name
+const { MARKS } = await loadPlugin("_shared/native.tsx");
+const controls = Object.entries(MARKS).map(([name, marks]) => ({ name, marks: marks.map(canonicalizeMatch), modules: new Set() }));
+const icons = new Set([...readFileSync(join(PLUGINS, "_shared/icons.tsx"), "utf8").matchAll(/= (?:icon|crossed)\("(\w+)"/g)].map(found => found[1]));
+const seenIcons = new Set();
+
 const finds = (find, code) => typeof find === "string" ? code.includes(find) : new RegExp(find.source, find.flags.replace("g", "")).test(code);
 
 // ---------------------------------------------------------------- looking
@@ -215,6 +221,13 @@ const count = await eachScript((name, text) => {
         if (!seenEvents.has(event) && text.includes(`${event}:`)) seenEvents.add(event);
     }
 
+    for (const name of icons) if (!seenIcons.has(name) && new RegExp(`[{,]${name}:function\\(`).test(text)) seenIcons.add(name);
+
+    const here = controls.filter(({ marks }) => marks.every(mark => finds(mark, text)));
+    if (here.length) for (const [id, code] of modulesOf(text)) {
+        for (const { marks, modules } of here) if (marks.every(mark => finds(mark, code))) modules.add(id);
+    }
+
     const maybe = patches.filter(one => finds(one.find, text));
     if (!maybe.length) return;
 
@@ -299,6 +312,14 @@ if (gone.length) console.log(`         no longer there: ${gone.join(", ")}`);
 console.log(`${quiet.length ? "BROKEN" : "ok    "} Discord still knows all ${events.size} events the plugins use`);
 if (quiet.length) console.log(`         no longer seen: ${quiet.join(", ")}`);
 
+const unclear = controls.filter(({ modules }) => modules.size !== 1);
+const undrawn = [...icons].filter(name => !seenIcons.has(name));
+
+console.log(`${unclear.length ? "BROKEN" : "ok    "} Discord's ${controls.length} controls the plugins are drawn with`);
+for (const { name, modules } of unclear) console.log(`         ${name}: found in ${modules.size} modules`);
+console.log(`${undrawn.length ? "BROKEN" : "ok    "} Discord's ${icons.size} icons the plugins are drawn with`);
+if (undrawn.length) console.log(`         no longer there: ${undrawn.join(", ")}`);
+
 console.log(`\n${patches.length - broken - extras} of ${patches.length} patches work, checked against ${count} scripts.`);
 if (extras) console.log(`${extras} that ${extras === 1 ? "does" : "do"} not ${extras === 1 ? "is an extra" : "are extras"} the plugins do without.`);
-process.exitCode = broken || !guarded || shapes.size < SHAPES.length || !chatKnown || !sendsGuarded || gone.length || quiet.length || !patches.length ? 1 : 0;
+process.exitCode = broken || !guarded || shapes.size < SHAPES.length || !chatKnown || !sendsGuarded || gone.length || quiet.length || unclear.length || undrawn.length || !patches.length ? 1 : 0;

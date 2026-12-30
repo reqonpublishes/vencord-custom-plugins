@@ -7,6 +7,7 @@
 import { Logger } from "@utils/Logger";
 
 import { saved } from "../_shared/saved";
+import { plural } from "../_shared/words";
 
 /**
  * Everything a profile can be made to say.
@@ -92,7 +93,6 @@ let state: State = { profiles: {}, presets: {}, switcher: [] };
 const disk = saved<State>({
     key: KEY,
     logger: new Logger("InspectProfiles"),
-    keeps: () => true,
     take(stored) {
         state = {
             profiles: { ...stored.profiles, ...state.profiles },
@@ -108,7 +108,14 @@ const disk = saved<State>({
     }
 });
 
-export const { load, invalidate, problem } = disk;
+export const { load, problem } = disk;
+
+/** What is saved was replaced: read it again, and show that */
+export function reload() {
+    disk.invalidate();
+    tell();
+    void load().then(tell);
+}
 
 export const asRecord = () => state;
 
@@ -130,14 +137,18 @@ export function onChange(listener: () => void) {
     return () => void listeners.delete(listener);
 }
 
-function save() {
+/** Have everything that shows a profile look again */
+export function tell() {
     version++;
     for (const listener of listeners) {
         try {
             listener();
         } catch { /* one listener failing is no reason to stop telling the rest */ }
     }
+}
 
+function save() {
+    tell();
     disk.save();
 }
 
@@ -177,23 +188,17 @@ export function setLook(userId: string, look: Look) {
     save();
 }
 
-/** Back to how they really are */
-export function revert(userId: string): boolean {
-    if (!state.profiles[userId]) return false;
+/** These people back to how they really are. Hands back how to undo that */
+export function revert(...ids: string[]): () => void {
+    const were = ids.filter(id => state.profiles[id]).map(id => [id, state.profiles[id]] as const);
+    if (!were.length) return () => { };
 
-    const { [userId]: _gone, ...rest } = state.profiles;
-    state.profiles = rest;
+    state.profiles = Object.fromEntries(Object.entries(state.profiles).filter(([id]) => !ids.includes(id)));
     save();
-    return true;
-}
-
-export function revertAll(): number {
-    const n = editedIds().length;
-    if (!n) return 0;
-
-    state.profiles = {};
-    save();
-    return n;
+    return () => {
+        state.profiles = { ...state.profiles, ...Object.fromEntries(were) };
+        save();
+    };
 }
 
 // ---------------------------------------------------------------- presets
@@ -298,10 +303,10 @@ export function summary(look?: Look): string {
     ];
     for (const [key, word] of said) if (look[key] !== undefined) parts.push(word);
 
-    if (look.badges?.length) parts.push(`${look.badges.length} badge${look.badges.length === 1 ? "" : "s"}`);
+    if (look.badges?.length) parts.push(plural(look.badges.length, "badge"));
     if (look.premiumType) parts.push("Nitro");
     if (look.themeColors || look.nameColors?.length) parts.push("colours");
-    if (look.connections?.length) parts.push(`${look.connections.length} connection${look.connections.length === 1 ? "" : "s"}`);
+    if (look.connections?.length) parts.push(plural(look.connections.length, "connection"));
     if (look.status || look.customStatus) parts.push("status");
     if (look.activities?.length || look.recentActivity?.length) parts.push("activity");
     if (look.widgets?.length) parts.push("board");

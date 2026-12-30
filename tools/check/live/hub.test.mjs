@@ -6,7 +6,10 @@ import { becomes, DM, live, PERSON, stays } from "./app.mjs";
 const HOME = "vencord_additional_settings_panel";
 const openPage = app => app.run(page => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings(page), HOME);
 /** Flip a plugin's switch on the page */
-const flip = (app, label) => app.click(`[aria-label="${label} settings"] input`);
+const flip = (app, label) => app.run(label => {
+    const name = [...document.querySelectorAll('[class*="vc-hub-tile-name"]')].find(one => one.textContent === label);
+    name.closest('[class~="vc-hub-tile"]').querySelector('input, [role="switch"]').click();
+}, label);
 
 live("Reqord Settings", {
     async "a plugin switched off there does nothing while Discord loads either"(open) {

@@ -16,7 +16,6 @@ import { rawMessage, rawUser, recordOf } from "../_shared/made/records";
 import { myId } from "../_shared/people";
 import { realOf } from "../_shared/shown";
 import { openEditMessage } from "./MessageModal";
-import { settings } from "./settings";
 
 /** What a message says: its text, its files, and when it was sent, in milliseconds */
 interface Says {
@@ -146,7 +145,6 @@ export function replyOf(message: Message, ping: boolean): Reply {
 export const messages = madeList<FakeMessage>({
     plugin: "FakeMessages",
     key: "FakeMessages_Added",
-    keeps: () => settings.store.persist,
     raw: rawFake,
     edit: one => openEditMessage(one),
 

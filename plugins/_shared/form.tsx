@@ -4,143 +4,149 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { FormSwitch } from "@components/FormSwitch";
-import { React, TextArea } from "@webpack/common";
-import type { ComponentPropsWithoutRef, ReactNode } from "react";
+import { TextArea, useEffect, UserStore, UserUtils, useState, useStateFromStores } from "@webpack/common";
+import type { ReactNode } from "react";
 
+import { cl } from "./classes";
 import { DateField } from "./DateField";
-import { CheckIcon, IconComponent, LockIcon, PersonIcon } from "./icons";
-import { cl } from "./ui";
+import { PersonAddIcon, PersonIcon } from "./icons";
+import { Chips, TextButton, TextInput } from "./native";
+import { myId, personOf } from "./people";
+import { Section } from "./ui";
 
-/** What these plugins' windows are made of. Each part keeps its distance from the next one by itself */
-
-/** Some fields under a heading */
-export function Section({ label, children }: { label?: string; children: ReactNode; }) {
-    return (
-        <section className={cl("section")}>
-            {label && <h3 className={cl("label")}>{label}</h3>}
-            {children}
-        </section>
-    );
-}
-
-/** A line under a field. One that warns is about something you may not want */
-export function Hint({ children, warns }: { children: ReactNode; warns?: boolean; }) {
-    return <div className={cl("hint", warns ? "hint-warn" : "")}>{children}</div>;
-}
-
-/** The line at the end of a window that says nobody else sees any of it */
-export function Private({ children }: { children: ReactNode; }) {
-    return (
-        <div className={cl("footnote")}>
-            <LockIcon height={14} width={14} />
-            <span>{children}</span>
-        </div>
-    );
-}
-
-// ---------------------------------------------------------------- picking
-
-/** A small button under a field */
-export function Chip({ onClick, children, on, wide }: { onClick(): void; children: string; on?: boolean; wide?: boolean; }) {
-    return (
-        <button type="button" className={cl("chip", on ? "chip-on" : "", wide ? "chip-wide" : "")} onClick={onClick}>
-            {children}
-        </button>
-    );
-}
-
-/** A row of them, as wide as the field above */
-export const Chips = ({ children }: { children: ReactNode; }) => <div className={cl("shifts")}>{children}</div>;
-
-/** A few to pick from, side by side as long as they fit, or in a list to scroll through */
-export const Choices = ({ children, list }: { children: ReactNode; list?: boolean; }) => <div className={cl("choices", list ? "choices-list" : "")}>{children}</div>;
-
-/** One of them: usually a person or a chat. With nothing to pick, it only says which one this is about */
-export function Choice({ on, many, onPick, image, icon: Icon = PersonIcon, name, detail }: {
-    on?: boolean;
-    /** More than one can be picked at once, so each has a box to tick */
-    many?: boolean;
-    onPick?(): void;
-    image?: string | null;
-    icon?: IconComponent;
-    name: string;
-    detail?: string;
-}) {
-    const inside = (
-        <>
-            {image ? <img src={image} alt="" /> : <div className={cl("choice-blank")}><Icon height={16} width={16} /></div>}
-            <div className={cl("choice-text")}>
-                <div className={cl("choice-name")}>{name}</div>
-                {detail && <div className={cl("choice-detail")}>{detail}</div>}
-            </div>
-            {many && <div className={cl("tick", on ? "tick-on" : "")}>{on && <CheckIcon height={16} width={16} />}</div>}
-        </>
-    );
-
-    if (!onPick) return <div className={cl("choice", "choice-still")}>{inside}</div>;
-    return <button type="button" className={cl("choice", on ? "choice-on" : "")} aria-pressed={!!on} onClick={onPick}>{inside}</button>;
-}
-
-/** Switches that belong together, with a line between each */
-export const Switches = ({ children }: { children: ReactNode; }) => <div className={cl("card")}>{children}</div>;
-
-export function Switch({ title, detail, value, onChange }: { title: string; detail?: string; value: boolean; onChange(on: boolean): void; }) {
-    return (
-        <div className={cl("switch-row")}>
-            <FormSwitch className={cl("switch")} title={title} description={detail} value={value} onChange={onChange} hideBorder />
-        </div>
-    );
-}
+/** What the windows of these plugins have in common */
 
 /** What a switch opens, right under it */
 export const Nested = ({ children }: { children: ReactNode; }) => <div className={cl("nested")}>{children}</div>;
 
-// ---------------------------------------------------------------- typing
-
-/** A line to type in, with what belongs at its end */
-export function TextBox({ onChange, children, ...props }: Omit<ComponentPropsWithoutRef<"input">, "onChange"> & { onChange(text: string): void; }) {
-    return (
-        <div className={cl("field")}>
-            <input type="text" {...props} className={cl("input")} onChange={event => onChange(event.currentTarget.value)} />
-            {children}
-        </div>
-    );
-}
-
 /** What a message says. Ctrl+Enter in it is the same as the window's own button */
-export function MessageText({ value, onChange, onDone }: { value: string; onChange(text: string): void; onDone(): void; }) {
+export const MessageText = ({ label = "Message", value, onChange, onDone }: { label?: string; value: string; onChange(text: string): void; onDone(): void; }) => (
+    <TextArea
+        label={label}
+        value={value}
+        onChange={onChange}
+        rows={2}
+        autosize
+        autoFocus
+        spellCheck={false}
+        onKeyDown={(event: any) => event.key === "Enter" && (event.ctrlKey || event.metaKey) && onDone()}
+    />
+);
+
+/** Words to type in one after the other. Each is a tag in the field once Enter is pressed, as in Discord's New Group window */
+export function TagsField({ label, placeholder, tags, onTags, typed, onType, onAdd }: {
+    label: string;
+    placeholder: string;
+    tags: string[];
+    onTags(tags: string[]): void;
+    typed: string;
+    onType(text: string): void;
+    onAdd(): void;
+}) {
     return (
-        <TextArea
-            value={value}
-            onChange={onChange}
-            placeholder="What the message says (markdown works)"
-            rows={3}
-            autosize
+        <TextInput
+            aria-label={label}
+            placeholder={tags.length ? "" : placeholder}
+            helperText="Press Enter to add"
+            fullWidth
             autoFocus
-            spellCheck={false}
-            onKeyDown={(event: React.KeyboardEvent) => {
-                if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) onDone();
+            leading={{ type: "tags", label, items: tags.map(tag => ({ id: tag, label: tag })), onRemove: (gone: Set<string>) => onTags(tags.filter(tag => !gone.has(tag))) }}
+            value={typed}
+            onChange={onType}
+            onKeyDown={(event: any) => {
+                if (event.key === "Enter") onAdd();
+                else if (event.key === "Backspace" && !typed) onTags(tags.slice(0, -1));
             }}
         />
     );
 }
 
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
+// ---------------------------------------------------------------- when
 
-const NUDGES: [label: string, ms: number][] = [["-1d", -DAY], ["-1h", -HOUR], ["-5m", -5 * MINUTE], ["+5m", 5 * MINUTE], ["+1h", HOUR], ["+1d", DAY]];
+const minuteOf = (ms: number) => Math.floor(ms / 60_000);
 
-/** A day and a time, with buttons that move it by a little. `sets` are more of them, each going to a time of its own */
-export function TimeField({ value, onChange, sets = { Now: Date.now } }: { value: number; onChange(ms: number): void; sets?: Record<string, () => number>; }) {
+/** A day and a time, and one press back to the time `to` says, while it is another */
+export function TimeField({ label, value, to: [name, time], onChange, children }: {
+    label: string;
+    value: number;
+    to: [name: string, time: number];
+    onChange(ms: number): void;
+    /** What there is to say about it */
+    children?: ReactNode;
+}) {
+    // The picker knows no seconds. The minute that time is in is that very time
+    const pick = (ms: number) => onChange(minuteOf(ms) === minuteOf(time) ? time : ms);
+
     return (
-        <>
-            <DateField value={value} withTime maxToday={false} onChange={onChange} />
-            <Chips>
-                {NUDGES.map(([label, ms]) => <Chip key={label} onClick={() => onChange(value + ms)}>{label}</Chip>)}
-                {Object.entries(sets).map(([label, time]) => <Chip key={label} wide onClick={() => onChange(time())}>{label}</Chip>)}
-            </Chips>
-        </>
+        <Section title={label} action={minuteOf(value) !== minuteOf(time) && <TextButton text={name} onClick={() => onChange(time)} />}>
+            <DateField value={value} onChange={pick} withTime />
+            {children}
+        </Section>
+    );
+}
+
+// ---------------------------------------------------------------- who
+
+const isUserId = (text: string) => /^\d{17,20}$/.test(text);
+
+/** Whoever has an ID that is being typed. Null when nobody does. Discord is asked about somebody it does not know yet */
+export function useWhoHas(id: string): any {
+    const user = useStateFromStores([UserStore], () => UserStore.getUser(id), [id]);
+    const [nobodyHas, setNobodyHas] = useState("");
+
+    useEffect(() => {
+        if (isUserId(id) && !UserStore.getUser(id)) UserUtils.getUser(id).catch(() => setNobodyHas(id));
+    }, [id]);
+
+    return user ?? (id && nobodyHas === id ? null : undefined);
+}
+
+/** Somebody's ID to type in, with `who` that is under it once that is known */
+export const UserIdField = ({ value, who, error, onChange, onDone }: { value: string; who: any; error?: string; onChange(id: string): void; onDone?(): void; }) => (
+    <TextInput
+        value={value}
+        placeholder="User ID"
+        aria-label="User ID"
+        inputMode="numeric"
+        fullWidth
+        onChange={(text: string) => onChange(text.replace(/\D/g, ""))}
+        onKeyDown={(event: any) => event.key === "Enter" && onDone?.()}
+        error={who === null ? "Nobody has this ID" : error}
+        helperText={who ? personOf(value).name : undefined}
+    />
+);
+
+/** Past this many, picking somebody is not quick any more */
+const MOST_PEOPLE = 6;
+const OTHER = "other";
+
+/** Who something is from: somebody in the chat, or with `anyone` whoever has the ID you type */
+export function PersonField({ label, people, picked, onPick, anyone }: { label: string; people: string[]; picked: string; onPick(id: string): void; anyone?: boolean; }) {
+    /** The ID typed for somebody else, while it is about them */
+    const [other, setOther] = useState<string | null>(null);
+    const who = useWhoHas(other ?? "");
+
+    // Nobody is picked for as long as it is not known who that is
+    useEffect(() => void (other !== null && onPick(who ? other : "")), [other, !!who]);
+
+    const items = people.slice(0, MOST_PEOPLE).map(id => {
+        const { name, image } = personOf(id);
+        return { id, label: id === myId() ? "You" : name, icon: image ? { type: "avatar" as const, src: image } : PersonIcon };
+    });
+    const someone = { id: OTHER, label: "Someone else", icon: PersonAddIcon };
+
+    return (
+        <Section title={label}>
+            <Chips<string>
+                label={label}
+                items={anyone ? [...items, someone] : items}
+                picked={other === null ? picked : OTHER}
+                onPick={id => {
+                    setOther(id === OTHER ? "" : null);
+                    if (id !== OTHER) onPick(id);
+                }}
+            />
+            {other !== null && <UserIdField value={other} who={who} onChange={setOther} />}
+        </Section>
     );
 }

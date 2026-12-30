@@ -9,13 +9,14 @@ import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
 import { Channel, User } from "@vencord/discord-types";
 import { findStoreLazy } from "@webpack";
-import { FluxDispatcher, Menu, React, RelationshipStore, showToast, UserStore } from "@webpack/common";
+import { FluxDispatcher, Menu, React, UserStore } from "@webpack/common";
 
-import { onAtLoad } from "../_shared/atLoad";
-import { BookmarkAddIcon, BookmarkIcon } from "../_shared/icons";
-import { entry, isTail, menusShow } from "../_shared/menu";
+import { BookmarkIcon, BookmarkOffIcon } from "../_shared/icons";
+import { isTail, menusShow, undoable } from "../_shared/menu";
+import { onFriendsPage } from "../_shared/places";
+import { say } from "../_shared/say";
 import { hidesButtons, onShare } from "../_shared/share";
-import { About } from "../_shared/ui";
+import { redraw } from "../_shared/stores";
 import { BookmarkList } from "./BookmarkList";
 import { filterRows, useVersion } from "./rows";
 import { add, count, isBookmarked, load, problem, refresh, remove } from "./store";
@@ -23,7 +24,7 @@ import { add, count, isBookmarked, load, problem, refresh, remove } from "./stor
 const FriendsStore: any = findStoreLazy("FriendsStore");
 
 const settings = definePluginSettings({
-    people: {
+    list: {
         type: OptionType.COMPONENT,
         component: BookmarkList
     }
@@ -39,55 +40,40 @@ function onShared() {
     redrawFriends();
 }
 
+/** Whether the tab is what the Friends page has open. That is remembered while you are elsewhere */
+const isTabPicked = () => FriendsStore.getState().section === SECTION;
+
 /** Standing on the tab as it goes would leave its page up with no tab selected */
 function leaveTab() {
-    try {
-        if (FriendsStore.getState?.()?.section === SECTION) {
-            FluxDispatcher.dispatch({ type: "FRIENDS_SET_SECTION", section: "ALL" } as any);
-        }
-    } catch { /* nothing open to move */ }
+    if (isTabPicked()) FluxDispatcher.dispatch({ type: "FRIENDS_SET_SECTION", section: "ALL" } as any);
 }
 
-/** Have the Friends page look again at which tabs it has */
-function redrawFriends() {
-    try {
-        // The page keeps its list of tabs until something it is listening to changes, and
-        // the relationships are what it listens to.
-        RelationshipStore.emitChange?.();
-        FriendsStore.emitChange?.();
-    } catch { /* not open */ }
-}
+/** The Friends page keeps its tabs until something it listens to changes, and that is who your friends are */
+const redrawFriends = () => redraw("RelationshipStore", "FriendsStore");
 
 /** The id of the tab, as Discord keeps track of which one is open */
 const SECTION = "BOOKMARKED";
 
 /** Who a menu is about: the person it was opened on, or the other side of a DM */
-function personOf(user?: User, channel?: Channel): any {
-    if (user) return user;
-
-    const recipients: string[] = (channel as any)?.recipients ?? [];
-    return (channel as any)?.type === 1 && recipients[0] ? UserStore.getUser(recipients[0]) : null;
-}
+const whoIs = (user?: User, channel?: Channel) => user ?? (channel?.isDM() ? UserStore.getUser(channel.recipients[0]) : null);
 
 const menu: NavContextMenuPatchCallback = (children, { user, channel }: { user?: User; channel?: Channel; }) => {
-    // A shared screen should not show who is worth keeping within reach.
+    // A shared screen should not show who is worth keeping within reach
     if (hidesButtons()) return;
-    const person = personOf(user, channel);
-    if (!person?.id || person.id === UserStore.getCurrentUser()?.id) return;
 
-    const saved = isBookmarked(person.id);
+    const person = whoIs(user, channel);
+    if (!person || person.id === UserStore.getCurrentUser()?.id) return;
 
-    // When right-click buttons show at all, as chosen on Reqord Settings - except Remove
-    // Bookmark on the Bookmarked tab itself, the one place it is the thing you came to do.
-    const onTab = saved && FriendsStore.getState?.()?.section === SECTION && location.pathname === "/channels/@me";
+    const isSaved = isBookmarked(person.id);
+
+    // On the tab itself Remove Bookmark is the one thing you came to do, so it is always there
+    const onTab = isSaved && isTabPicked() && onFriendsPage();
     if (!onTab && !menusShow()) return;
 
-    const item = entry("vc-bm-toggle", saved ? "Remove Bookmark" : "Bookmark", saved ? BookmarkIcon : BookmarkAddIcon, () => {
-        if (saved) remove(person.id);
-        else add(person);
-
-        showToast({ text: saved ? "Bookmark removed" : "Bookmarked. Find them under Friends, in Bookmarked", variant: "success" });
-    });
+    // Said, as nothing on the screen shows it
+    const item = isSaved
+        ? undoable("vc-bm-toggle", "Remove Bookmark", BookmarkOffIcon, () => (say("Bookmark removed"), remove(person.id)))
+        : undoable("vc-bm-toggle", "Bookmark", BookmarkIcon, () => (say("Bookmarked"), add(person)));
 
     // Beside Discord's own ways of keeping somebody close: under Add to Favorites on a DM,
     // under Message on a person. Only where neither is there does it get a group of its own.
@@ -109,24 +95,11 @@ const NEIGHBOURS = ["favorite-channel", "message-user"];
 
 export default definePlugin({
     name: "Bookmarks",
-    description: "Bookmark profiles and find them again from Friends.",
+    description: "Bookmark people and find them under Friends",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
 
     settings,
-
-    settingsAboutComponent: () => (
-        <About
-            icon={BookmarkIcon}
-            title="Bookmark anyone's profile"
-            note="Kept on this computer only. Nobody is told they were bookmarked."
-            steps={[
-                <>Right-click someone, or open the <strong>...</strong> menu on their profile, and choose <strong>Bookmark</strong>.</>,
-                <>Open <strong>Friends</strong> and the <strong>Bookmarked</strong> tab. Click someone to message them, or right-click them for the rest.</>,
-                <>They stay there even after you close their DM.</>
-            ]}
-        />
-    ),
 
     patches: [
         {
@@ -191,17 +164,11 @@ export default definePlugin({
         return running && !hidesButtons();
     },
 
-    /** Whether Discord loaded with the tab in, which is the only time it can go in */
-    patchesLive: () => onAtLoad("Bookmarks"),
-
     /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
 
-    /** One line for Reqord Settings */
-    hubSummary() {
-        const n = count();
-        return n ? `${n} bookmarked` : "";
-    },
+    /** How many there are, for Reqord Settings */
+    hubStatus: count,
 
     filterRows: (rows: any, section: string, query: string) => filterRows(rows, section, query, SECTION),
     useVersion,
@@ -215,7 +182,7 @@ export default definePlugin({
             ...base,
             renderContent: () => {
                 const shown = base.renderContent?.();
-                const note = "Nobody bookmarked yet. Right-click someone and choose Bookmark.";
+                const note = "Right-click someone and choose Bookmark";
                 return React.isValidElement(shown) ? React.cloneElement(shown as any, { note }) : note;
             }
         };
@@ -233,6 +200,7 @@ export default definePlugin({
         redrawFriends();
 
         await load();
+        // Switched off again meanwhile
         if (!running) return;
 
         refresh();

@@ -20,12 +20,12 @@ async function open({ hidden = [], dms = DMS, path, disk = fakeDisk(), start = t
     if (hidden.length) disk.data.set("HideDMs_Hidden", hidden.map(id => [id, `saved ${id}`]));
 
     const discord = fakeDiscord({ dms, path, loading: true });
-    const store = { persist: true, channelMenu: true, userMenu: true, ...options };
+    const store = { ...options };
     const early = [];
     const [{ default: plugin }, share, opened, ...rest] = await loadTogether(
         ["hideDMs/index.tsx", "_shared/share.ts", "_shared/opened.ts", ...others],
         {
-            modules: { ...discord.modules, "@webpack/common": discord.common(early), "@api/PluginManager": { plugins }, "@api/DataStore": disk, "@api/Settings": { definePluginSettings: () => ({ store }), migratePluginSettings() { } } },
+            modules: { ...discord.modules, "@webpack/common": { ...discord.common(early), ChannelActionCreators: { getOrEnsurePrivateChannel: async id => dms.find(dm => dm.with === id)?.id } }, "@api/PluginManager": { plugins }, "@api/DataStore": disk, "@api/Settings": { definePluginSettings: () => ({ store }), migratePluginSettings() { } } },
             globals: { location: discord.location }
         }
     );
@@ -288,7 +288,7 @@ test("while you share: new DMs wait until it is over, and nothing is written dow
     discord.message("202", "22", { with: "22" });
     assert.ok(!discord.list().includes("202"));
     assert.deepEqual(discord.notified, ["201"]);
-    assert.equal(plugin.hubSummary(), "2 DMs hidden");
+    assert.equal(plugin.hubStatus(), 2);
 
     plugin.hubShow(true);
     assert.ok(discord.list().includes("202"), "Show Hidden shows them too");
@@ -325,7 +325,7 @@ test("undoing a hide or an unhide brings back exactly what it was", async () => 
     assert.deepEqual(discord.list(), []);
     all();
     assert.deepEqual(discord.list(), ["101", "103", "104"], "but for the one that was hidden before");
-    const none = own.showAll();
+    const none = own.showChat(...own.listed());
     assert.deepEqual(discord.list(), ["101", "102", "103", "104"]);
     none();
     assert.deepEqual(discord.list(), ["101", "103", "104"]);
@@ -368,7 +368,9 @@ test("a share that is on while Discord loads hides nothing that was already ther
 
 test("Message in a menu with Quiet DMs on brings a hidden DM back", async () => {
     const { discord, opened, saved } = await open({ hidden: ["102"] });
-    opened.opened("102");
+    const went = [];
+    await opened.openDM("2", id => went.push(id));
+    assert.deepEqual(went, ["102"]);
     assert.ok(discord.list().includes("102"));
     await wait(0);
     assert.deepEqual(saved(), []);
@@ -499,7 +501,7 @@ test("Hide All hides the list but for the DM on screen, and Unhide All brings it
     assert.deepEqual(discord.list(), ["101"]);
     assert.deepEqual(saved().sort(), ["102", "103", "104"]);
 
-    store.showAll();
+    store.showChat(...store.listed());
     await wait(0);
     assert.deepEqual(discord.list(), ["101", "102", "103", "104"]);
     assert.deepEqual(saved(), []);
@@ -510,14 +512,15 @@ test("the list in settings: who it is, and one that is closed says so", async ()
     const { others: [{ listed, infoOf }], discord, share } = await open({ disk, others: ["hideDMs/store.ts"] });
 
     assert.deepEqual(listed(), ["102", "999"]);
-    assert.deepEqual(infoOf("102"), { name: "user2", image: null, detail: "@user2", group: false });
-    assert.deepEqual(infoOf("999"), { name: "Somebody", image: null, detail: "DM · Closed", group: false });
-    assert.equal(infoOf("104").detail, "Group · 3 members");
+    const says = id => [infoOf(id).name, infoOf(id).detail];
+    assert.deepEqual(says("102"), ["user2", "@user2"]);
+    assert.deepEqual(says("999"), ["Somebody", "Closed"]);
+    assert.deepEqual(says("104"), ["Us", "Group"]);
 
     share.askOfShare({ hideNew: true });
     discord.message("201", "21", { with: "21" });
     assert.deepEqual(listed(), ["201", "102", "999"]);
-    assert.equal(infoOf("201").detail, "@user21 · Hidden while you share");
+    assert.equal(infoOf("201").detail, "@user21 · Until you stop sharing");
 });
 
 test("the quick switcher: hidden DMs are not suggested, and typing a name still finds the person", async () => {
@@ -566,10 +569,3 @@ test("a hidden DM that is pinned is hidden with the rest", async () => {
     assert.deepEqual(pins.getAllUncollapsedChannels(), ["102", "101"]);
 });
 
-test("Keep after restart: off, nothing is on the disk", async () => {
-    const { discord, disk, others: [store] } = await open({ options: { persist: false }, others: ["hideDMs/store.ts"] });
-    store.hideChat("102");
-    await wait(0);
-    assert.ok(!discord.list().includes("102"));
-    assert.equal(disk.data.size, 0);
-});

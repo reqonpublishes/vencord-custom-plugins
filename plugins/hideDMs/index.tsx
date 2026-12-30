@@ -14,7 +14,6 @@ import { early } from "../_shared/atLoad";
 import { EyeIcon, MailOffIcon } from "../_shared/icons";
 import { place, undoable } from "../_shared/menu";
 import { leaveOutResults, switcherPatch } from "../_shared/switcher";
-import { About } from "../_shared/ui";
 import { settings } from "./settings";
 import { count, dmOf, hideChat, isAway, isHidden, isShowing, load, problem, reload, show, showChat, start, stop } from "./store";
 
@@ -23,12 +22,12 @@ const forChat = (channelId: string) => isHidden(channelId)
     : undoable("vc-chd-dm", "Hide DM", MailOffIcon, () => hideChat(channelId));
 
 const channelCtx: NavContextMenuPatchCallback = (children, { channel }: { channel?: Channel; }) => {
-    const channelId = settings.store.channelMenu && dmOf(channel);
+    const channelId = dmOf(channel);
     if (channelId) place(children, 20, forChat(channelId));
 };
 
 const userCtx: NavContextMenuPatchCallback = (children, { channel, user }: { channel?: Channel; user?: User; }) => {
-    const channelId = settings.store.userMenu && dmOf(channel, user);
+    const channelId = dmOf(channel, user);
     if (channelId) place(children, 20, forChat(channelId));
 };
 
@@ -39,7 +38,7 @@ setTimeout(() => void load(), 0);
 
 export default definePlugin({
     name: "HideDMs",
-    description: "Hide conversations from your DM list.",
+    description: "Hide DMs from your DM list",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
     // Its lists have to be right before Discord draws them, not a moment after
@@ -50,28 +49,12 @@ export default definePlugin({
     /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
 
-    /** One line for Reqord Settings: how many are hidden */
-    hubSummary() {
-        const n = count();
-        return n ? `${n} ${n === 1 ? "DM" : "DMs"} hidden` : "";
-    },
+    /** How many are hidden, for Reqord Settings */
+    hubStatus: count,
 
     /** For Show Hidden: whether it is showing what it hides for now, and a way to switch */
     hubShowing: isShowing,
     hubShow: show,
-
-    settingsAboutComponent: () => (
-        <About
-            icon={MailOffIcon}
-            title="Hide conversations from your DM list"
-            steps={[
-                <>Right-click a DM or a person and choose <strong>Hide DM</strong>.</>,
-                <>Hidden DMs do not notify you or ring.</>,
-                <>Opening one from search or a profile unhides it.</>,
-                <>Unhide any of them from the list below.</>
-            ]}
-        />
-    ),
 
     contextMenus: {
         "channel-context": channelCtx,

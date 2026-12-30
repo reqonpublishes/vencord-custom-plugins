@@ -8,8 +8,6 @@ import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { MessageRequestStore, RelationshipStore } from "@webpack/common";
 
-import { BellIcon } from "../_shared/icons";
-import { About } from "../_shared/ui";
 import { settings } from "./settings";
 
 export type Which = "friends" | "requests";
@@ -64,28 +62,14 @@ migratePluginSettings("FakeNotifications", "CustomPluginFakeNotifications");
 
 export default definePlugin({
     name: "FakeNotifications",
-    description: "Set the numbers on your request badges.",
+    description: "Set the numbers on your request badges",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
 
     settings,
 
-    /** One line for Reqord Settings: which badges have been set */
-    hubSummary() {
-        const set = [shiftFor("friends") !== null && "friend requests", shiftFor("requests") !== null && "message requests"].filter(Boolean);
-        return set.length ? "Badges set" : "";
-    },
-
-    settingsAboutComponent: () => (
-        <About
-            icon={BellIcon}
-            title="Set the numbers on your badges"
-            steps={[
-                <>Type the number each badge should show. Leave a box empty for the real one.</>,
-                <>The badge keeps counting: a new request still adds one to whatever you set.</>
-            ]}
-        />
-    ),
+    /** How many badges are set, for Reqord Settings */
+    hubStatus: () => (["friends", "requests"] as const).filter(which => shiftFor(which) !== null).length,
 
     // Patched inside the functions themselves rather than wrapped from outside. Something
     // that keeps hold of the function and calls it later walks straight past a wrapper - that

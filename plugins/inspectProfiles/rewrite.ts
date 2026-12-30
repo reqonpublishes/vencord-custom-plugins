@@ -5,10 +5,10 @@
  */
 
 import { Logger } from "@utils/Logger";
-import { findStore } from "@webpack";
-import { UserStore } from "@webpack/common";
 
+import { answersFor, truly } from "../_shared/answers";
 import { timeOf } from "../_shared/snowflake";
+import { redraw } from "../_shared/stores";
 import { badgesFor, realKeys } from "./badges";
 import { isStored, urlOf } from "./images";
 import { realActivities, realOutbox, realStatus, realWidgets } from "./presence";
@@ -31,25 +31,13 @@ const MARK = "a_vcip";
  */
 const REAL = "vcreal_";
 
-let UserProfileStore: any = null;
-const profileStore = () => (UserProfileStore ??= findStore("UserProfileStore"));
-
-/** The accounts you are logged in to, which Switch Accounts lists from its own saved copy */
-let MultiAccountStore: any = null;
-const accountStore = () => (MultiAccountStore ??= findStore("MultiAccountStore"));
-
-/** The store methods as Discord wrote them, so the real thing can always be read */
-let realGetUser: ((id: string) => any) | null = null;
-let realGetUsers: (() => Record<string, any>) | null = null;
-let realGetCurrentUser: (() => any) | null = null;
-let realGetProfile: ((id: string) => any) | null = null;
-let realGetAccounts: (() => any[]) | null = null;
-let realGetValidAccounts: (() => any[]) | null = null;
+const answers = answersFor("InspectProfiles");
+export const { problem } = answers;
 
 let running = false;
 
-export const realUser = (id: string) => (realGetUser ?? UserStore.getUser).call(UserStore, id);
-export const realProfile = (id: string) => (realGetProfile ?? profileStore()?.getUserProfile)?.call(profileStore(), id);
+export const realUser = (id: string) => truly("UserStore", "getUser", id);
+export const realProfile = (id: string) => truly("UserProfileStore", "getUserProfile", id);
 
 // ---------------------------------------------------------------- copies
 
@@ -211,72 +199,36 @@ export function joinedAt(userId: string, real: number): number {
 
 // ---------------------------------------------------------------- on and off
 
-/**
- * Answer with the copies wherever the stores are asked.
- *
- * The methods are replaced outright on the store rather than wrapped: Discord calls them in
- * ways a wrapper can be bypassed by, and replacing the property is the one thing every caller
- * goes through.
- */
+/** Answer with the copies wherever Discord asks who somebody is */
 export function startRewriting() {
     if (running) return;
-
-    const profiles = profileStore();
-    const accounts = accountStore();
-    realGetUser = UserStore.getUser;
-    realGetUsers = (UserStore as any).getUsers ?? null;
-    realGetCurrentUser = UserStore.getCurrentUser;
-    realGetProfile = profiles?.getUserProfile ?? null;
-    realGetAccounts = accounts?.getUsers ?? null;
-    realGetValidAccounts = accounts?.getValidUsers ?? null;
-
-    const getUser = realGetUser;
-    const getCurrentUser = realGetCurrentUser;
-    const getProfile = realGetProfile;
-    const getAccounts = realGetAccounts;
-    const getValidAccounts = realGetValidAccounts;
-
-    (UserStore as any).getUser = function (id: string) { return userCopy(getUser.call(this, id)); };
-    if (realGetUsers) {
-        const getUsers = realGetUsers;
-        (UserStore as any).getUsers = function () { return everyoneCopy(getUsers.call(this)); };
-    }
-    (UserStore as any).getCurrentUser = function () { return userCopy(getCurrentUser.call(this)); };
-    if (profiles && getProfile) profiles.getUserProfile = function (id: string) { return profileCopy(getProfile.call(this, id)); };
-    if (accounts && getAccounts) accounts.getUsers = function () { return accountsCopy("all", getAccounts.call(this)); };
-    if (accounts && getValidAccounts) accounts.getValidUsers = function () { return accountsCopy("valid", getValidAccounts.call(this)); };
-
     running = true;
-    redraw();
+
+    const { change } = answers;
+    change("UserStore", "getUser", userCopy);
+    change("UserStore", "getCurrentUser", userCopy);
+    change("UserStore", "getUsers", everyoneCopy);
+    change("UserProfileStore", "getUserProfile", profileCopy);
+    // The accounts you are logged in to, which Switch Accounts lists from its own saved copy
+    change("MultiAccountStore", "getUsers", list => accountsCopy("all", list));
+    change("MultiAccountStore", "getValidUsers", list => accountsCopy("valid", list));
+
+    redrawProfiles();
 }
 
 export function stopRewriting() {
     if (!running) return;
     running = false;
 
-    if (realGetUser) (UserStore as any).getUser = realGetUser;
-    if (realGetUsers) (UserStore as any).getUsers = realGetUsers;
-    if (realGetCurrentUser) (UserStore as any).getCurrentUser = realGetCurrentUser;
-    if (realGetProfile && profileStore()) profileStore().getUserProfile = realGetProfile;
-    if (realGetAccounts && accountStore()) accountStore().getUsers = realGetAccounts;
-    if (realGetValidAccounts && accountStore()) accountStore().getValidUsers = realGetValidAccounts;
-
+    answers.giveBack();
     userCopies.clear();
     profileCopies.clear();
     accountLists.clear();
-    redraw();
+    redrawProfiles();
 }
 
-/** Tell everything showing a user or a profile to look again */
-export function redraw() {
-    try {
-        (UserStore as any).emitChange?.();
-        profileStore()?.emitChange?.();
-        accountStore()?.emitChange?.();
-    } catch (e) {
-        logger.error("Could not redraw", e);
-    }
-}
+/** Have everything showing a user or a profile look again */
+export const redrawProfiles = () => redraw("UserStore", "UserProfileStore", "MultiAccountStore");
 
 // ---------------------------------------------------------------- everyone at once
 
@@ -327,7 +279,7 @@ function accountsCopy(key: string, list: any[]) {
     const held = accountLists.get(key);
     if (held && held.from === list && held.version === changes()) return held.list;
 
-    const me = realGetCurrentUser?.call(UserStore)?.id;
+    const me = truly("UserStore", "getCurrentUser")?.id;
     const wearing = !!wornPreset(me);
 
     const copy = list.map(account => {
@@ -380,7 +332,7 @@ export function presetForAccount(id?: string | null): string | undefined {
 }
 
 /** How many of the rows are real accounts, so a drag among the made-up rows can be told apart */
-export const realAccountCount = () => realGetAccounts?.call(accountStore())?.length ?? 0;
+export const realAccountCount = () => truly("MultiAccountStore", "getUsers")?.length ?? 0;
 
 // ---------------------------------------------------------------- stealing
 
@@ -394,9 +346,6 @@ const pictureAt = (kind: "avatars" | "banners", id: string, hash: string, size: 
  * decoration, nameplate, effect and frame, the lettering and colours of their name, the colours
  * of their card, and their connections. Where they have no picture of their own that is written
  * down as none, so wearing it takes yours away rather than leaving it showing through.
- *
- * Anything that has been changed about them already is laid on top, so a profile you made is
- * taken as you made it.
  */
 export function wholeLookOf(userId: string): Look | null {
     const user = realUser(userId);
@@ -454,7 +403,7 @@ export function wholeLookOf(userId: string): Look | null {
     const recent = realOutbox(userId)?.entries;
     if (Array.isArray(recent)) look.recentActivity = JSON.parse(JSON.stringify(recent));
 
-    return { ...look, ...(lookFor(userId) ?? {}) };
+    return look;
 }
 
 /** Whether their full profile has loaded, which is when stealing gets everything */

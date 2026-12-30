@@ -7,49 +7,25 @@
 import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 
-import { CloudIcon } from "../_shared/icons";
-import { About } from "../_shared/ui";
 import { settings } from "./settings";
 import { codeOf } from "./shelf";
-import { bringDown, sendUp, syncNow } from "./sync";
 import { SyncPanel } from "./SyncPanel";
 
 migratePluginSettings("CloudSync", "CustomPluginSync");
 
 export default definePlugin({
     name: "CloudSync",
-    description: "Sync these plugins with your phone using one private code.",
+    description: "Sync these plugins with your phone",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
 
     settings,
 
-    settingsAboutComponent: () => (
-        <About
-            icon={CloudIcon}
-            title="Sync between your phone and this computer"
-            note="Your data only goes to the shelf your code opens. Nothing is sent to Discord."
-            steps={[
-                <>Make a code here, or type your own, then put the same code into <strong>Sync</strong> on your phone (or the other way round).</>,
-                <><strong>Sync</strong> puts this computer and the cloud together, keeping what changed on each.</>,
-                <><strong>Upload</strong> makes the cloud match this computer. <strong>Download</strong> makes this computer match the cloud.</>,
-                <>Nothing syncs by itself. It only happens when you press a button.</>
-            ]}
-        />
-    ),
-
-    // What the buttons do, by name - so a keybind, a script or another plugin can sync
-    // without the settings page being open.
-    syncNow,
-    sendUp,
-    bringDown,
-
-    /** The panel, for the Sync page under Reqord Settings */
+    /** What is on the Sync page in Reqord Settings */
     hubPage: SyncPanel,
 
     start() {
-        // Older versions saved the whole link; only the code at its end is kept now.
-        const held = settings.store.link ?? "";
-        if (held && codeOf(held) !== held) settings.store.link = codeOf(held);
+        // Older versions kept the whole link. Only the code at its end is needed
+        settings.store.link = codeOf(settings.store.link);
     }
 });

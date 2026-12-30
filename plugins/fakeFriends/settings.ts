@@ -7,14 +7,10 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { keepSetting, menuSettings } from "../_shared/settings";
 import { FakeList } from "./FakeList";
-import { keep } from "./store";
 
 export const settings = definePluginSettings({
-    ...menuSettings(() => settings, "Fake Options", { userMenu: "People", profileMenu: "Profiles" }),
-    ...keepSetting("Fake friends, requests and blocks stay", on => keep(on)),
-    people: {
+    list: {
         type: OptionType.COMPONENT,
         component: FakeList
     }

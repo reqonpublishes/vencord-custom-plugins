@@ -34,7 +34,7 @@ export async function loadWhole(userId: string) {
  */
 export const PARTS: { id: string; label: string; fields: (keyof Look)[]; }[] = [
     { id: "names", label: "Names", fields: ["globalName", "username"] },
-    { id: "about", label: "Bio & pronouns", fields: ["bio", "pronouns"] },
+    { id: "about", label: "About me & pronouns", fields: ["bio", "pronouns"] },
     { id: "date", label: "Member since", fields: ["memberSince"] },
     { id: "pictures", label: "Avatar & banner", fields: ["avatar", "banner", "themeColors"] },
     { id: "badges", label: "Badges & Nitro", fields: ["badges", "premiumType"] },
@@ -48,22 +48,16 @@ export const PARTS: { id: string; label: string; fields: (keyof Look)[]; }[] = [
 const store = () => Settings.plugins.InspectProfiles as any;
 
 /** The parts switched off, kept rather than the parts on so a new part starts on */
-export const skippedParts = (): string[] => store()?.stealSkip ?? [];
+const skipped = (): string[] => store()?.stealSkip ?? [];
 
-export function toggleStealPart(id: string) {
-    const skipped = skippedParts();
-    store().stealSkip = skipped.includes(id) ? skipped.filter(p => p !== id) : [...skipped, id];
-}
+export const copiedParts = () => PARTS.map(({ id }) => id).filter(id => !skipped().includes(id));
+export const copyParts = (ids: string[]) => void (store().stealSkip = PARTS.map(({ id }) => id).filter(id => !ids.includes(id)));
 
-/** Somebody's profile, with only the chosen parts in it */
-export function stealLook(userId: string): Look | null {
+/** Somebody's profile with what is changed about it, and only the chosen parts in it */
+export function stealLook(userId: string, changes: Look): Look | null {
     const whole = wholeLookOf(userId);
     if (!whole) return null;
 
-    const skipped = new Set(PARTS.filter(p => skippedParts().includes(p.id)).flatMap(p => p.fields));
-    const look: Look = {};
-    for (const [key, value] of Object.entries(whole) as [keyof Look, any][]) {
-        if (!skipped.has(key)) (look as any)[key] = value;
-    }
-    return look;
+    const left = new Set<string>(PARTS.filter(({ id }) => skipped().includes(id)).flatMap(({ fields }) => fields));
+    return Object.fromEntries(Object.entries({ ...whole, ...changes }).filter(([key]) => !left.has(key)));
 }

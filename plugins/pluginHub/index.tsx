@@ -4,221 +4,21 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { definePluginSettings } from "@api/Settings";
-import SettingsPlugin from "@plugins/_core/settings";
-import { closeAllModals } from "@utils/modal";
-import definePlugin, { OptionType, StartAt } from "@utils/types";
-import { SettingsRouter } from "@webpack/common";
+import definePlugin, { StartAt } from "@utils/types";
 
-import { choices, When } from "../_shared/choices";
-import { ChatIcon, GearIcon, SyncIcon, TuneIcon, WrenchIcon } from "../_shared/icons";
 import { onceStarted } from "../_shared/stores";
-import { About, IconButton } from "../_shared/ui";
-import { applyOffList, FAKES, installed } from "./hub";
-import { lists, openOn, Pages } from "./HubPage";
-import { isProtecting, onProtectionChange, pageHidden, raisedForShare, refresh, startProtection, stopProtection } from "./protect";
+import { applyOffList } from "./hub";
+import { isProtecting, onProtectionChange, raisedForShare, startProtection, stopProtection } from "./protect";
 import { ACCOUNT_MENU, endShowing, quickToggles } from "./quick";
-
-const KEY = "vencord_additional_settings";
-
-export const settings = definePluginSettings({
-    // Everything below is set on Reqord Settings itself; this page only leads there
-    open: {
-        type: OptionType.COMPONENT,
-        component: () => (
-            <IconButton icon={TuneIcon} variant="primary" onClick={() => { closeAllModals(); SettingsRouter.openUserSettings("vencord_additional_settings_panel"); }}>
-                Open Reqord Settings
-            </IconButton>
-        )
-    },
-    // Which plugins were on when Turn Off was pressed, so Turn On brings back those
-    // and not every plugin there is.
-    paused: {
-        type: OptionType.CUSTOM,
-        default: [] as string[]
-    },
-    // Which plugins are switched off from this page. Vencord still has them as enabled, so
-    // they are stopped again on every start rather than never loaded. The fake ones start off.
-    off: {
-        type: OptionType.CUSTOM,
-        default: [...FAKES]
-    },
-    shareProtection: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        displayName: "Screen Share Protection",
-        description: "Keeps Inspect and Hide on while you share.",
-        default: true,
-        onChange: () => refresh()
-    },
-    streamerMode: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        displayName: "Also when Streamer Mode is on",
-        description: "Discord turns it on by itself when it sees OBS or another recorder.",
-        default: true,
-        onChange: () => refresh()
-    },
-    // Off unless you ask for it: Streamer Mode counts as sharing, so with OBS open this can be all
-    // day, and somebody writing to you for the first time would never show up
-    hideNewWhileSharing: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        displayName: "Hide new DMs and friend requests",
-        description: "New DMs and friend requests stay hidden until you stop sharing.",
-        default: false,
-        onChange: () => refresh()
-    },
-    shareHideMenus: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        displayName: "Hide right-click buttons",
-        description: "Hides plugin buttons while you share.",
-        default: true,
-        onChange: () => refresh()
-    },
-    shareHidePage: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        displayName: "Hide this page",
-        description: "Takes Reqord Settings out of the sidebar while you share.",
-        default: false,
-        onChange: () => refresh()
-    },
-    sharePlain: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        displayName: "Look like plain Discord",
-        description: "Hides Vencord and every other plugin while you share.",
-        default: false,
-        onChange: () => refresh()
-    },
-    shareRestore: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        displayName: "Turn plugins back off after",
-        description: "Plugins turned on for the share go back off when it ends.",
-        default: true
-    },
-    // Plugins left alone during a share: on if they were on, off if they were off. Picked on
-    // the Reqord Settings page.
-    shareSkip: {
-        type: OptionType.CUSTOM,
-        default: [...FAKES],
-        onChange: () => refresh()
-    },
-    // When the plugins' right-click entries show: "always", "ctrl" or "never". Chosen on the page.
-    menuButtons: {
-        type: OptionType.CUSTOM,
-        default: "always" as When,
-        onChange: () => sayChoices()
-    },
-    // When the buttons in the bar above a message show, the same three ways
-    hoverButtons: {
-        type: OptionType.CUSTOM,
-        default: "ctrl" as When,
-        onChange: () => sayChoices()
-    },
-    // How the page lays the plugins out: tiles, or the list it had before. Switched on the page.
-    layout: {
-        type: OptionType.STRING,
-        description: "Tiles or list, on Reqord Settings",
-        hidden: true,
-        default: "tiles"
-    },
-    // Whether Ctrl+Z takes back the last hide or fake. Switched on the page.
-    undo: {
-        type: OptionType.BOOLEAN,
-        description: "Ctrl+Z takes back the last hide or fake",
-        hidden: true,
-        default: true,
-        onChange: () => sayChoices()
-    }
-});
-
-/** Tell the other plugins what is chosen here. Switched off, nothing is, and they do as they would by themselves */
-function sayChoices(on = true) {
-    choices.menus = on ? settings.store.menuButtons ?? "always" : "always";
-    choices.hover = on ? settings.store.hoverButtons ?? "ctrl" : null;
-    choices.undo = !on || settings.store.undo !== false;
-}
-
-const SECTION = "reqord_section";
-const MESSAGES = "reqord_messages";
-
-/** Go from a plugin's own window to its list on the Messages page */
-function openList(plugin: string) {
-    openOn(plugin);
-    closeAllModals();
-    SettingsRouter.openUserSettings(MESSAGES + "_panel");
-}
-
-/** The pages of Reqord's own section in Discord's settings, under Vencord's */
-function pages() {
-    return [
-        // the key the page has always had, so links to it still land here
-        { key: KEY, title: "Home", panelTitle: "Reqord", Component: Pages.Home, Icon: TuneIcon },
-        lists().length > 0 && { key: MESSAGES, title: "Messages", Component: Pages.Messages, Icon: ChatIcon },
-        { key: "reqord_tools", title: "Tools", Component: Pages.Tools, Icon: WrenchIcon },
-        { key: "reqord_settings", title: "Settings", Component: Pages.Settings, Icon: GearIcon },
-        installed().some(entry => entry.plugin === "CloudSync") && { key: "reqord_sync", title: "Sync", Component: Pages.Sync, Icon: SyncIcon }
-    ].filter(Boolean) as Parameters<typeof SettingsPlugin.buildEntry>[0][];
-}
-
-let shown = false;
-let realBuildLayout: ((builder: any) => any) | null = null;
-
-/**
- * Vencord builds its section of the sidebar each time settings open. Ours is put right above
- * it, as a section of its own, so these plugins are not squeezed in among Vencord's pages.
- * Looking like plain Discord swaps this whole builder out for the share, which takes ours too.
- */
-function withSection(this: any, builder: any) {
-    const layout = realBuildLayout!.call(this, builder);
-    if (!shown || builder?.key !== "$Root" || !Array.isArray(layout) || layout.some(node => node?.key === SECTION)) return layout;
-
-    const at = layout.findIndex(node => node?.key === "vencord_section");
-    if (at === -1) return layout;
-
-    layout.splice(at, 0, {
-        key: SECTION,
-        type: layout[at].type,
-        useTitle: () => "Reqord Settings",
-        buildLayout: () => pages().map(page => SettingsPlugin.buildEntry(page))
-    });
-    return layout;
-}
-
-/** Put the section in Discord's settings sidebar, or take it out */
-function listed(on: boolean) {
-    shown = on;
-    // the plugins' own windows show a way here only while here is there to go to
-    choices.openList = on ? openList : null;
-    if (on && !realBuildLayout) {
-        realBuildLayout = SettingsPlugin.buildLayout;
-        SettingsPlugin.buildLayout = withSection;
-    }
-}
-
-/** Give Vencord its own sidebar builder back, unless something has since put its own on top */
-function unlist() {
-    shown = false;
-    choices.openList = null;
-    if (realBuildLayout && SettingsPlugin.buildLayout === withSection) SettingsPlugin.buildLayout = realBuildLayout;
-    realBuildLayout = null;
-}
-
-/**
- * A page listing everything that is hidden and faked is the last thing to have in the
- * sidebar of a shared screen, so it is taken out while one is being shared.
- */
-let unwatch: (() => void) | null = null;
+import { sayChoices, settings } from "./settings";
+import { addSection, removeSection } from "./sidebar";
 
 let running = false;
+let unwatch = () => { };
 
 export default definePlugin({
     name: "PluginHub",
-    description: "Every one of these plugins in one place, under Vencord.",
+    description: "All of these plugins in one place: Reqord Settings",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
     // Streamer Mode can be on as Discord starts, and what is hidden has to be then too
@@ -226,51 +26,27 @@ export default definePlugin({
 
     settings,
 
-    // Its right-click menu on your account (View Server Profile) is where Show Hidden goes, so
-    // the normal options are always there with it
+    // Show Hidden goes in its right-click menu on your account, next to the options that are always there
     dependencies: ["AccountPanelServerProfile"],
 
     contextMenus: {
         [ACCOUNT_MENU]: quickToggles
     },
 
-    settingsAboutComponent: () => (
-        <About
-            icon={TuneIcon}
-            title="All of these plugins in one place"
-            note={false}
-            steps={[
-                <>Open Discord's settings and look under <strong>Vencord</strong> for <strong>Reqord Settings</strong>.</>,
-                <>Turn a plugin off there to see the real thing, and on again to get your version back. Nothing is forgotten.</>,
-                <><strong>Turn Off</strong> switches them all off at once.</>,
-                <>Right-click your account in the bottom left and choose Show Hidden to see everything the Hide plugins hide for a moment, then Hide Again. They stay on, and a screen share hides it all again.</>,
-                <><strong>Screen Share Protection</strong> switches them all back on while you share your screen.</>
-            ]}
-        />
-    ),
-
     start() {
         running = true;
-        listed(true);
-        // "shift" was the held key before Ctrl
-        if ((settings.store.menuButtons as string) === "shift") settings.store.menuButtons = "ctrl";
+        addSection();
         sayChoices();
-        unwatch = onProtectionChange(() => {
-            listed(!pageHidden());
-            if (isProtecting()) endShowing();
-        });
-
+        unwatch = onProtectionChange(() => isProtecting() && endShowing());
         startProtection();
         onceStarted(() => running && applyOffList(raisedForShare()));
     },
 
     stop() {
         running = false;
-
         stopProtection();
+        unwatch();
         sayChoices(false);
-        unwatch?.();
-        unwatch = null;
-        unlist();
+        removeSection();
     }
 });

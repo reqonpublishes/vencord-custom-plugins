@@ -15,8 +15,7 @@ import { ChatAddIcon, PencilIcon, ReplyIcon, TrashIcon } from "../_shared/icons"
 import { showsAt } from "../_shared/made/list";
 import { entry, place, undoable } from "../_shared/menu";
 import { seenIn } from "../_shared/shown";
-import { About } from "../_shared/ui";
-import { plural, tally } from "../_shared/words";
+import { plural } from "../_shared/words";
 import { AddedPanel } from "./AddedPanel";
 import { startActions, stopActions } from "./discordActions";
 import { openForward } from "./ForwardModal";
@@ -48,7 +47,7 @@ function addAfter(message: Message, reply = false) {
 const removal = (id: string, label: string, gone: FakeMessage[]) => undoable(id, label, TrashIcon, () => messages.remove(...gone), true);
 
 const messageCtx: NavContextMenuPatchCallback = (children, { message }: { message?: Message; }) => {
-    if (!message?.id || !settings.store.messageMenu) return;
+    if (!message?.id) return;
 
     const one = messages.find(message.channel_id, message.id);
     if (one) {
@@ -63,7 +62,7 @@ const messageCtx: NavContextMenuPatchCallback = (children, { message }: { messag
 };
 
 const channelCtx: NavContextMenuPatchCallback = (children, { channel }: { channel?: Channel; }) => {
-    if (!channel?.id || !settings.store.channelMenu) return;
+    if (!channel?.id) return;
 
     const channelId = channel.id;
     place(children, 40, entry("vc-cfm-channel-add", "Add Fake Message", ChatAddIcon, () => openAddMessage({ channelId })));
@@ -76,7 +75,7 @@ migratePluginSettings("FakeMessages", "CustomPluginFakeMessages");
 
 export default definePlugin({
     name: "FakeMessages",
-    description: "Add messages nobody sent.",
+    description: "Add messages nobody sent",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
     // A chat has to be right before Discord draws it, not a moment after
@@ -88,23 +87,10 @@ export default definePlugin({
     hubProblem: messages.problem,
 
     /** The list, for the Messages page of Reqord Settings */
-    hubList: { label: "Fake messages", count: messages.count, Panel: AddedPanel },
+    hubList: { label: "Fake messages", Panel: AddedPanel },
 
-    /** One line for Reqord Settings: how many there are */
-    hubSummary: () => tally({ "fake message": messages.count() }),
-
-    settingsAboutComponent: () => (
-        <About
-            icon={ChatAddIcon}
-            title="Add messages nobody sent"
-            steps={[
-                <>Right-click a message, a DM or a channel, open <strong>Fake Options</strong> and choose <strong>Add Fake Message</strong>. Holding Ctrl over a message shows a button for it too.</>,
-                <>Right-click a message and choose <strong>Fake Reply</strong> for a reply to it, with the line above showing what it answers.</>,
-                <>Right-click a fake message for <strong>Edit Fake Message</strong> and <strong>Remove Fake Message</strong>.</>,
-                <>Discord's own Edit, Delete and Forward work on it too. A reply to it is sent as a normal message.</>
-            ]}
-        />
-    ),
+    /** How many there are, for Reqord Settings */
+    hubStatus: messages.count,
 
     patches: [{
         // Discord's window for forwarding a message, however it is opened
@@ -139,7 +125,7 @@ export default definePlugin({
         "user-context": channelCtx
     },
 
-    messagePopoverButton: hoverButton(settings, ChatAddIcon, message => ({ label: "Add Fake Message", icon: ChatAddIcon, onClick: () => addAfter(message) })),
+    messagePopoverButton: hoverButton(ChatAddIcon, message => ({ label: "Add Fake Message", icon: ChatAddIcon, onClick: () => addAfter(message) })),
 
     /** Told by Cloud Sync that the saved copy was replaced */
     dataChanged: messages.reload,

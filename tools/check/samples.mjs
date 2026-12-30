@@ -25,8 +25,8 @@ export const elements = {
 };
 export const React = { cloneElement: (one, { key }) => ({ ...one, key }) };
 
-// What the component being drawn has kept, and which of it is next
-let kept = [], next = 0;
+// What the component being drawn has kept, which of it is next, and what it wants done once it is there
+let kept = [], next = 0, effects = [];
 
 /**
  * Draw every component in this, all the way down, each with what it has kept: `memory` has that
@@ -74,18 +74,43 @@ export function windows() {
             if (!("value" in one)) one.value = typeof first === "function" ? first() : first;
             return [one.value, to => void (one.value = typeof to === "function" ? to(one.value) : to)];
         },
-        useEffect() { },
+        useEffect(run, wants) {
+            const one = useRef({});
+            if (one.wants && wants?.every((want, i) => want === one.wants[i])) return;
+            one.wants = wants ?? [];
+            effects.push(run);
+        },
         useMemo: make => make(),
+        useStateFromStores: (_, read) => read(),
+        UserUtils: { getUser: () => Promise.reject(new Error("Nobody")) },
         openModal(make) {
             const memory = {};
             const one = make({ onClose: () => void open.splice(open.indexOf(shown), 1) });
-            const all = () => within(draw(one, memory));
+            /** Drawn until it wants nothing more done */
+            const drawn = () => {
+                for (;;) {
+                    effects = [];
+                    const now = draw(one, memory);
+                    if (!effects.length) return now;
+                    for (const run of effects) run();
+                }
+            };
+            const all = () => within(drawn());
+            /** Everything to pick from in it: Discord's chips, a group for each */
+            const chips = () => all().map(({ props }) => props).filter(({ items, onPick }) => items && onPick);
             const frame = () => all().find(({ props }) => props.actions).props;
 
             const shown = {
                 get title() { return frame().title; },
                 get error() { return frame().notice?.message ?? ""; },
-                get text() { return textOf(draw(one, memory)); },
+                get text() { return textOf(drawn()); },
+                get subtitle() { return frame().subtitle; },
+                /** What is picked, by name, one of each group */
+                get picked() { return chips().map(({ items, picked }) => items.find(({ id }) => id === picked)?.label); },
+                pick(label) {
+                    const group = chips().find(({ items }) => items.some(one => one.label === label));
+                    group.onPick(group.items.find(one => one.label === label).id);
+                },
                 get buttons() { return frame().actions.map(({ text }) => text); },
                 press: text => frame().actions.find(action => action.text === text).onClick(),
                 /** What is in it with these on it. The same names as in the plugin's own code */

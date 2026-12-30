@@ -6,12 +6,15 @@
 
 import { Settings } from "@api/Settings";
 import { findByCodeLazy, findStoreLazy } from "@webpack";
-import { ContextMenuApi, IconUtils, Menu, TextInput, useEffect, useMemo, useRef, useState } from "@webpack/common";
+import { IconUtils, useEffect, useMemo, useRef, useState } from "@webpack/common";
 
-import { CheckIcon, CloseIcon, StarIcon, UndoIcon } from "../_shared/icons";
+import { BlockIcon, StarIcon } from "../_shared/icons";
+import { SearchField } from "../_shared/Listed";
+import { Chips, TextButton } from "../_shared/native";
+import { Hint, Line, Section } from "../_shared/ui";
+import { cl, Edit } from "./profile";
 import { keepList, keptList, loadPicture, pictureNow } from "./shopCache";
 import { Look, NOTHING } from "./store";
-import { cl } from "./styles";
 
 /** Discord's shop catalogue, and the request the Shop makes to fill it */
 const CategoryStore = findStoreLazy("CollectiblesCategoryStore");
@@ -22,7 +25,7 @@ export type Kind = "decoration" | "nameplate" | "effect" | "frame";
 /** Discord's own numbers for each kind of thing the shop sells */
 const TYPE: Record<Kind, number> = { decoration: 0, effect: 1, nameplate: 2, frame: 3 };
 
-export const KINDS: { id: Kind; label: string; }[] = [
+const KINDS: { id: Kind; label: string; }[] = [
     { id: "decoration", label: "Decorations" },
     { id: "nameplate", label: "Nameplates" },
     { id: "effect", label: "Effects" },
@@ -167,32 +170,43 @@ function families(entries: Entry[]): Family[] {
 }
 
 /** A tile for one item: the variant you wear or picked, and a chip for each variant */
-function ShopTile({ family, kind, isWorn, starred, wear, onMenu }: {
+function ShopTile({ family, kind, isWorn, starred, wear, star }: {
     family: Family;
     kind: Kind;
     isWorn(e: Entry): boolean;
     starred: Set<string>;
     wear(e: Entry): void;
-    onMenu(event: React.MouseEvent, e: Entry, wear: () => void): void;
+    star(e: Entry): void;
 }) {
     const worn = family.variants.findIndex(isWorn);
     const [picked, setPicked] = useState(Math.max(0, worn));
     const at = worn !== -1 ? worn : picked;
     const e = family.variants[at];
-    const wearIt = () => wear(e);
+    const isStarred = starred.has(e.skuId);
 
     return (
         <button
-            className={cl("shop-tile", worn !== -1 ? "shop-on" : "")}
+            type="button"
+            aria-pressed={worn !== -1}
+            className={cl("shop-tile", worn !== -1 ? "on" : "")}
             title={e.item?.label ?? e.name}
-            onClick={wearIt}
-            onContextMenu={event => onMenu(event, e, wearIt)}
+            onClick={() => wear(e)}
         >
             <div className={cl("shop-pic", `shop-pic-${kind}`)}>
                 {e.picture && <LazyPicture key={e.picture} src={e.picture} />}
                 {kind === "decoration" && e.item?.asset?.startsWith("a_") && <Moving key={e.skuId} asset={e.item.asset} skuId={e.skuId} />}
-                {starred.has(e.skuId) && <span className={cl("shop-star")}><StarIcon height={12} width={12} /></span>}
-                {worn !== -1 && <Tick />}
+                <span
+                    role="button"
+                    tabIndex={0}
+                    aria-label={isStarred ? "Remove from favorites" : "Add to favorites"}
+                    className={cl("shop-star", isStarred ? "shop-starred" : "")}
+                    onClick={event => {
+                        event.stopPropagation();
+                        star(e);
+                    }}
+                >
+                    <StarIcon size="xs" />
+                </span>
             </div>
             <span className={cl("shop-name")}>{family.name}</span>
             {family.variants.length > 1 && (
@@ -218,9 +232,6 @@ function ShopTile({ family, kind, isWorn, starred, wear, onMenu }: {
         </button>
     );
 }
-
-/** Marks the one worn */
-const Tick = () => <span className={cl("shop-tick")}><CheckIcon height={12} width={12} /></span>;
 
 /** Everything of one kind in Discord's catalogue, under the collection each belongs to */
 function liveEntries(kind: Kind): Entry[] {
@@ -279,24 +290,6 @@ function toggleFavourite(kind: Kind, skuId: string) {
     favouritesStore().favourites = all;
 }
 
-function openTileMenu(event: React.MouseEvent, kind: Kind, entry: Entry, wear: () => void, changed: () => void) {
-    const favourite = favourites(kind).includes(entry.skuId);
-    ContextMenuApi.openContextMenu(event, () => (
-        <Menu.Menu navId="vc-cip-shop" onClose={ContextMenuApi.closeContextMenu} aria-label={entry.name}>
-            <Menu.MenuItem id="vc-cip-shop-wear" label="Wear" action={wear} />
-            <Menu.MenuItem
-                id="vc-cip-shop-favourite"
-                label={favourite ? "Remove from Favourites" : "Add to Favourites"}
-                icon={StarIcon}
-                action={() => {
-                    toggleFavourite(kind, entry.skuId);
-                    changed();
-                }}
-            />
-        </Menu.Menu>
-    ));
-}
-
 /**
  * The shop, to choose from: every decoration, nameplate, effect and frame Discord sells, with
  * its real picture, grouped by collection the way the Shop groups them, favourites first.
@@ -305,7 +298,7 @@ function openTileMenu(event: React.MouseEvent, kind: Kind, entry: Entry, wear: (
  * list last seen is kept on this computer, so it opens at once and is brought up to date as
  * Discord answers. Choosing one only changes how the profile looks to you.
  */
-export function CollectiblesTab({ look, set }: { look: Look; set(change: Partial<Look>): void; }) {
+export function CollectiblesTab({ look, set }: Edit) {
     const [kind, setKind] = useState<Kind>("decoration");
     const [query, setQuery] = useState("");
     const [, redraw] = useState(0);
@@ -349,7 +342,7 @@ export function CollectiblesTab({ look, set }: { look: Look; set(change: Partial
     const starred = new Set(favourites(kind));
     const groups: [string, Entry[]][] = [];
     const favouriteEntries = shown.filter(e => starred.has(e.skuId));
-    if (favouriteEntries.length) groups.push(["Favourites", favouriteEntries]);
+    if (favouriteEntries.length) groups.push(["Favorites", favouriteEntries]);
     for (const e of shown) {
         const group = groups.find(([name]) => name === e.collection);
         if (group) group[1].push(e);
@@ -365,42 +358,30 @@ export function CollectiblesTab({ look, set }: { look: Look; set(change: Partial
     };
 
     return (
-        <div className={cl("tab")}>
-            <div className={cl("segments")} role="tablist" aria-label="Kind">
-                {KINDS.map(k => (
-                    <button key={k.id} role="tab" aria-selected={kind === k.id} className={cl("segment", kind === k.id ? "segment-on" : "")} onClick={() => setKind(k.id)}>
-                        {k.label}
+        <>
+            <Section>
+                <Chips<Kind> label="Kind" items={KINDS} picked={kind} onPick={setKind} />
+                <Line>
+                    <div className={cl("grow")}><SearchField value={query} onChange={setQuery} /></div>
+                    {value !== undefined && <TextButton text="Use Real" onClick={() => clear(undefined)} />}
+                </Line>
+            </Section>
+
+            {!list && state === "loading" && <Hint>Loading…</Hint>}
+            {!list && state === "failed" && <Line><Hint>Could not load the shop</Hint><TextButton text="Try Again" onClick={() => setState("loading")} /></Line>}
+            {list && !shown.length && <Hint>No results</Hint>}
+
+            {!wanted && (
+                <div className={cl("shop-grid", "shop-none")}>
+                    <button type="button" aria-pressed={value === NOTHING} className={cl("shop-tile", value === NOTHING ? "on" : "")} onClick={() => clear(NOTHING)}>
+                        <div className={cl("shop-pic")}><BlockIcon size="md" /></div>
+                        <span className={cl("shop-name")}>None</span>
                     </button>
-                ))}
-            </div>
-
-            <TextInput value={query} placeholder={`Search ${KINDS.find(k => k.id === kind)!.label.toLowerCase()} or collections`} onChange={setQuery} />
-
-            <div className={cl("shop-grid")}>
-                <button className={cl("shop-tile", value === undefined ? "shop-on" : "")} onClick={() => clear(undefined)}>
-                    <div className={cl("shop-pic", "shop-pic-icon")}><UndoIcon height={28} width={28} />{value === undefined && <Tick />}</div>
-                    <span className={cl("shop-name")}>Real</span>
-                </button>
-                <button className={cl("shop-tile", value === NOTHING ? "shop-on" : "")} onClick={() => clear(NOTHING)}>
-                    <div className={cl("shop-pic", "shop-pic-icon")}><CloseIcon height={28} width={28} />{value === NOTHING && <Tick />}</div>
-                    <span className={cl("shop-name")}>None</span>
-                </button>
-            </div>
-
-            {!list && state === "loading" && <div className={cl("empty-line")}>Loading the shop...</div>}
-            {!list && state === "failed" && (
-                <div className={cl("empty-line")}>
-                    Could not load the shop. <button className={cl("link")} onClick={() => setState("loading")}>Try again</button>
                 </div>
             )}
-            {list && !shown.length && <div className={cl("empty-line")}>{wanted ? `Nothing matches "${query}"` : "Nothing here yet"}</div>}
 
             {groups.map(([collection, entries]) => (
-                <div key={collection} className={cl("group")}>
-                    <div className={cl("group-head")}>
-                        <span className={cl("f-label")}>{collection}</span>
-                        <span className={cl("f-hint")}>{families(entries).length}</span>
-                    </div>
+                <Section key={collection} title={collection}>
                     <div className={cl("shop-grid")}>
                         {families(entries).map(family => (
                             <ShopTile
@@ -410,14 +391,15 @@ export function CollectiblesTab({ look, set }: { look: Look; set(change: Partial
                                 isWorn={e => isWorn[kind](look, e)}
                                 starred={starred}
                                 wear={e => set(apply[kind](e))}
-                                onMenu={(event, e, wear) => openTileMenu(event, kind, e, wear, () => redraw(n => n + 1))}
+                                star={e => {
+                                    toggleFavourite(kind, e.skuId);
+                                    redraw(n => n + 1);
+                                }}
                             />
                         ))}
                     </div>
-                </div>
+                </Section>
             ))}
-
-            {list && <div className={cl("shop-tip")}>Right-click anything to add it to your Favourites.</div>}
-        </div>
+        </>
     );
 }

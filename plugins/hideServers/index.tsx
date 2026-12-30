@@ -10,28 +10,26 @@ import definePlugin from "@utils/types";
 import { Channel, Guild } from "@vencord/discord-types";
 
 import { early } from "../_shared/atLoad";
-import { EyeIcon, HashIcon, ServerIcon } from "../_shared/icons";
+import { EyeIcon, HashIcon, ServerOffIcon } from "../_shared/icons";
 import { place, undoable } from "../_shared/menu";
 import { leaveOutResults, switcherPatch } from "../_shared/switcher";
-import { About } from "../_shared/ui";
-import { tally } from "../_shared/words";
 import { settings } from "./settings";
-import { canHide, channels, hideChannel, hideServer, isServerAway, isShowing, load, markedFolders, problem, reload, servers, shortcutOrder, show, showChannel, showServer, start, stop } from "./store";
+import { canHide, channels, count, hideChannel, hideServer, isServerAway, isShowing, load, markedFolders, problem, reload, servers, shortcutOrder, show, start, stop, unhide } from "./store";
 
 const guildCtx: NavContextMenuPatchCallback = (children, { guild }: { guild?: Guild; }) => {
-    if (!guild?.id || !settings.store.guildMenu) return;
+    if (!guild?.id) return;
 
     place(children, 20, servers.has(guild.id)
-        ? undoable("vc-chs-server", "Unhide Server", EyeIcon, () => showServer(guild.id))
-        : undoable("vc-chs-server", "Hide Server", ServerIcon, () => hideServer(guild.id)));
+        ? undoable("vc-chs-server", "Unhide Server", EyeIcon, () => unhide({ guildId: guild.id }))
+        : undoable("vc-chs-server", "Hide Server", ServerOffIcon, () => hideServer(guild.id)));
 };
 
 /** A channel in a server: taken off the channel list, or put back */
 const channelCtx: NavContextMenuPatchCallback = (children, { channel }: { channel?: Channel; }) => {
-    if (!channel || !canHide(channel) || !settings.store.channelMenu) return;
+    if (!channel || !canHide(channel)) return;
 
     place(children, 21, channels.has(channel.id)
-        ? undoable("vc-chs-channel", "Unhide Channel", EyeIcon, () => showChannel(channel.id))
+        ? undoable("vc-chs-channel", "Unhide Channel", EyeIcon, () => unhide({ channelId: channel.id }))
         : undoable("vc-chs-channel", "Hide Channel", HashIcon, () => hideChannel(channel)));
 };
 
@@ -48,7 +46,7 @@ const SHORTCUTS = ['.split("+")[1],10)', '"mod+alt+down"', '"alt+shift+down"'];
 
 export default definePlugin({
     name: "HideServers",
-    description: "Hide servers and channels from your lists.",
+    description: "Hide servers and channels from your lists",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
     // Its lists have to be right before Discord draws them, not a moment after
@@ -80,7 +78,7 @@ export default definePlugin({
 
     /** The quick switcher (Ctrl+K). A channel hidden by itself is left in: only the channel list leaves those out */
     leaveOutHidden(results: any) {
-        if (settings.store.switcher) leaveOutResults(results, ({ record }) => isServerAway(record?.id) || isServerAway(record?.guild_id));
+        leaveOutResults(results, ({ record }) => isServerAway(record?.id) || isServerAway(record?.guild_id));
     },
 
     shortcutOrder,
@@ -92,27 +90,12 @@ export default definePlugin({
     /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
 
-    /** One line for Reqord Settings: how many are hidden */
-    hubSummary() {
-        const hidden = tally({ server: servers.size(), channel: channels.size() });
-        return hidden && hidden + " hidden";
-    },
+    /** How many are hidden, for Reqord Settings */
+    hubStatus: count,
 
     /** For Show Hidden: whether it is showing what it hides for now, and a way to switch */
     hubShowing: isShowing,
     hubShow: show,
-
-    settingsAboutComponent: () => (
-        <About
-            icon={ServerIcon}
-            title="Hide servers and channels"
-            steps={[
-                <>Right-click a server and choose <strong>Hide Server</strong>, or a channel and choose <strong>Hide Channel</strong>.</>,
-                <>You stay in it and still get its messages and notifications. It is just not shown in the list.</>,
-                <>Unhide any of them from the list below.</>
-            ]}
-        />
-    ),
 
     contextMenus: {
         "guild-context": guildCtx,

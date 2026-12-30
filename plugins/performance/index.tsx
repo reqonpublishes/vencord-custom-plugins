@@ -4,24 +4,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-
-import { definePluginSettings, migratePluginSettings } from "@api/Settings";
+import { migratePluginSettings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
-import definePlugin, { OptionType } from "@utils/types";
-
-import { SpeedIcon } from "../_shared/icons";
-import { About } from "../_shared/ui";
+import definePlugin from "@utils/types";
 
 const logger = new Logger("Performance");
-
-const settings = definePluginSettings({
-    hiddenHistory: {
-        type: OptionType.BOOLEAN,
-        displayName: "Scroll past blocked messages",
-        description: "Keeps chats loading past blocked messages.",
-        default: true
-    }
-});
 
 /** How far one scroll may carry on by itself: 20 pages of 28 is 560 messages */
 const PAGES_PER_SCROLL = 20;
@@ -51,7 +38,7 @@ function onGesture(manager: any) {
 /** Asked after a load that made the list under 100 px taller. True keeps loading going */
 function keepLoading(manager: any): boolean {
     try {
-        if (!running || !settings.store.hiddenHistory || !scrolled) return false;
+        if (!running || !scrolled) return false;
 
         const { messages, channel } = manager?.props ?? {};
         // the same scroller is reused from chat to chat, so the chat has to match too
@@ -73,24 +60,10 @@ migratePluginSettings("Performance", "Smoother");
 
 export default definePlugin({
     name: "Performance",
-    description: "Fixes the places Discord gets slow or stuck.",
+    description: "Keeps chats loading past blocked messages",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     // a fix for Discord, not something to opt into
     enabledByDefault: true,
-
-    settings,
-
-    settingsAboutComponent: () => (
-        <About
-            icon={SpeedIcon}
-            title="Discord, without the slow and stuck bits"
-            note={false}
-            steps={[
-                <>Scroll up in a chat full of blocked or ignored messages and it keeps loading until there is something to see, instead of sitting on the loading placeholder.</>,
-                <>It only ever loads when you scroll, and at most 20 pages for each scroll, so it never runs away with itself.</>
-            ]}
-        />
-    ),
 
     patches: [
         {

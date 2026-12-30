@@ -5,7 +5,6 @@
  */
 
 import { Logger } from "@utils/Logger";
-import { findByPropsLazy } from "@webpack";
 import { IconUtils, UserStore } from "@webpack/common";
 
 import { saved } from "../_shared/saved";
@@ -13,41 +12,6 @@ import { saved } from "../_shared/saved";
 const KEY = "Bookmarks_People";
 
 const logger = new Logger("Bookmarks");
-
-const ChannelActions = findByPropsLazy("openPrivateChannel", "ensurePrivateChannel");
-
-/**
- * Open the DM with somebody, making Discord reopen it if it was closed.
- *
- * Asked for the way Discord's own Message buttons ask. The shape of that call has changed
- * between builds: it used to take the person, and now takes a description with the person
- * inside. Handing the old shape to the new function is not an error - it reads as a
- * conversation with nobody in it, and Discord obligingly creates an empty group. So which
- * shape this build wants is read off the function, and if that cannot be told, nothing is
- * opened at all.
- */
-export function openDM(userId?: string) {
-    if (!userId) return;
-
-    try {
-        const actions: any = ChannelActions;
-        const source = String(actions.openPrivateChannel);
-
-        if (source.includes("recipientIds")) actions.openPrivateChannel({ recipientIds: [userId] });
-        else if (typeof actions.getOrEnsurePrivateChannel === "function") {
-            // One or the other, never both. Selecting answers nothing, so chaining the two
-            // with ?? would make the old-shape call every time - the empty group above.
-            actions.getOrEnsurePrivateChannel(userId)
-                .then((channelId: string) => {
-                    if (typeof actions.selectPrivateChannel === "function") actions.selectPrivateChannel(channelId);
-                    else actions.openPrivateChannel(userId);
-                })
-                .catch((e: unknown) => logger.error("Could not open the DM", e));
-        } else logger.warn("Could not tell how this build opens a DM, so nothing was opened");
-    } catch (e) {
-        logger.error("Could not open the DM", e);
-    }
-}
 
 export interface Bookmark {
     id: string;
@@ -75,7 +39,6 @@ function tell() {
 const disk = saved<Bookmark[]>({
     key: KEY,
     logger,
-    keeps: () => true,
     take(stored) {
         if (!Array.isArray(stored)) return;
 
@@ -89,6 +52,9 @@ const disk = saved<Bookmark[]>({
 });
 
 export const { load, problem } = disk;
+
+// The list in the window is there with the plugin off as well
+setTimeout(() => void load(), 0);
 
 function changed() {
     disk.save();
@@ -105,12 +71,15 @@ export const isBookmarked = (id?: string | null) => !!id && held.some(one => one
  * Closing a conversation is the point of bookmarking it, and once it is closed Discord may
  * stop keeping that person in memory. Their name and picture are written down here so the
  * list still reads as people rather than as numbers.
+ *
+ * Hands back how to undo it.
  */
 export function add(user: any) {
-    if (!user?.id || isBookmarked(user.id)) return;
-
-    held = [...held, { id: user.id, ...detailsOf(realUser(user.id) ?? user), addedAt: Date.now() }];
-    changed();
+    if (!isBookmarked(user.id)) {
+        held = [...held, { id: user.id, ...detailsOf(realUser(user.id) ?? user), addedAt: Date.now() }];
+        changed();
+    }
+    return () => void remove(user.id);
 }
 
 /** Somebody as they really are: what Inspect Profiles shows them as is not to be written down */
@@ -145,32 +114,25 @@ export function refresh() {
     changed();
 }
 
-export function remove(id: string) {
-    if (!isBookmarked(id)) return;
-
-    held = held.filter(one => one.id !== id);
+/** Hands back how to undo it */
+export function remove(...ids: string[]) {
+    const gone = held.filter(one => ids.includes(one.id));
+    held = held.filter(one => !ids.includes(one.id));
     changed();
+
+    return () => {
+        held = [...held, ...gone.filter(one => !isBookmarked(one.id))];
+        changed();
+    };
 }
 
-/**
- * Somebody on the list as they are now, falling back to how Discord last had them - which
- * refresh() keeps up to date.
- */
-export function describe(bookmark: Bookmark): { name: string; username: string; image: string; } {
+/** Somebody on the list as they are now. For one Discord has not loaded that is how it last had them */
+export function describe(bookmark: Bookmark) {
     const user: any = UserStore.getUser(bookmark.id);
-
-    if (user) {
-        return {
-            name: user.globalName ?? user.username,
-            username: user.username,
-            image: user.getAvatarURL?.(undefined, 80) ?? ""
-        };
-    }
-
-    let image = "";
-    try {
-        image = IconUtils.getUserAvatarURL({ id: bookmark.id, avatar: bookmark.avatar } as any, false, 80) ?? "";
-    } catch { /* drawn with no picture, which is still a row */ }
-
-    return { name: bookmark.name, username: bookmark.username, image };
+    return {
+        id: bookmark.id,
+        name: (user ? user.globalName ?? user.username : bookmark.name) as string,
+        username: (user ?? bookmark).username as string,
+        image: IconUtils.getUserAvatarURL(user ?? bookmark, false, 64)
+    };
 }

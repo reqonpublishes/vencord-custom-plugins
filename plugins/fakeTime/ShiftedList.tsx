@@ -4,64 +4,34 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { useEffect, useState } from "@webpack/common";
-
-import { askFirst } from "../_shared/ask";
-import { openChat } from "../_shared/chats";
-import { ChatIcon, ClockIcon, UndoIcon } from "../_shared/icons";
+import { Listed } from "../_shared/Listed";
 import { placeOf } from "../_shared/places";
-import { Empty, IconButton, Panel, RoundButton, Row, Rows } from "../_shared/ui";
-import { remember } from "../_shared/undo";
-import { allMoves, describe, movesOf, onChange, removeMove, resetAll, setMoves, whichPart } from "./store";
+import { useRedraw } from "../_shared/ui";
+import { plural } from "../_shared/words";
+import { allMoves, describe, movedChats, onChange, removeMoves, whichPart } from "./store";
 import { openFakeTime } from "./TimeModal";
 
-/** Every conversation and part moved in time: click one to change it, or put it back */
+/** Every chat, or part of one, that is moved in time */
 export function ShiftedList() {
-    const [, redraw] = useState(0);
-    useEffect(() => onChange(() => redraw(n => n + 1)), []);
-
-    const list = allMoves();
+    useRedraw(onChange);
+    const chats = movedChats().length;
 
     return (
-        <Panel
-            title="Moved"
-            count={list.length}
-            actions={!!list.length && (
-                <IconButton icon={UndoIcon} variant="dangerSecondary" onClick={() => askFirst({
-                    title: "Put every conversation back?",
-                    text: "They all go back to their real times, and your changes are gone for good.",
-                    confirm: "Reset All",
-                    run: resetAll
-                })}>Reset All</IconButton>
-            )}
-        >
-            {!list.length ? (
-                <Empty icon={ClockIcon} title="Nothing moved yet" text="Right-click a conversation or a message, open Fake Options and choose Fake Time." />
-            ) : (
-                <Rows>
-                    {list.map(({ channelId, move }) => {
-                        const place = placeOf(channelId);
-                        return (
-                            <Row
-                                key={`${channelId}-${move.from ?? ""}-${move.to ?? ""}`}
-                                image={place.image}
-                                icon={ClockIcon}
-                                name={place.name}
-                                detail={`${whichPart(move)} · ${describe(move.ms)}`}
-                                title="Change the time"
-                                onClick={() => openFakeTime(channelId, { from: move.from, to: move.to })}
-                            >
-                                <RoundButton icon={ChatIcon} label="Open Chat" onClick={() => openChat(channelId, move.from)} />
-                                <RoundButton icon={UndoIcon} label="Reset" danger onClick={() => {
-                                    const before = movesOf(channelId);
-                                    removeMove(channelId, move);
-                                    remember("Reset Fake Time", () => setMoves(channelId, before));
-                                }} />
-                            </Row>
-                        );
-                    })}
-                </Rows>
-            )}
-        </Panel>
+        <Listed
+            title={chats ? `${plural(chats, "chat")} moved` : "Nothing moved"}
+            items={allMoves().map(one => {
+                const { channelId, move } = one;
+                const { name, image, server } = placeOf(channelId);
+                return {
+                    id: `${channelId}-${move.from}-${move.to}`,
+                    name,
+                    image,
+                    detail: [server, whichPart(move), describe(move.ms)].filter(Boolean).join(" · "),
+                    more: { text: "Edit", run: () => openFakeTime(channelId, { from: move.from, to: move.to }) },
+                    one
+                };
+            })}
+            clear={{ label: "Reset", text: "They show their real times again.", run: gone => removeMoves(gone.map(({ one }) => one)) }}
+        />
     );
 }

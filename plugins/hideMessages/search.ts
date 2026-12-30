@@ -4,18 +4,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { compareIds } from "../_shared/snowflake";
 import { redraw } from "../_shared/stores";
-import { chatIds, everywhere, hiddenIn, hidesAnything, touch } from "./hidden";
-import { isAway, isHiding } from "./shown";
+import { hiddenIn, touch } from "./hidden";
+import { isHiding } from "./shown";
 
-/**
- * What is left out of search results: what is hidden, the chats you left out of search, and those in
- * the Not In filter of the search you are looking at.
- *
- * The server answers a search, and it has never heard of any of that. searchFill.ts can ask it for
- * more to make up for what is left out.
- */
+/** The chats left out of search results as a whole: those you hid from search, and those in its Not In filter */
 
 /** The chats in the Not In filter. Never saved: they go when the search is cleared */
 let notIn = new Set<string>();
@@ -28,42 +21,5 @@ export function setNotIn(ids: string[]) {
     redraw("SearchMessageStore");
 }
 
-/** Whether a chat is left out as a whole */
+/** Whether a chat is left out */
 export const isOff = (channelId: string) => notIn.has(channelId) || (isHiding() && hiddenIn(channelId).offSearch);
-
-/** Whether there is anything to leave out */
-export const searchFiltering = () => !!notIn.size || (isHiding() && hidesAnything());
-
-/** Whether a result is left out */
-export const hiddenInSearch = (message: any) => isOff(message?.channel_id) || isAway(message);
-
-/**
- * The chats that are left out as a whole, or up to and including `before` when they are hidden that
- * far. Those can be counted on the server, which keeps the pages full and the count right.
- */
-export const searchCuts = (): { channelId: string; before?: string; }[] => [...new Set([...notIn, ...chatIds()])].flatMap(channelId => {
-    if (isOff(channelId)) return [{ channelId }];
-    const { upTo } = hiddenIn(channelId);
-    return isHiding() && upTo !== null ? [{ channelId, before: upTo }] : [];
-});
-
-/** Whether a result is left out for its chat, the way searchCuts() counts them */
-export function cutFromSearch(message: any): boolean {
-    if (!message?.id) return false;
-    if (isOff(message.channel_id)) return true;
-
-    const { upTo } = hiddenIn(message.channel_id);
-    return isHiding() && upTo !== null && compareIds(message.id, upTo) <= 0;
-}
-
-/**
- * Whether a search is for a word that is hidden in every chat. All it finds is hidden then, and there
- * is no point in reading through thousands of results to find that out.
- */
-export function queryIsHidden(content: unknown): boolean {
-    if (!isHiding() || typeof content !== "string" || !content) return false;
-    if (chatIds().some(id => hiddenIn(id).allowed)) return false;
-
-    const text = content.toLowerCase();
-    return everywhere().some(({ word, span }) => !span && text.includes(word));
-}

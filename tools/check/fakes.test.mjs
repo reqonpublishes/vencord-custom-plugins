@@ -35,7 +35,7 @@ async function open({ on = PLUGINS.slice(0, 4), saved = {}, disk = fakeDisk(save
     for (const one of strangers) discord.stores.UserStore.strangers.add(one);
     if (!safe) Object.freeze(discord.modules["@webpack/common"].RestAPI);
 
-    const store = { persist: true, button: "always", messageMenu: true, channelMenu: true, userMenu: true, ...options };
+    const store = { ...options };
     const settings = {};
     const heard = { click: new Set(), keydown: new Set() };
     /** Something you do on the page. Says whether Discord hears of it */
@@ -264,23 +264,6 @@ both("a sync brings the ones there are now", async ({ plugin, key, one, list }) 
     assert.deepEqual([app.numbers().filter(n => n % 1), told > 0], [[9.5], true]);
 });
 
-both("with Keep after restart off nothing is on disk, and all of it is once that is on", async ({ plugin, key, one, list }) => {
-    const app = await open({ on: [plugin], options: { persist: false } });
-    list(app).add(one(5.5));
-    await wait(5);
-    assert.equal(app.saved(key), undefined);
-
-    app.store.persist = true;
-    list(app).keep(true);
-    await wait(5);
-    assert.deepEqual(app.saved(key), [[DM, [one(5.5)]]]);
-
-    app.store.persist = false;
-    list(app).keep(false);
-    await wait(5);
-    assert.deepEqual([app.saved(key), app.numbers()], [undefined, with5]);
-});
-
 // ---------------------------------------------------------------- where one goes
 
 const more = (one, by) => String(BigInt(one) + by);
@@ -325,7 +308,7 @@ test("in a chat that was moved in time it shows at the time you gave it", async 
     time.setMove(DM, { from: id(10), to: id(20) }, 55 * MINUTE);
     all.push(add(fake.messages, message, 72.5));
     assert.deepEqual([numberOf(all[2]), showsAt(all[2])], [17.5, 72.5], "one of its parts too");
-    time.resetAll();
+    time.removeMoves(time.allMoves());
     assert.deepEqual(all.map(showsAt), [5.5, 6.5, 17.5], "and goes back with the others");
 });
 
@@ -353,9 +336,9 @@ test("no two in a chat ever have the same id, whichever plugin they are from", a
 
 // ---------------------------------------------------------------- Fake Messages
 
-const TEXT = { rows: 3 };
-const EDITED = { title: "Show \"(edited)\" tag" };
-const HIGHLIGHT = { title: "Highlighted message" };
+const TEXT = { rows: 2 };
+const EDITED = { label: "Edited" };
+const HIGHLIGHT = { label: "Mentions you" };
 /** The field for a day and a time has this on it */
 const TIME = "withTime";
 
@@ -365,12 +348,12 @@ test("fakeMessages: the window to add one, from a message", async () => {
 
     choose("fakeMessages", 5, "Add Fake Message");
     const win = window();
-    assert.deepEqual([win.title, win.buttons, win.find({ name: "user1" }).on], ["Add Fake Message", ["Add Message", "Cancel"], true]);
-    win.press("Add Message");
-    assert.equal(win.error, "Type what the message says, or add a file.");
+    assert.deepEqual([win.title, win.buttons, win.picked], ["Add Fake Message", ["Add", "Cancel"], ["user1"]]);
+    win.press("Add");
+    assert.equal(win.error, "Type a message or add a file.");
     win.find(TEXT).onChange("hello <@me>");
     assert.equal(win.error, "");
-    win.press("Add Message");
+    win.press("Add");
     assert.deepEqual([isOpen(), numbers()], [false, with5], "right after the one it was added from");
     assert.deepEqual([see(5.5).content, see(5.5).author.username, see(5.5).mentioned, see(5.5).isEdited()], ["hello <@me>", "user1", true, false]);
 
@@ -381,11 +364,12 @@ test("fakeMessages: the window to add one, from a message", async () => {
     choose("fakeMessages", 6, "Add Fake Message");
     const other = window();
     other.find(TEXT).onChange("hi");
-    other.find({ name: "Someone else" }).onPick();
-    other.press("Add Message");
+    other.pick("Someone else");
+    other.press("Add");
     assert.equal(other.error, "Choose who the message is from.");
     other.find({ placeholder: "User ID" }).onChange(" 77x ");
-    other.press("Add Message");
+    assert.equal(other.find({ placeholder: "User ID" }).helperText, "user77");
+    other.press("Add");
     assert.equal(see(6.5).author.id, "77");
 });
 
@@ -429,7 +413,7 @@ test("fakeMessages: from the menu of a chat, and all in it at once", async () =>
     undoLast();
     assert.equal(fake.messages.count(), 2);
     inMenu(OTHER)["Add Fake Message"]();
-    assert.equal(window().find({ name: "user2" }).on, true, "from whoever that chat is with");
+    assert.deepEqual(window().picked, ["user2"], "from whoever that chat is with");
 });
 
 test("fakeMessages: a reply is from the other side, with what it answers above it", async () => {
@@ -440,14 +424,14 @@ test("fakeMessages: a reply is from the other side, with what it answers above i
         assert.equal(window().title, "Fake Reply");
         how(window());
         window().find(TEXT).onChange(`answer to ${n}`);
-        window().press("Add Reply");
+        window().press("Add");
         return see(n + 0.5);
     };
 
     const { type, author, mentions, mentioned } = reply(5);
     assert.deepEqual([type, author.id, mentions, mentioned], [19, "me", ["1"], false], "yours, to theirs");
     assert.deepEqual([reply(6).author.id, see(6.5).mentioned], ["1", true], "theirs, to yours");
-    assert.deepEqual([reply(8, win => win.find({ title: "Mention them" }).onChange(false)).mentions, see(8.5).mentioned], [[], false]);
+    assert.deepEqual([reply(8, win => win.with("onPing").onPing(false)).mentions, see(8.5).mentioned], [[], false]);
 
     assert.deepEqual([quote(5.5).state, quote(5.5).message.content, quote(5.5).message.author.id], [0, "message 5", "1"]);
     assert.equal(quote(5.5), quote(5.5), "the same one while nothing changed");
@@ -461,7 +445,7 @@ test("fakeMessages: a reply is from the other side, with what it answers above i
     // One that answers a fake goes with that, and stays once it is gone
     choose("fakeMessages", 5.5, "Fake Reply");
     window().find(TEXT).onChange("answer to a fake");
-    window().press("Add Reply");
+    window().press("Add");
     const answered = () => fake.messages.find(DM, id(5.75)) && [quote(5.75).message.content, quote(5.75).message.author.id, see(5.75).mentions];
     assert.deepEqual(answered(), ["answer to 5", "me", ["me"]]);
     const was = fake.messages.find(DM, id(5.5));
@@ -521,12 +505,11 @@ test("fakeMessages: Discord's own Forward puts a fake one in each chat", async (
 
     const win = window();
     assert.equal(win.title, "Forward To");
-    win.press("Send");
-    assert.equal(fake.messages.count(), 1, "nowhere to yet");
-    win.find({ placeholder: "Search" }).onChange("USER2");
+    assert.equal(win.with("actions").actions[0].disabled, true, "nowhere to yet");
+    win.with("actions").input.props.onChange("USER2");
     assert.equal(win.find({ name: "user1" }), undefined);
-    win.find({ name: "user2" }).onPick();
-    win.find({ rows: 2 }).onChange("look");
+    win.find({ name: "user2" }).onClick();
+    win.with("actions").actionBarInput.props.onChange("look");
     asked();
     win.press("Send");
 
@@ -549,37 +532,33 @@ test("fakeMessages: how a forward looks, and one forwarded again", async () => {
     assert.deepEqual([see(5.5).content, see(5.5).messageSnapshots[0].message.content], ["", "never said"]);
 
     plugins.fakeMessages.forward({ message: see(5.5) });
-    window().find({ name: "user2" }).onPick();
+    window().find({ name: "user2" }).onClick();
     window().press("Send");
     assert.deepEqual(fake.messages.inChat(OTHER)[0].forward, { ...forward, channelId: DM, messageId: id(5.5), content: "never said", files: undefined });
 });
 
 // ---------------------------------------------------------------- Fake Calls
 
-const LENGTH = { "aria-label": "Length in minutes" };
+const LENGTH = { label: "Length in minutes" };
 
 test("fakeCalls: the window to add one, and to change it", async () => {
     const { plugins, window, see, choose, call, undoLast, discord } = await open();
     const lasts = n => (see(n).call.endedTimestamp - see(n).timestamp) / MINUTE;
     choose("fakeCalls", 5, "Add Fake Call");
     const win = window();
-    assert.deepEqual([win.title, win.buttons, win.find({ name: "user1" }).on, win.with(TIME).value], ["Add Fake Call", ["Add Call", "Cancel"], true, at(6)]);
+    assert.deepEqual([win.title, win.buttons, win.picked, win.with(TIME).value], ["Add Fake Call", ["Add", "Cancel"], ["user1", "Ended"], at(6)]);
     win.with(TIME).onChange(at(5.5));
-    for (const wrong of ["", "-1"]) {
-        win.find(LENGTH).onChange(wrong);
-        win.press("Add Call");
-        assert.equal(win.error, "Type how long the call lasted, in minutes.");
-    }
-    win.find(LENGTH).onChange("1.5");
-    win.press("Add Call");
+    win.find(LENGTH).onChange("-1.5x");
+    assert.equal(win.find(LENGTH).value, "1.5", "only what a length can be");
+    win.press("Add");
     assert.deepEqual([see(5.5).type, see(5.5).call.participants, lasts(5.5)], [3, ["1", "me"], 1.5]);
 
     assert.deepEqual(Object.keys(menu(plugins.fakeCalls, "message", { message: see(5.5) })), ["Edit Fake Call", "Remove Fake Call"]);
     choose("fakeCalls", 5.5, "Edit Fake Call");
     const change = window();
     assert.deepEqual([change.title, change.find(LENGTH).value, change.with(TIME).value], ["Edit Fake Call", "1.5", at(5.5)]);
-    change.find({ title: "Missed call" }).onChange(true);
-    change.find({ name: "You" }).onPick();
+    change.pick("Missed");
+    change.pick("You");
     change.press("Save");
     assert.deepEqual([see(5.5).author.id, see(5.5).call.participants, lasts(5.5)], ["me", ["1"], 1.5]);
     undoLast();
@@ -610,7 +589,8 @@ test("fakeCalls: one still going counts as live for its Join button, which does 
     assert.equal(isActive(5), true, "a real one is as live as it is");
 
     choose("fakeCalls", 5.5, "Edit Fake Call");
-    window().find({ title: "Still going" }).onChange(false);
+    assert.deepEqual([window().picked, window().find(LENGTH)], [["user1", "Ongoing"], undefined]);
+    window().pick("Ended");
     window().press("Save");
     assert.deepEqual([isActive(5.5), click(5.5), draws > 0], [false, true, true]);
 
@@ -639,7 +619,7 @@ test("fakeTime: a whole chat, a part of it, and what is made up in it", async ()
     assert.deepEqual(times(), by(30), "whichever that is");
     await wait(0);
     assert.deepEqual(saved("FakeTime_Moves"), [[DM, [{ from: id(10), to: id(12), ms: 90 * MINUTE }, { ms: 30 * MINUTE }]]]);
-    assert.equal(plugins.fakeTime.hubSummary(), "1 conversation moved");
+    assert.equal(plugins.fakeTime.hubStatus(), 2);
 
     time.setMove(DM, {}, 0);
     assert.deepEqual([times()[1], times().includes(100)], [2, true], "0 takes one off");
@@ -660,7 +640,7 @@ test("fakeTime: the bar for new messages says since when they show", async () =>
 
     let draws = 0;
     ReadStateStore.addChangeListener(() => draws++);
-    time.resetAll();
+    time.removeMoves(time.allMoves());
     assert.ok(draws > 0);
 });
 
@@ -696,19 +676,19 @@ test("fakeTime: a part, from one message to another in either order", async () =
     choose("fakeTime", 10, "Fake Time Up To Here");
     assert.deepEqual([window().with(TIME).value, labels(10)], [at(10), ["Fake Time From Here..."]], "it begins with the first of them");
 
-    assert.match(window().text, /“message 10” to “message 12” 3 messages/);
+    assert.equal(window().subtitle, "user1 · “message 10” to “message 12”");
     window().with(TIME).onChange(at(8.5));
-    assert.match(window().text, /earlier than the message before it/);
+    assert.match(window().text, /Earlier than the message before it/);
     window().with(TIME).onChange(at(11.5));
-    assert.match(window().text, /later than the message after it/);
+    assert.match(window().text, /Later than the message after it/);
     window().press("Apply");
     assert.deepEqual(times().slice(8, 14), [9, 11.5, 12.5, 13.5, 13, 14]);
     assert.deepEqual([labels(11), time.movesOf(DM)], [["Change Fake Time", "Fake Time From Here..."], [{ from: id(10), to: id(12), ms: 1.5 * MINUTE, first: "message 10", last: "message 12" }]]);
 
     choose("fakeTime", 11, "Change Fake Time");
     assert.equal(window().with(TIME).value, at(11.5));
-    window().with(TIME).onChange(at(10.5));
-    assert.match(window().text, /These messages move under a minute later/);
+    window().with(TIME).onChange(at(11));
+    assert.match(window().text, /These messages show\s+1 minute later/);
     window().press("Reset");
     assert.deepEqual(times(), ALL);
 
@@ -722,7 +702,7 @@ test("fakeTime: from the list, for a chat that is not loaded", async () => {
     const { time, openTime, window } = await open({ saved: { FakeTime_Moves: [[OTHER, [{ ...part, ms: 60 * MINUTE, first: "hello", last: "bye" }]]] } });
     openTime.openFakeTime(OTHER, part);
     assert.equal(window().with(TIME).value, at(63));
-    assert.match(window().text, /“hello” to “bye”/);
+    assert.equal(window().subtitle, "user2 · “hello” to “bye”");
     window().with(TIME).onChange(at(93));
     window().press("Apply");
     assert.deepEqual(time.movesOf(OTHER), [{ ...part, ms: 90 * MINUTE, first: "hello", last: "bye" }], "it is still called what it was");
@@ -762,7 +742,7 @@ test("inspectMessages: text, time, edited tag and highlight, on that message onl
     const again = await open({ disk });
     assert.equal(again.see(5).content, "never said");
     assert.ok(again.drawn.every(({ texts }) => !texts.includes("message 5")), "nor there for a moment after a restart");
-    assert.equal(again.plugins.inspectMessages.hubSummary(), "2 changed messages");
+    assert.equal(again.plugins.inspectMessages.hubStatus(), 2);
 
     plugins.inspectMessages.stop();
     assert.deepEqual([see(5), drawn.at(-1).texts[4]], [real(5), "message 5"]);
@@ -833,7 +813,7 @@ test("inspectMessages: a time set in a chat that is moved is the time it shows",
     assert.deepEqual([look({ see }), minuteOf(edit.lookInto(see(5)).reallySentAt)], [[80, 81], 65]);
     await wait(0);
     assert.deepEqual(look(await open({ disk })), [80, 81], "after a restart too");
-    time.resetAll();
+    time.removeMoves(time.allMoves());
     assert.deepEqual(look({ see }), [20, 21]);
 });
 
@@ -900,9 +880,9 @@ test("inspectMessages: its window", async () => {
     const start = () => choose("inspectMessages", 5, "Inspect Message");
     start();
     const win = window();
-    assert.deepEqual([win.title, win.buttons, win.find(TEXT).value, win.with(TIME).value, win.find(EDITED).value, win.find(HIGHLIGHT).value], ["Inspect Message", ["Apply", "Cancel"], "message 5", at(5), false, false]);
+    assert.deepEqual([win.title, win.buttons, win.find(TEXT).value, win.with(TIME).value, win.find(EDITED).checked, win.find(HIGHLIGHT).checked], ["Inspect Message", ["Apply", "Cancel"], "message 5", at(5), false, false]);
     win.find(TEXT).onChange("hey <@me>");
-    assert.equal(win.find(HIGHLIGHT).value, true);
+    assert.equal(win.find(HIGHLIGHT).checked, true);
     win.find(EDITED).onChange(true);
     win.with(TIME).onChange(at(4));
     win.press("Apply");
@@ -911,7 +891,7 @@ test("inspectMessages: its window", async () => {
     start();
     assert.deepEqual([window().buttons, window().find(TEXT).value], [["Apply", "Cancel", "Revert"], "hey <@me>"]);
     window().with(TIME).onChange(at(3));
-    window().find({ children: "Original" }).onClick();
+    window().find({ text: "Real Time" }).onClick();
     assert.equal(window().with(TIME).value, at(5));
     window().press("Revert");
     assert.deepEqual([see(5).content, edit.count()], ["message 5", 0]);
@@ -929,7 +909,7 @@ test("inspectMessages: what was made up has a window of its own, which takes ove
     assert.deepEqual(look(), ["changed", 5.7, true, 2]);
 
     choose("inspectMessages", 5.5, "Inspect Message");
-    assert.deepEqual([window().title, window().find(TEXT).value, window().with(TIME).value, window().find(HIGHLIGHT).value], ["Edit Fake Message", "changed", at(5.7), true]);
+    assert.deepEqual([window().title, window().find(TEXT).value, window().with(TIME).value, window().find(HIGHLIGHT).checked], ["Edit Fake Message", "changed", at(5.7), true]);
     window().press("Save");
     assert.deepEqual([look(), fake.messages.find(DM, id(5.5)).content], [["changed", 5.7, true, 1], "changed"]);
     undoLast();
@@ -985,7 +965,7 @@ const down = (from, to) => range(from, to).reverse();
 
 test("search: a fake message is found where it belongs, on one page and no other", async () => {
     const fakes = [message(5.5), message(20.5), message(30.5, { content: "something", highlight: true })];
-    const app = await open({ on: PLUGINS, made: SEARCH, options: { fillSearch: false }, saved: { FakeMessages_Added: [[DM, fakes]], FakeCalls_Added: [[DM, [call_(7.5)]]] } });
+    const app = await open({ on: PLUGINS, made: SEARCH, saved: { FakeMessages_Added: [[DM, fakes]], FakeCalls_Added: [[DM, [call_(7.5)]]] } });
     const { search, results, isLoading } = searching(app);
 
     assert.deepEqual(search({ content: "e" }, ALL), [[30.5, ...down(21, 30), 20.5, ...down(6, 20)], 33]);

@@ -7,16 +7,11 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { hoverSettings, keepSetting, menuSettings } from "../_shared/settings";
-import { EditedSetting } from "./EditedPanel";
-import { keep } from "./store";
+import { EditedPanel } from "./EditedPanel";
 
 export const settings = definePluginSettings({
-    ...menuSettings(() => settings, "Inspect Message", { messageMenu: "Messages" }),
-    ...hoverSettings(() => settings, "Inspect"),
-    ...keepSetting("Changed messages stay changed", on => keep(on)),
-    clearAll: {
+    list: {
         type: OptionType.COMPONENT,
-        component: EditedSetting
+        component: EditedPanel
     }
 });

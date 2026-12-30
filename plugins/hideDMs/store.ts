@@ -12,10 +12,12 @@ import { ChannelStore, FluxDispatcher, NavigationRouter, SelectedChannelStore, U
 import { answersFor, leavingOut, truly } from "../_shared/answers";
 import { listen } from "../_shared/events";
 import { hiddenList } from "../_shared/hidden";
+import { GroupIcon } from "../_shared/icons";
+import type { Item } from "../_shared/Listed";
 import { onOpened } from "../_shared/opened";
+import { personOf } from "../_shared/people";
 import { newWhileSharing } from "../_shared/share";
 import { redraw, storeNamed } from "../_shared/stores";
-import { settings } from "./settings";
 
 /**
  * Hidden DMs stay exactly where they are in Discord. Only what Discord is told when it asks is
@@ -51,11 +53,10 @@ const hidden = hiddenList<string>({
     key: "HideDMs_Hidden",
     oldShare: "HideDMs_Known",
     logger,
-    keeps: () => settings.store.persist,
     changed: ids => changed(ids)
 });
 
-export const { load, reload, keep } = hidden;
+export const { load, reload } = hidden;
 
 /** What is wrong right now, for Reqord Settings. Empty when nothing is */
 export const problem = () => hidden.problem() || answers.problem();
@@ -214,8 +215,6 @@ export function hideAll() {
     return hideChat(...ids.filter(id => id !== now && !hidden.has(id)));
 }
 
-export const showAll = () => showChat(...listed());
-
 /** Show Hidden, and Hide Again */
 export function show(next: boolean) {
     if (!on || next === showing) return;
@@ -303,7 +302,7 @@ export function stop() {
 
 // ---------------------------------------------------------------- names
 
-/** Who a DM is with. The saved name for one that has been closed */
+/** Who a DM is with, to be kept with it */
 function nameOf(channelId: string): string {
     const channel: any = ChannelStore.getChannel(channelId);
     if (channel?.name) return channel.name;
@@ -316,25 +315,18 @@ function nameOf(channelId: string): string {
     return people.join(", ") || hidden.get(channelId) || channelId;
 }
 
-/** A hidden DM as the settings list draws it: a face, a name and a quieter line */
-export function infoOf(channelId: string): { name: string; image: string | null; detail: string; group: boolean; } {
-    const channel: any = ChannelStore.getChannel(channelId);
-    const group = channel?.type === GROUP_DM;
-    const ids: string[] = channel?.recipients ?? [];
-    const user: any = !group && ids[0] ? UserStore.getUser(ids[0]) : null;
+/** A hidden DM as the list shows it */
+export function infoOf(id: string): Item {
+    const channel: any = ChannelStore.getChannel(id);
+    const person = channel?.type === DM && personOf(channel.recipients[0], hidden.get(id));
 
     const detail = [
-        group ? `Group · ${ids.length + 1} ${ids.length ? "members" : "member"}` : user ? "@" + user.username : "DM",
-        isNew(channelId) && !hidden.has(channelId) && "Hidden while you share",
-        !(channelId in dms()) && "Closed"
+        person ? person.tag : channel && "Group",
+        isNew(id) && !hidden.has(id) && "Until you stop sharing",
+        !(id in dms()) && "Closed"
     ];
 
-    return {
-        name: nameOf(channelId),
-        image: user?.getAvatarURL?.(undefined, 64) ?? null,
-        detail: detail.filter(Boolean).join(" · "),
-        group
-    };
+    return { id, name: nameOf(id), icon: channel && GroupIcon, ...person, detail: detail.filter(Boolean).join(" · ") };
 }
 
 /** The DM a menu on a person is about, or the DM or group itself. Null for a server's channel */

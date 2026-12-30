@@ -8,6 +8,7 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { findByCodeLazy } from "@webpack";
 import { ChannelStore, React, SelectedChannelStore, useEffect, UserStore, useState } from "@webpack/common";
 
+import { useRedraw } from "../_shared/ui";
 import { chatsNotIn, setNotIn } from "./search";
 import { isOn } from "./shown";
 
@@ -29,20 +30,15 @@ const same = (a: string[], b: string[]) => a.length === b.length && a.every(id =
 
 /** Called by the Filters window as it draws, so it redraws when the field changes */
 export function useNotIn() {
-    const [, redraw] = useState(0);
-    useState(() => {
-        draft = chatsNotIn();
-        return 0;
-    });
+    useState(() => void (draft = chatsNotIn()));
 
-    useEffect(() => {
-        const listener = () => redraw(n => n + 1);
-        listeners.add(listener);
+    useRedraw(changed => {
+        listeners.add(changed);
         return () => {
-            listeners.delete(listener);
+            listeners.delete(changed);
             draft = null;
         };
-    }, []);
+    });
 }
 
 /** Whether the field differs from the search as it is, which is reason enough to Apply */

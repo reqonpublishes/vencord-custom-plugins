@@ -31,8 +31,6 @@ interface Options<T extends Made> {
     plugin: string;
     /** What it is saved under */
     key: string;
-    /** Whether it is kept on disk at all: "Keep after restart" */
-    keeps(): boolean;
     /** One of them the way Discord's server would send it */
     raw(one: T): any;
     /** Open the window one is changed in */
@@ -49,7 +47,7 @@ interface Options<T extends Made> {
  * Everything one plugin made up, by chat. It is kept on disk and shows in its place among the real
  * messages. Discord's own list of them never has any of it, and nothing of it is sent to Discord.
  */
-export function madeList<T extends Made>({ plugin, key, keeps, raw, edit, changed: withChanges, follows, part: more }: Options<T>) {
+export function madeList<T extends Made>({ plugin, key, raw, edit, changed: withChanges, follows, part: more }: Options<T>) {
     const logger = new Logger(plugin);
 
     /** Oldest first in each chat */
@@ -78,7 +76,6 @@ export function madeList<T extends Made>({ plugin, key, keeps, raw, edit, change
     const disk = saved<[string, T[]][] | Record<string, T[]>>({
         key,
         logger,
-        keeps,
         take(stored) {
             // The phone writes it as an object
             for (const [channelId, list] of Array.isArray(stored) ? stored : Object.entries(stored)) {
@@ -223,9 +220,6 @@ export function madeList<T extends Made>({ plugin, key, keeps, raw, edit, change
             disk.invalidate();
             void disk.load().then(tell);
         },
-
-        /** "Keep after restart" was switched on or off */
-        keep: disk.keep,
 
         /** What is wrong right now, for Reqord Settings. Empty when nothing is */
         problem: () => disk.problem() || problemOf(part) || (all().some(one => broken.has(one)) ? CHANGED : "")

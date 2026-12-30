@@ -39,7 +39,7 @@ async function open({ disk = fakeDisk(), hidden = [], channels = [], servers = S
     const discord = fakeDiscord({ servers, loading: true });
     const { SortedGuildStore, ChannelListStore, UserProfileStore } = discord.stores;
     UserProfileStore.guilds = [{ guild: { id: "1" } }, { guild: { id: "2" } }];
-    const store = { persist: true, switcher: true, guildMenu: true, channelMenu: true, ...options };
+    const store = { ...options };
     const early = [];
 
     const [{ default: plugin }, own] = await loadTogether(["hideServers/index.tsx", "hideServers/store.ts"], {
@@ -142,7 +142,7 @@ test("a channel is gone whatever kind it is, and a category with nothing left to
     assert.deepEqual(list.now, ["11", "Clips (empty)", "Nothing yet (empty)"]);
     hide("22");
     assert.deepEqual(list.now, ["11", "Nothing yet (empty)"]);
-    own.showChannel("22");
+    own.unhide({ channelId: "22" });
     discord.dispatch(collapsed(id => id === "22" ? { level: 2 } : {}));
     assert.deepEqual(list.now, ["11", "Nothing yet (empty)"], "a muted one that does not show either");
 
@@ -237,7 +237,7 @@ test("a sync puts other lists in place, without anything showing in between", as
     assert.deepEqual([bar.now, list.now[0]], [WHOLE_BAR.slice(1), "12"]);
     await wait(5);
     assert.deepEqual([bar.now, list.now[0]], [[["Work", "2", "3"]], "11 12"]);
-    assert.deepEqual(plugin.hubSummary(), "2 servers hidden");
+    assert.equal(plugin.hubStatus(), 2);
     assert.deepEqual(disk.data.get("HideServers_Hidden"), { 1: "a", 4: "b" }, "and what came is not written over");
 });
 
@@ -245,7 +245,7 @@ test("undoing brings back exactly what it was", async () => {
     const { bar, own, saved } = await open({ hidden: ["4"] });
 
     const undoHide = own.hideServer("1");
-    const undoShow = own.showServer("4");
+    const undoShow = own.unhide({ guildId: "4" });
     assert.deepEqual(bar.now, WHOLE_BAR.slice(1));
     undoHide();
     assert.deepEqual(bar.now, WHOLE_BAR);
@@ -256,7 +256,7 @@ test("undoing brings back exactly what it was", async () => {
 
     own.hideAll("1");
     assert.deepEqual(bar.now, ["1"], "all but the one you are in");
-    own.showAll();
+    own.unhide(...own.servers.ids().map(own.serverInfo));
     assert.deepEqual(bar.now, WHOLE_BAR);
 });
 
@@ -265,10 +265,11 @@ test("the list in its settings still knows one you left, and says when one is go
     discord.stores.SortedGuildStore.tree.remove(discord.stores.SortedGuildStore.tree.getNode("4"));
     discord.stores.ChannelStore.servers["11"] = { id: "11", name: "general", guild_id: "1" };
 
-    assert.deepEqual(own.serverInfo("1"), { name: "Server 1", image: null, detail: undefined });
-    assert.deepEqual(own.serverInfo("4"), { name: "Saved 4", image: null, detail: "You are not in this server" });
-    assert.deepEqual(own.channelInfo("11"), { name: "#general", detail: "Server 1" });
-    assert.deepEqual(own.channelInfo("99"), { name: "#saved-99", detail: "Server 1 · Deleted" });
+    const says = ({ name, detail }) => [name, detail];
+    assert.deepEqual(says(own.serverInfo("1")), ["Server 1", undefined]);
+    assert.deepEqual(says(own.serverInfo("4")), ["Saved 4", "Not on this account"]);
+    assert.deepEqual(says(own.channelInfo("11")), ["#general", "Server 1"]);
+    assert.deepEqual(says(own.channelInfo("99")), ["#saved-99", "Server 1 · Deleted"]);
 });
 
 test("the quick switcher loses hidden servers, and headings left with nothing", async () => {
@@ -296,9 +297,6 @@ test("the quick switcher loses hidden servers, and headings left with nothing", 
     assert.equal(untouched.length, 3, "Discord's own headings are left alone when nothing is hidden");
     for (const odd of [null, undefined, "x", [null, guild("1")]]) plugin.leaveOutHidden(odd);
 
-    store.switcher = false;
-    assert.deepEqual(run(), all());
-    store.switcher = true;
     plugin.stop();
     assert.deepEqual(run(), all());
 });

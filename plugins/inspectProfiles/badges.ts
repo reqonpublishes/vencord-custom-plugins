@@ -98,14 +98,14 @@ export const BADGES: Badge[] = [
     { key: "automod", id: "automod", icon: "f2459b691ac7453ed6039bbcfaccbfcd", label: "Uses AutoMod", group: "other", description: "Uses AutoMod" },
 ];
 
-export const GROUPS: { id: Group; title: string; note: string; }[] = [
-    { id: "staff", title: "Discord", note: "Pick any." },
-    { id: "nitro", title: "Nitro", note: "Pick one." },
-    { id: "boost", title: "Server boosting", note: "Pick one." },
-    { id: "stats", title: "Activity", note: "One of each." },
-    { id: "gifting", title: "Gifting", note: "Pick one." },
-    { id: "house", title: "HypeSquad house", note: "Pick one." },
-    { id: "other", title: "Other", note: "Pick any." },
+export const GROUPS: { id: Group; title: string; }[] = [
+    { id: "staff", title: "Discord" },
+    { id: "nitro", title: "Nitro" },
+    { id: "boost", title: "Server boosting" },
+    { id: "stats", title: "Activity" },
+    { id: "gifting", title: "Gifting" },
+    { id: "house", title: "HypeSquad house" },
+    { id: "other", title: "Other" },
 ];
 
 /** Groups where picking one replaces the last */

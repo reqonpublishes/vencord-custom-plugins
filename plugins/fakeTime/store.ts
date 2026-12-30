@@ -13,7 +13,7 @@ import { saved } from "../_shared/saved";
 import * as messages from "../_shared/shown";
 import { compareIds, timeOf } from "../_shared/snowflake";
 import { redraw } from "../_shared/stores";
-import { settings } from "./settings";
+import { plural } from "../_shared/words";
 
 /**
  * Conversations, and parts of them, moved to another time.
@@ -81,7 +81,6 @@ export const msFor = (channelId: string, id: string): number => movesOf(channelI
 const disk = saved<[string, Move[]][]>({
     key: KEY,
     logger,
-    keeps: () => settings.store.persist,
     async read() {
         const stored = await get<[string, Move[]][]>(KEY);
         if (Array.isArray(stored)) return stored;
@@ -106,10 +105,6 @@ const disk = saved<[string, Move[]][]>({
 });
 
 export const { load } = disk;
-
-/** "Keep after restart" was switched on or off */
-/** "Keep after restart" was switched on or off */
-export const { keep } = disk;
 
 // ---------------------------------------------------------------- showing it
 
@@ -143,30 +138,33 @@ function tell() {
 
 // ---------------------------------------------------------------- changing them
 
-/** A conversation's moves, all at once. For undo too, which puts back exactly what was there */
-export function setMoves(channelId: string, list: Move[]) {
-    moves = new Map(moves);
-    if (list.length) moves.set(channelId, list);
-    else moves.delete(channelId);
+// Each hands back how to undo it
 
+function change(next: Map<string, Move[]>): () => void {
+    const before = moves;
+    moves = next;
     disk.save();
     tell();
+    return () => void change(before);
 }
 
 /** Move the messages from one to another, or the whole conversation with neither. 0 takes it off */
 export function setMove(channelId: string, move: Omit<Move, "ms">, ms: number) {
     const rounded = Math.round(ms / 1000) * 1000;
-    const rest = movesOf(channelId).filter(one => !isSame(one, move));
+    if (!rounded) return removeMoves([{ channelId, move }]);
+
     // A changed part becomes the newest, so it wins over whatever it overlaps
-    setMoves(channelId, rounded ? [...rest, { ...move, ms: rounded }] : rest);
+    return change(new Map(moves).set(channelId, [...movesOf(channelId).filter(one => !isSame(one, move)), { ...move, ms: rounded }]));
 }
 
-export const removeMove = (channelId: string, move: Move) => setMove(channelId, move, 0);
-
-export function resetAll() {
-    moves = new Map();
-    disk.save();
-    tell();
+export function removeMoves(gone: { channelId: string; move: Part; }[]) {
+    const next = new Map(moves);
+    for (const { channelId, move } of gone) {
+        const list = (next.get(channelId) ?? []).filter(one => !isSame(one, move));
+        if (list.length) next.set(channelId, list);
+        else next.delete(channelId);
+    }
+    return change(next);
 }
 
 // ---------------------------------------------------------------- the times without it
@@ -211,25 +209,23 @@ export function outOfOrder(channelId: string, which: Part, ms: number): "before"
     return null;
 }
 
-/** Which messages a move covers, in words */
+/** Which messages of a chat a move covers, in words. Nothing for all of them */
 export function whichPart(move: Part & Pick<Move, "first" | "last">): string {
-    if (isWhole(move)) return "Whole conversation";
-    if (!move.first) return "Part of it";
+    if (isWhole(move)) return "";
+    if (!move.first) return "Part of the chat";
     return move.last && move.last !== move.first ? `“${move.first}” to “${move.last}”` : `“${move.first}”`;
 }
 
 /** A move said in words: "2 hours 5 minutes earlier" */
 export function describe(ms: number): string {
-    if (!ms) return "As it really is";
-
     let left = Math.abs(ms) / 60_000;
     const words: string[] = [];
     for (const [size, word] of [[60 * 24, "day"], [60, "hour"], [1, "minute"]] as const) {
         const n = Math.floor(left / size);
         if (!n) continue;
-        words.push(`${n} ${word}${n === 1 ? "" : "s"}`);
+        words.push(plural(n, word));
         left -= n * size;
     }
 
-    return (words.join(" ") || "Under a minute") + (ms < 0 ? " earlier" : " later");
+    return (words.join(" ") || "under a minute") + (ms < 0 ? " earlier" : " later");
 }

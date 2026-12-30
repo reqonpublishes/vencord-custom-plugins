@@ -4,206 +4,124 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { plugins } from "@api/PluginManager";
-import { definePluginSettings, Settings } from "@api/Settings";
+import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { localStorage } from "@utils/localStorage";
+import { useTimer } from "@utils/react";
 import { formatDuration } from "@utils/text";
-import definePlugin from "@utils/types";
+import definePlugin, { OptionType } from "@utils/types";
 import { findStoreLazy } from "@webpack";
-import { ChannelStore, FluxDispatcher, React, SelectedChannelStore, useStateFromStores } from "@webpack/common";
+import { Tooltip, VoiceStateStore } from "@webpack/common";
 
-import { TimerIcon } from "../_shared/icons";
-import { loadedIn } from "../_shared/messages";
-import { oneOf } from "../_shared/settings";
 import { timeOf } from "../_shared/snowflake";
-import { About } from "../_shared/ui";
-import panelFix from "./panelFix.css?managed";
+import { shortTime } from "../_shared/time";
 
 const CallStore: any = findStoreLazy("CallStore");
 
-const SHOW = [["call", "Whole call"], ["you", "Your time"], ["both", "Both"]] as const;
-const FORMATS = [["human", "1h 22m 26s"], ["stopwatch", "01:22:26"]] as const;
-
 const settings = definePluginSettings({
-    ...oneOf(() => settings, "show", "Show", "What the timer under Voice Connected counts.", SHOW),
-    ...oneOf(() => settings, "format", "Format", "How the time is written.", FORMATS)
+    show: {
+        type: OptionType.SELECT,
+        displayName: "Show",
+        description: "",
+        options: [
+            { value: "call", label: "Whole call", default: true },
+            { value: "you", label: "Your time" },
+            { value: "both", label: "Both" }
+        ]
+    },
+    format: {
+        type: OptionType.SELECT,
+        displayName: "Format",
+        description: "",
+        options: [
+            { value: "human", label: "1h 22m 26s", default: true },
+            { value: "stopwatch", label: "01:22:26" }
+        ]
+    }
 });
 
-/**
- * When each call was last asked about, and how many times. Asked again every so often until
- * the answer comes: an ask made while Discord is still connecting, straight after a restart,
- * is dropped without a word.
- */
-const asked = new Map<string, { at: number; times: number; }>();
-const ASK_EVERY = 10_000;
-const ASK_TIMES = 12;
-
-/**
- * When the call in a channel began, for a DM or group call: from the message Discord posts
- * when a call starts, whose id is that moment. A server voice channel has no such message, so
- * there is nothing to say how long it has been going.
- *
- * Discord only asks the server about the call in the chat you have open - when you open it,
- * and again on connecting. In a call whose chat is not open, after a restart say, it never
- * hears when the call began. So it is asked here the way opening that chat asks; the answer
- * comes back as the call's own update and the timer catches up a moment later.
- */
-function callStartedAt(channelId: string): number | null {
-    try {
-        const channel: any = ChannelStore.getChannel(channelId);
-        if (!channel || channel.guild_id) return null;
-
-        const messageId = CallStore.getMessageId?.(channelId);
-        if (messageId) return timeOf(messageId);
-
-        // the "started a call" message, when the chat is loaded and the call has not ended
-        const ongoing = loadedIn(channelId).findLast(message => message.type === 3 && message.call && !message.call.endedTimestamp && !message.call.ended_timestamp);
-        if (ongoing) return timeOf(ongoing.id);
-
-        const last = asked.get(channelId);
-        if (!last || (Date.now() - last.at > ASK_EVERY && last.times < ASK_TIMES)) {
-            asked.set(channelId, { at: Date.now(), times: (last?.times ?? 0) + 1 });
-            FluxDispatcher.dispatch({ type: "CALL_CONNECT", channelId } as any);
-        }
-        return null;
-    } catch {
-        return null;
-    }
+interface Call {
+    channelId: string;
+    /** When it began, and when you joined it */
+    started: number;
+    joined: number;
+    /** When you were last in it */
+    seen: number;
 }
 
 const KEY = "vc-ctl-joined";
-/** A restart takes well under this; longer and it was a new call */
-const RESTART_GAP = 3 * 60_000;
+/** A restart takes well under this. After longer it is another call */
+const RESTART = 3 * 60_000;
 
 /**
- * When you joined the call you are in.
+ * The call you are in, written down for as long as you are. A restart takes you out of it and puts
+ * you back, and Discord then says you only just joined.
  *
- * Written down as you sit in it, so a restart - which drops you and puts you straight back -
- * picks up where it was instead of starting again at zero. Coming back to the same channel
- * after longer than a restart takes counts as joining again.
+ * A call in a DM began when Discord posted its message. In a server nothing says when it did, so that
+ * is since when anybody has been there.
  */
-function joinedAt(channelId: string): number {
+function callIn(channelId: string): Call {
     const now = Date.now();
-    try {
-        const held = JSON.parse(localStorage.getItem(KEY) ?? "null");
-        if (held?.channelId === channelId && now - held.seen < RESTART_GAP) return held.at;
-    } catch { /* nothing kept, or the browser will not keep it */ }
+    const last: Partial<Call> | null = JSON.parse(localStorage.getItem(KEY) ?? "null");
+    const before = last?.channelId === channelId && now - last.seen! < RESTART ? last : null;
 
-    remember(channelId, now);
-    return now;
+    const since = (state: any) => state?.connectedAt ? state.connectedAt * 1000 : now;
+    const joined = Math.min(before?.joined ?? now, since(VoiceStateStore.getVoiceStateForChannel(channelId)));
+
+    const message = CallStore.getMessageId(channelId);
+    const others = Object.values(VoiceStateStore.getVoiceStatesForChannel(channelId)).map(since);
+    const started = Math.min(joined, message ? timeOf(message) : Math.min(before?.started ?? now, ...others));
+
+    const call = { channelId, started, joined, seen: now };
+    localStorage.setItem(KEY, JSON.stringify(call));
+    return call;
 }
 
-function remember(channelId: string, at: number) {
-    try {
-        localStorage.setItem(KEY, JSON.stringify({ channelId, at, seen: Date.now() }));
-    } catch { /* counts from now next time instead */ }
-}
+let running = false;
 
-/**
- * The line under Voice Connected, counting from when the call began, when you joined, or both.
- *
- * Drawn from this plugin's own patch, which hands over the panel's channel. When it is lent to
- * Call Timer instead (see start) the channel arrives empty - Call Timer reads it off `this`,
- * which the panel, a function, does not have - so the voice channel you are connected to,
- * which is the one the panel shows, stands in.
- */
-const Timer = ErrorBoundary.wrap(({ channelId: given }: { channelId?: string; }) => {
-    const channelId = useStateFromStores([SelectedChannelStore], () => given ?? SelectedChannelStore.getVoiceChannelId() ?? "");
-    const [, tick] = React.useState(0);
-    const joined = React.useMemo(() => joinedAt(channelId), [channelId]);
-    const show = settings.use(["show"]).show ?? "call";
+const Time = ErrorBoundary.wrap(({ channelId }: { channelId: string; }) => {
+    const { show, format } = settings.use(["show", "format"]);
+    // Drawn again every second
+    useTimer({ deps: [channelId] });
+    if (!running) return null;
 
-    React.useEffect(() => {
-        const timer = setInterval(() => {
-            tick(n => n + 1);
-            remember(channelId, joined);
-        }, 1000);
-        return () => clearInterval(timer);
-    }, [channelId, joined]);
+    const { started, joined } = callIn(channelId);
+    const long = (since: number) => formatDuration(Math.max(0, Date.now() - since), format === "human");
+    const says = { call: long(started), you: long(joined), both: `${long(started)}, you ${long(joined)}` };
 
-    const human = (settings.use(["format"]).format ?? "human") === "human";
-    const now = Date.now();
-    const call = callStartedAt(channelId);
-    const mine = formatDuration(Math.max(0, now - joined), human);
-    const whole = call ? formatDuration(Math.max(0, now - Math.min(call, joined)), human) : null;
-
-    // Both always says both, even when they match, so it is plain which is which - and where the
-    // call's start is not known (a server voice channel), it says the one number is yours.
-    const text = show === "both"
-        ? whole ? `${whole} · you ${mine}` : `you ${mine}`
-        : show === "you" || !whole ? mine : whole;
-
-    const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    const said = call
-        ? `Call started at ${clock(Math.min(call, joined))}, you joined at ${clock(joined)}`
-        : `Discord does not say when this call started, so this is your time, since ${clock(joined)}`;
-
-    return <p title={said} style={{ margin: 0, fontFamily: "var(--font-code)" }}>{text}</p>;
+    return (
+        <Tooltip text={`Started ${shortTime(started)}, you joined ${shortTime(joined)}`}>
+            {props => <span {...props} style={{ fontVariantNumeric: "tabular-nums" }}>{says[show]} · </span>}
+        </Tooltip>
+    );
 }, { noop: true });
-
-/** Call Timer's own drawing, while it is lent this one; put back when this is switched off */
-let original: any = null;
 
 export default definePlugin({
     name: "CallLength",
-    description: "A call timer that counts the whole call and keeps counting through restarts.",
+    description: "Shows how long a call has been going, also after a restart",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
-    managedStyle: panelFix,
 
     settings,
 
     patches: [
         {
-            // The voice panel's line with the call's name. The timer goes under it, given the
-            // channel the panel is for - which sits a few lines above, in its right-click menu.
+            // Where the call is, under Voice Connected. How long it has been going stands in front of that
             find: '("RTCConnectionMenu",',
             replacement: {
-                match: /(channel:(\i),onInteraction:\(0,\i\.\i\)\("RTCConnectionMenu".{0,400}?lineClamp:1,children:)(\i)(?=,|}\))/,
-                replace: "$1[$3,$self.renderTimer({channelId:$2?.id})]"
+                match: /(?<=,\i=)null!=(\i)\?`\$\{\i\} \/ \$\{\1\}`:\i(?=,\i=\i\.\i\.CHANNEL\((\i)\.guild_id)/,
+                replace: "[$self.time($2.id),$&]"
             }
         }
     ],
 
-    renderTimer: Timer,
-
-    settingsAboutComponent: () => (
-        <About
-            icon={TimerIcon}
-            title="A call timer that knows the call"
-            note={false}
-            steps={[
-                <>Shows how long the call has gone on under Voice Connected: join a call two minutes in and it starts at 2:00.</>,
-                <>A restart does not reset it: it picks up where it was.</>,
-                <>Choose <strong>Your time</strong> to count only your part, or <strong>Both</strong> for the two side by side.</>,
-                <>A server voice channel never says when it started, so there it counts your time.</>
-            ]}
-        />
-    ),
+    time: (channelId: string) => <Time key="vc-call-length" channelId={channelId} />,
 
     start() {
-        const timer: any = plugins.CallTimer;
-        if (!timer) return;
-
-        // Two timers would draw two lines, and Call Timer's patch goes in before this one, so
-        // while it is on this one has nowhere to go. It is switched off for the next start...
-        if (Settings.plugins.CallTimer?.enabled) {
-            if (Settings.plugins.CallTimer.format) settings.store.format = Settings.plugins.CallTimer.format;
-            Settings.plugins.CallTimer.enabled = false;
-        }
-
-        // ...and until then its line is lent this timer: its patch asks it for renderTimer each
-        // time the panel draws.
-        if (timer.started) {
-            original ??= timer.renderTimer;
-            timer.renderTimer = Timer;
-        }
+        running = true;
     },
 
     stop() {
-        const timer: any = plugins.CallTimer;
-        if (timer && original) timer.renderTimer = original;
-        original = null;
+        running = false;
     }
 });

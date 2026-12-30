@@ -6,9 +6,11 @@
 
 import { getUserSetting } from "@api/UserSettings";
 import { Logger } from "@utils/Logger";
-import { findStore } from "@webpack";
-import { showToast, UserStore } from "@webpack/common";
 
+import { answersFor, truly } from "../_shared/answers";
+import { myId } from "../_shared/people";
+import { say } from "../_shared/say";
+import { hasStarted, onceStarted, redraw } from "../_shared/stores";
 import { changes, CustomStatus, lookFor, NOTHING } from "./store";
 
 const logger = new Logger("InspectProfiles");
@@ -23,20 +25,16 @@ const logger = new Logger("InspectProfiles");
  * who has been changed, and left exactly as Discord has it for everybody else.
  */
 
-let Presence: any = null;
-let Profiles: any = null;
-/** Recent activity on a profile: the games somebody played lately, with their streaks */
-let Outbox: any = null;
-let real: Record<string, any> = {};
+const answers = answersFor("InspectProfiles");
+export const { problem } = answers;
+
 let running = false;
 
-export const realActivities = (id: string): any[] => (real.getActivities ?? Presence?.getActivities)?.call(Presence, id) ?? [];
-export const realStatus = (id: string): string => (real.getStatus ?? Presence?.getStatus)?.call(Presence, id) ?? "offline";
-export const realWidgets = (id: string): any[] | undefined => (real.getWidgets ?? Profiles?.getWidgets)?.call(Profiles, id);
-export const realOutbox = (id: string): any => {
-    const store = Outbox ?? findStore("ContentInventoryOutboxStore");
-    return (real.getUserOutbox ?? store?.getUserOutbox)?.call(store, id);
-};
+export const realActivities = (id: string): any[] => truly("PresenceStore", "getActivities", id) ?? [];
+export const realStatus = (id: string): string => truly("PresenceStore", "getStatus", id) ?? "offline";
+export const realWidgets = (id: string): any[] | undefined => truly("UserProfileStore", "getWidgets", id);
+/** Recent activity on a profile: the games somebody played lately, with their streaks */
+export const realOutbox = (id: string): any => truly("ContentInventoryOutboxStore", "getUserOutbox", id);
 
 const emojiOf = (emoji: CustomStatus["emoji"]) =>
     !emoji ? undefined : typeof emoji === "string" ? { name: emoji } : emoji;
@@ -112,7 +110,7 @@ function activitiesFor(id: string, actual: any[]): any[] {
  */
 function matchingEntry(id: string, activity: any) {
     if (activity?.type !== 0) return undefined;
-    const entries: any[] = outboxFor(id, real.getUserOutbox?.call(Outbox, id))?.entries ?? [];
+    const entries: any[] = outboxFor(id, realOutbox(id))?.entries ?? [];
     return entries.find(entry => {
         const extra = entry?.extra;
         if (!extra) return false;
@@ -156,12 +154,11 @@ function statusFor(id: string, actual: string) {
 // ---------------------------------------------------------------- your own custom status
 
 let setting: any = null;
-let realSetting: Record<string, any> = {};
+let realUpdate: any = null;
 
 /** Your custom status as your settings would hold it, when you are wearing one */
 function mySetting(): { active: boolean; value?: any; } {
-    const me = UserStore.getCurrentUser()?.id;
-    const status = me ? lookFor(me)?.customStatus : undefined;
+    const status = lookFor(myId())?.customStatus;
     if (!running || status === undefined) return { active: false };
     if (status === NOTHING) return { active: true, value: undefined };
 
@@ -181,102 +178,58 @@ function patchSetting() {
     }
     if (!setting) return;
 
-    realSetting = { getSetting: setting.getSetting, useSetting: setting.useSetting, updateSetting: setting.updateSetting };
-
-    setting.getSetting = function (...args: any[]) {
-        const mine = mySetting();
-        return mine.active ? mine.value : realSetting.getSetting.apply(this, args);
-    };
-
-    // The real hook is always called, so the number of hooks never changes between renders -
-    // only what is handed back does.
-    setting.useSetting = function (...args: any[]) {
-        const actual = realSetting.useSetting.apply(this, args);
+    // The real one is always asked first, so there are as many hooks in every draw
+    const worn = (actual: any) => {
         const mine = mySetting();
         return mine.active ? mine.value : actual;
     };
+    answers.changeOn(setting, "getSetting", worn);
+    answers.changeOn(setting, "useSetting", worn);
 
     // Discord's own Set Custom Status box shows whatever the setting says - the fake one, while
     // you are wearing it. Saving that box unchanged would make the fake real, so that one save
     // is refused. Anything you actually type there goes through as normal.
+    realUpdate = setting.updateSetting;
     setting.updateSetting = function (next: any, ...rest: any[]) {
         const mine = mySetting();
         const same = mine.active && mine.value && next && (next.text ?? "") === mine.value.text && (next.emojiName ?? "") === mine.value.emojiName;
         if (same) {
-            showToast({ text: "That is your fake status, so it was not set for real. Change it to set a real one", variant: "default" });
+            say("Not saved, that is your fake status", "default");
             return Promise.resolve();
         }
-        return realSetting.updateSetting.call(this, next, ...rest);
+        return realUpdate.call(this, next, ...rest);
     };
-}
-
-function unpatchSetting() {
-    if (setting) Object.assign(setting, realSetting);
-    setting = null;
 }
 
 // ---------------------------------------------------------------- on and off
 
+export const redrawPresence = () => redraw("PresenceStore", "ContentInventoryOutboxStore");
+
 export function startPresence() {
     if (running) return;
-
-    Presence = findStore("PresenceStore");
-    Profiles = findStore("UserProfileStore");
-    Outbox = findStore("ContentInventoryOutboxStore");
-
-    real = {
-        getStatus: Presence?.getStatus,
-        getActivities: Presence?.getActivities,
-        getUnfilteredActivities: Presence?.getUnfilteredActivities,
-        getPrimaryActivity: Presence?.getPrimaryActivity,
-        getWidgets: Profiles?.getWidgets,
-        getUserOutbox: Outbox?.getUserOutbox,
-        isFetchingUserOutbox: Outbox?.isFetchingUserOutbox,
-        getMatchingOutboxEntry: Outbox?.getMatchingOutboxEntry,
-    };
-
-    if (Presence) {
-        Presence.getStatus = function (id: string, ...rest: any[]) { return statusFor(id, real.getStatus.call(this, id, ...rest)); };
-        Presence.getActivities = function (id: string, ...rest: any[]) { return activitiesFor(id, real.getActivities.call(this, id, ...rest)); };
-        if (real.getUnfilteredActivities) {
-            Presence.getUnfilteredActivities = function (id: string, ...rest: any[]) { return activitiesFor(id, real.getUnfilteredActivities.call(this, id, ...rest)); };
-        }
-        if (real.getPrimaryActivity) {
-            Presence.getPrimaryActivity = function (id: string, ...rest: any[]) {
-                const look = lookFor(id);
-                if (!running || look?.activities === undefined) return real.getPrimaryActivity.call(this, id, ...rest);
-                return activitiesFor(id, real.getActivities.call(this, id)).find(a => a?.type !== 4) ?? null;
-            };
-        }
-    }
-
-    if (Profiles && real.getWidgets) {
-        Profiles.getWidgets = function (id: string, ...rest: any[]) {
-            const look = lookFor(id);
-            return running && look?.widgets !== undefined ? look.widgets : real.getWidgets.call(this, id, ...rest);
-        };
-    }
-
-    if (Outbox && real.getUserOutbox) {
-        Outbox.getUserOutbox = function (id: string, ...rest: any[]) { return outboxFor(id, real.getUserOutbox.call(this, id, ...rest)); };
-        if (real.getMatchingOutboxEntry) {
-            Outbox.getMatchingOutboxEntry = function (query: any, ...rest: any[]) {
-                const id = query?.userId;
-                return running && id && lookFor(id)?.recentActivity !== undefined
-                    ? matchingEntry(id, query.activity)
-                    : real.getMatchingOutboxEntry.call(this, query, ...rest);
-            };
-        }
-        // a worn list is already here, so the tab never waits on a fetch to show it
-        if (real.isFetchingUserOutbox) {
-            Outbox.isFetchingUserOutbox = function (id: string, ...rest: any[]) {
-                return running && lookFor(id)?.recentActivity !== undefined ? false : real.isFetchingUserOutbox.call(this, id, ...rest);
-            };
-        }
-    }
-
-    patchSetting();
     running = true;
+
+    const { change } = answers;
+    change("PresenceStore", "getStatus", (actual, id) => statusFor(id, actual));
+    change("PresenceStore", "getActivities", (actual, id) => activitiesFor(id, actual));
+    change("PresenceStore", "getUnfilteredActivities", (actual, id) => activitiesFor(id, actual));
+    change("PresenceStore", "getPrimaryActivity", (actual, id) => lookFor(id)?.activities === undefined
+        ? actual
+        : activitiesFor(id, realActivities(id)).find(a => a?.type !== 4) ?? null);
+
+    change("UserProfileStore", "getWidgets", (actual, id) => lookFor(id)?.widgets ?? actual);
+
+    change("ContentInventoryOutboxStore", "getUserOutbox", (actual, id) => outboxFor(id, actual));
+    change("ContentInventoryOutboxStore", "getMatchingOutboxEntry", (actual, query) => lookFor(query?.userId)?.recentActivity === undefined
+        ? actual
+        : matchingEntry(query.userId, query.activity));
+    // A worn list is already here, so the tab never waits for one to show it
+    change("ContentInventoryOutboxStore", "isFetchingUserOutbox", (actual, id) => lookFor(id)?.recentActivity === undefined && actual);
+
+    // Vencord finds the setting once Discord has started
+    if (hasStarted()) patchSetting();
+    else onceStarted(() => running && !setting && patchSetting());
+
     redrawPresence();
 }
 
@@ -284,19 +237,11 @@ export function stopPresence() {
     if (!running) return;
     running = false;
 
-    if (Presence) for (const key of ["getStatus", "getActivities", "getUnfilteredActivities", "getPrimaryActivity"]) if (real[key]) Presence[key] = real[key];
-    if (Profiles && real.getWidgets) Profiles.getWidgets = real.getWidgets;
-    if (Outbox) for (const key of ["getUserOutbox", "isFetchingUserOutbox", "getMatchingOutboxEntry"]) if (real[key]) Outbox[key] = real[key];
-    unpatchSetting();
+    answers.giveBack();
+    if (setting) setting.updateSetting = realUpdate;
+    setting = null;
 
     lists.clear();
     outboxes.clear();
     redrawPresence();
-}
-
-export function redrawPresence() {
-    try {
-        Presence?.emitChange?.();
-        Outbox?.emitChange?.();
-    } catch { /* nothing showing */ }
 }

@@ -1,49 +1,17 @@
 # Fake Calls
 
-Add a call to any DM: who rang, when, how long it lasted, and whether you picked up.
+Add a call to a DM, for you only.
 
 > [!NOTE]
-> Nothing is sent to Discord and nobody is rung. The call exists in your client and nowhere
-> else.
+> Nobody is called and nothing is sent to Discord.
 
-## Using it
-
-**In a DM** — right-click any message → **Add Fake Call**, or right-click the conversation
-or the person → **Add Fake Call**.
-
-Then choose:
-
-| | |
+| To do this | Do this |
 | --- | --- |
-| **Started by** | Them or you — whether it reads as a call you made or one you were given |
-| **Started** | The date and time. Like any message, that is also where it sits in the conversation |
-| **Lasted** | In minutes, with chips for the usual lengths |
-| **Missed call** | You were not on it, so it reads as one you missed |
-| **Still going** | No end, so the timer counts up and the call looks live |
+| Add one | Right-click a message, a DM or a person → **Fake Options** → **Add Fake Call** |
+| Change or remove one | Right-click it → **Fake Options** |
+| See all of them | **Reqord Settings** → **Messages** → **Fake calls** |
 
-**Taking one back** — right-click the call → **Remove Fake Call**. To clear a whole
-conversation, right-click it → **Remove ... Fake Calls**.
+You choose who started it, when, how long it lasted, and whether it ended, was missed or is still going.
+Join on one that is still going does nothing.
 
-> [!TIP]
-> There is no "duration" to set and none is stored. Discord works the length out from when
-> the call started and ended, which is why the line under it says "lasted 5 minutes" in your
-> language without this plugin writing a word of it.
-
-## Settings
-
-| Setting | What it does |
-| --- | --- |
-| **Show on messages** | **Add Fake Call** when you right-click a message in a DM |
-| **Show on conversations** | **Add Fake Call** when you right-click a DM or a person |
-| **Keep after restart** | Off means they last until you close Discord |
-| **Your fake calls** | How many there are, and **Remove All** |
-
-## Is this safe?
-
-Yes. A call in your history is a message of a particular kind, and this builds one the way
-Discord builds the ones it receives. Nothing is sent and nobody else sees it.
-
-## Syncing
-
-Install **[Sync](../cloudSync)** and the calls you add can follow you to your phone, and
-back.
+[Sync](../cloudSync) can carry this to your phone and back.

@@ -11,26 +11,28 @@ Custom plugins for [Vencord](https://vencord.dev).
 
 | Plugin | What it does |
 | --- | --- |
-| **[Inspect&nbsp;Messages](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/inspectMessages)** | Change what a message says and when it was sent, on your screen only. |
-| **[Inspect&nbsp;Profiles](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/inspectProfiles)** | Change how any profile looks to you, or steal a whole profile and wear it. |
-| **[Hide&nbsp;Messages](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/hideMessages)** | Hide messages, or a whole chat's history, from your own Discord. Nothing is deleted and the other person still sees everything. |
-| **[Hide&nbsp;DMs](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/hideDMs)** | Take a conversation out of your DM list. Nothing is closed on Discord and the messages are all still there. |
-| **[Hide&nbsp;Friends](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/hideFriends)** | Hide friends from your friends list, one at a time or all at once, and hide friend requests without answering them. |
-| **[Hide&nbsp;Servers](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/hideServers)** | Take a server off your server list, or a channel off a server's channel list. You stay in every one. |
-| **[Fake&nbsp;Messages](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeMessages)** | Put a message in a conversation that nobody sent. Choose who it came from, what it says and when. |
-| **[Fake&nbsp;Friends](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeFriends)** | Fake a friend, a friend request either way, or a block. Accept, Decline and Unblock on anything fake never reach Discord. |
-| **[Fake&nbsp;Calls](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeCalls)** | Add a call to any DM: who rang, when, how long it lasted, and whether you picked up. |
-| **[Fake&nbsp;Time](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeTime)** | Move a conversation, or part of one, to another time. The messages move together, fake messages and calls included. |
-| **[Fake&nbsp;Notifications](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeNotifications)** | Choose what the badges say: friend requests and message requests. |
-| **[Fake&nbsp;Mod](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeMod)** | Menu entries that look like moderator tools: review, flag, suspend, disable. None of them do anything. |
-| **[Plugin&nbsp;Hub](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/pluginHub)** | Adds **Reqord Settings** to Discord's settings: every plugin here in one place, and Screen Share Protection. |
-| **[Bookmarks](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/bookmarks)** | Bookmark anyone's profile and find them again in a Bookmarked tab on the Friends page, even after closing their DM. |
-| **[Cloud&nbsp;Sync](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/cloudSync)** | Sync everything these plugins hold between this computer and your phone with one private code. Nothing syncs until you press a button. |
-| **[Quick&nbsp;Restart](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/quickRestart)** | Ctrl+R restarts Discord about five times faster. |
-| **[Performance](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/performance)** | Fixes the places Discord gets slow or stuck - like chats sitting on their loading placeholder when you scroll up through blocked messages. |
-| **[Call&nbsp;Length](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/callLength)** | A call timer that counts the whole call, not just your part, and keeps counting through restarts. |
+| **[Inspect&nbsp;Messages](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/inspectMessages)** | Change what a message says and when it was sent |
+| **[Inspect&nbsp;Profiles](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/inspectProfiles)** | Change how a profile looks, or steal someone's |
+| **[Hide&nbsp;Messages](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/hideMessages)** | Hide messages, whole chats and words |
+| **[Hide&nbsp;DMs](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/hideDMs)** | Hide DMs from your DM list |
+| **[Hide&nbsp;Friends](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/hideFriends)** | Hide friends and friend requests |
+| **[Hide&nbsp;Servers](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/hideServers)** | Hide servers and channels |
+| **[Hide&nbsp;Call](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/hideCall)** | Hide the call you are in |
+| **[Fake&nbsp;Messages](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeMessages)** | Add messages nobody sent |
+| **[Fake&nbsp;Friends](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeFriends)** | Add fake friends, requests and blocks |
+| **[Fake&nbsp;Calls](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeCalls)** | Add calls to a DM |
+| **[Fake&nbsp;Time](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeTime)** | Move a chat, or part of one, to another time |
+| **[Fake&nbsp;Notifications](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeNotifications)** | Set the numbers on your request badges |
+| **[Fake&nbsp;Mod](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/fakeMod)** | Moderator options that only look real |
+| **[Plugin&nbsp;Hub](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/pluginHub)** | All plugins in one place, and Screen Share Protection |
+| **[Bookmarks](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/bookmarks)** | Save people and find them again on the Friends page |
+| **[Quiet&nbsp;DMs](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/quietDMs)** | Open DMs from the Friends page without leaving it |
+| **[Call&nbsp;Length](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/callLength)** | Shows how long a call has been going, also after a restart |
+| **[Quick&nbsp;Restart](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/quickRestart)** | Ctrl+R restarts Discord about five times faster |
+| **[Performance](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/performance)** | Keeps chats loading past blocked messages |
+| **[Sync](https://github.com/reqonpublishes/vencord-custom-plugins/tree/main/plugins/cloudSync)** | Sync these plugins with your phone |
 
-Click a plugin for how to use it and what its settings do.
+Click a plugin for how to use it.
 
 ## Install — Windows
 
@@ -43,8 +45,8 @@ and click the download button — the **⤓** at the top right of the file.
 **Settings → Reqord Settings** has all of them in one place. Inspect, Hide and the
 tools start on. **The Fake plugins start off**: switch on the ones you want there, with no reload.
 
-Right-click options always show, and the buttons above a message show while you hold
-<kbd>Ctrl</kbd>. Both can be changed on that page.
+Buttons above a message show while you hold <kbd>Ctrl</kbd>. Change that under **Reqord Settings →
+Settings**.
 
 If you had these plugins before, the ones you had off stay off. Turn on **PluginHub** in
 **Settings → Vencord → Plugins** to get that page.
@@ -173,22 +175,14 @@ Some features need something from Discord, and ask for it the way its app does:
 
 | When | What is asked for |
 | --- | --- |
-| You unhide messages, or move a chat's time | The chat you have open, again |
 | A chat's loading is stuck on blocked messages (Performance) | The next older messages, as if you had scrolled |
 | You steal a profile, or Discord starts while you wear one | That profile and its recent activity |
 | You open Collectibles in Inspect Profiles | The shop and its pictures |
-| You press Message (Bookmarks and Quiet DMs) | To open that DM |
+| You press Message (Quiet DMs) | To open that DM |
 | You add someone to Fake Friends by user ID | Who that ID belongs to, also when Discord starts |
 | You restart with Quick Restart | A new connection, as on launch |
-| You are in a call (Call Length) | When the call began |
 
-Two more can be noticed, so they are **off unless you turn them on**:
-
-- **Fill search pages** (Hide Messages) sends extra searches, sometimes dozens for one page.
-- **Leave the call when you switch while sharing** (Inspect Profiles) really leaves it, and
-  everyone in the call sees that.
-
-[Cloud Sync](plugins/cloudSync) does not use Discord. When you press its buttons, it sends what
+[Sync](plugins/cloudSync) does not use Discord. When you press its buttons, it sends what
 you chose to sync to its own server, under your code.
 
 ## If something goes wrong
