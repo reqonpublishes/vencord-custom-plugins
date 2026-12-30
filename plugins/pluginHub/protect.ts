@@ -102,7 +102,7 @@ export function check() {
     } else {
         const mine = raised ?? [];
         raised = null;
-        shareOver();
+        askHideNew();
         lookNormal();
 
         // Only the ones still meant to be off. Anything switched on by hand during the
@@ -184,23 +184,7 @@ function spread(names: string[], on: boolean) {
 
 /** Ask the hide plugins to keep what turns up out of sight until the share is over, or not to */
 function askHideNew() {
-    const hideNew = isProtecting() && opt().hideNewWhileSharing === true;
-    askOfShare({ hideNew });
-
-    // for the ones that still look here
-    (window as any).vcShareHideNew = hideNew;
-}
-
-/**
- * The share is over: stop asking for new things to be hidden, and tell the hide plugins that
- * stay on to show what the share hid. The ones that go off hand it back as they stop.
- */
-function shareOver() {
-    askHideNew();
-
-    try {
-        window.dispatchEvent(new CustomEvent("vc-share-ended"));
-    } catch { /* they hand it back when they next stop */ }
+    askOfShare({ hideNew: isProtecting() && opt().hideNewWhileSharing === true });
 }
 
 /** Whether this page is taken out of the settings sidebar right now */
@@ -288,7 +272,7 @@ export function stopProtection() {
         const mine = raised;
         raised = null;
 
-        shareOver();
+        askHideNew();
 
         const off: string[] = opt().off ?? [];
         release(mine.filter(name => off.includes(name)), true);

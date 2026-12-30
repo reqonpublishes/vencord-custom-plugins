@@ -1,51 +1,56 @@
 # Fake Friends
 
-Fake a friend, a friend request either way, or a block — in your own Discord only. Off until
-you switch it on.
+Add friends, friend requests and blocks that are not real, for you only. Off until you switch it on.
 
 > [!NOTE]
-> Nothing is sent to Discord and nobody is told. The fakes look exactly like the real thing on
-> your screen: a fake friend is in your friends list, a fake request is in Pending with the
-> badge, and a fake block collapses their messages.
+> Nothing is sent to Discord and nobody is told.
 
 ## Using it
 
-Right-click someone → **Fake**:
-
-| Entry | What it does |
+| To do this | Do this |
 | --- | --- |
-| **Fake Friend** | They show as your friend |
-| **Fake Incoming Request** | A friend request from them appears in Pending |
-| **Fake Outgoing Request** | A request from you to them appears in Pending |
-| **Fake Block** | They show as blocked — their messages collapse — without being blocked |
+| Fake someone | Right-click them, open **Fake Options** and choose what they should be |
+| Fake someone you share nothing with | **Add by user ID** in the plugin's settings |
+| Take it back | Right-click them and choose **Remove Fake Friend**, or click **Remove** in the plugin's settings |
 
-Someone is only ever one of these at a time: picking another replaces the first. Once they
-are faked, the menu offers the one way back.
+| Entry | What you see |
+| --- | --- |
+| **Fake Friend** | They are in your friends list |
+| **Fake Incoming Request** | A request from them in **Pending**, with the badge |
+| **Fake Outgoing Request** | A request from you in **Pending** |
+| **Fake Block** | They are blocked and their messages are folded away |
 
-**Someone you share nothing with** — **Settings → Vencord → Plugins → FakeFriends** → type
-their user ID, pick what they should be, and press **Add**. Discord is asked who the ID
-belongs to, so they show with their real name and picture.
+Someone is only ever one of these at a time. Choosing another replaces the first.
 
-## The buttons on anything fake are safe
+## The buttons on anything fake
 
-A fake request has real Accept and Decline buttons, and pressing them must never reach
-Discord — accepting a request nobody sent would send them a real one. So they are answered on
-your computer instead: accepting makes them a fake friend, declining takes the request away.
-Removing a fake friend and unblocking a fake block work the same way.
+**Accept**, **Decline**, **Cancel**, **Remove Friend**, **Unblock** and a new nickname are answered on
+your computer and never reach Discord. Accepting a fake request makes them a fake friend. If those
+buttons ever cannot be caught, nothing fake is shown.
+
+**Block** and **Ignore** on someone fake are real. They do block or ignore that person.
 
 ## Settings
 
 | Setting | What it does |
 | --- | --- |
-| **Show in the people menu** | The **Fake** entries when you right-click someone |
-| **Keep after restart** | Off means every fake is gone next time you open Discord |
-| **Faked** | Add someone by ID, the list of everyone faked, and **Remove All** |
+| **Show in menus** | Which right-click menus have **Fake Options** |
+| **Keep after restart** | Off: everything fake is gone the next time Discord starts |
+| **Faked** | Add someone by ID, and everyone faked, with **Remove** |
+
+## How it works
+
+Discord is never given anything made up. The plugin only changes what Discord's own lists are told
+when they ask who your friends are, so switching it off shows everybody as they are.
+
+When something real happens with someone you faked, such as a real request, the real thing takes the
+place of the fake.
 
 ## Works with Hide Friends
 
-A hidden friend can still be faked: a fake request from them shows in Pending while the
-friendship stays hidden. Accepting it just shows the real friendship again.
+A hidden friend can be faked as well. Accepting a fake request from them brings the real friendship
+back.
 
 ## Syncing
 
-Install **[Cloud Sync](../cloudSync)** and your fakes follow you to your phone, and back.
+Install **[Sync](../cloudSync)** and your fakes can follow you to your phone, and back.

@@ -12,8 +12,8 @@ node tools/check/patches.mjs "$env:TEMP\discord-scripts"
 
 | Check | What it catches |
 | --- | --- |
-| `plugins.test.mjs` | Saved data being lost, a sync erasing things, and fake friend buttons reaching Discord. |
-| `dms.test.mjs`, `servers.test.mjs` | Something hidden showing up, something not hidden going missing, and Show Hidden not showing everything. |
+| `plugins.test.mjs` | Saved data being lost, and a sync erasing things. |
+| `dms.test.mjs`, `servers.test.mjs`, `friends.test.mjs` | Something hidden showing up, something not hidden going missing, Show Hidden not showing everything, and the buttons on fake friends reaching Discord. |
 | `shared.test.mjs` | The parts every plugin uses: changing what Discord is told and giving it back. |
 | `patches.mjs` | A patch that no longer fits Discord, and a Discord change that would get round what keeps fakes from reaching it. Also anything the plugins ask of Discord that is no longer there. |
 

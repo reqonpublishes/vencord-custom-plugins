@@ -5,38 +5,27 @@
  */
 
 import { Button } from "@components/Button";
-import { useForceUpdater } from "@utils/react";
+import { RelationshipStore, useStateFromStores } from "@webpack/common";
 
 import { askFirst } from "../_shared/ask";
-import { clearAll, counts, dismissRequest, hideAllFriends, hideFriend, infoOf, listed, restoreRequest, showAllFriends, showFriend } from "../_shared/friends";
+import { FRIEND, INCOMING } from "../_shared/friends/people";
 import { EyeIcon, EyeOffIcon, PersonOffIcon } from "../_shared/icons";
 import { cl, Empty, IconButton, Panel, Row, Rows } from "../_shared/ui";
-import { done } from "../_shared/undo";
+import { remember } from "../_shared/undo";
+import { friends, hiddenRequests, hideAll, infoOf, unhide, unhideAll } from "./store";
 
-function Group({ title, rows, run, onChange }: {
-    title: string;
-    rows: [string, string][];
-    run(id: string): void;
-    onChange(): void;
-}) {
-    if (!rows.length) return null;
+function Group({ title, ids, type }: { title: string; ids: string[]; type: number; }) {
+    if (!ids.length) return null;
 
     return (
         <>
-            <div className={cl("group-title")}>{title} &mdash; {rows.length}</div>
-            <Rows>{rows.map(([id, stored]) => {
-                const info = infoOf(id, stored);
+            <div className={cl("group-title")}>{title} &mdash; {ids.length}</div>
+            <Rows>{ids.map(id => {
+                const info = infoOf(id, type);
 
                 return (
                     <Row key={id} image={info.image} name={info.name} detail={info.detail}>
-                        <Button
-                            size="small"
-                            variant="secondary"
-                            onClick={() => {
-                                run(id);
-                                onChange();
-                            }}
-                        >
+                        <Button size="small" variant="secondary" onClick={() => remember("Unhide", unhide(id))}>
                             Unhide
                         </Button>
                     </Row>
@@ -47,16 +36,15 @@ function Group({ title, rows, run, onChange }: {
 }
 
 /**
- * Everybody hidden, and the way back for each.
+ * Everybody hidden, each with a way back.
  *
- * The list is the way back because the usual one is gone: somebody shown as not added is not
- * in your friends list to be right-clicked.
+ * The usual way is gone: somebody who shows as not added is not in your friends list to be
+ * right-clicked.
  */
 export function HiddenList() {
-    const update = useForceUpdater();
-    const all = listed();
-    const n = counts();
-    const any = n.hidden + n.dismissed;
+    // Told of every change there: somebody hidden from a menu, or a new request that came in
+    const [people, requests] = useStateFromStores([RelationshipStore], () => [friends(), hiddenRequests()], [], (a, b) => a.join("/") === b.join("/"));
+    const any = people.length + requests.length;
 
     return (
         <Panel
@@ -64,14 +52,7 @@ export function HiddenList() {
             count={any}
             actions={
                 <>
-                    <IconButton
-                        icon={EyeOffIcon}
-                        variant="secondary"
-                        onClick={() => {
-                            hideAllFriends();
-                            update();
-                        }}
-                    >
+                    <IconButton icon={EyeOffIcon} variant="secondary" onClick={() => remember("Hide All", hideAll())}>
                         Hide All
                     </IconButton>
                     {!!any && (
@@ -82,11 +63,7 @@ export function HiddenList() {
                                 title: "Unhide everyone?",
                                 text: "Every friend and request comes back, and the list of who was hidden is gone for good.",
                                 confirm: "Unhide All",
-                                run: () => {
-                                    showAllFriends();
-                                    clearAll("hide");
-                                    update();
-                                }
+                                run: unhideAll
                             })}
                         >
                             Unhide All
@@ -105,8 +82,8 @@ export function HiddenList() {
 
             {!!any && (
                 <div className={cl("rows")}>
-                    <Group title="Friends" rows={all.hidden} run={id => done("Unhide Friend", () => showFriend(id), () => hideFriend(id))} onChange={update} />
-                    <Group title="Friend requests" rows={all.dismissed} run={id => done("Unhide Friend Request", () => restoreRequest(id), () => dismissRequest(id))} onChange={update} />
+                    <Group title="Friends" ids={people} type={FRIEND} />
+                    <Group title="Friend requests" ids={requests} type={INCOMING} />
                 </div>
             )}
         </Panel>

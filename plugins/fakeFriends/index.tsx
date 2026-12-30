@@ -6,40 +6,20 @@
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { isPluginEnabled } from "@api/PluginManager";
-import definePlugin from "@utils/types";
+import definePlugin, { StartAt } from "@utils/types";
 import { User } from "@vencord/discord-types";
-import { FluxDispatcher, Menu, UserStore } from "@webpack/common";
+import { Menu, UserStore } from "@webpack/common";
 
-import {
-    attach,
-    BLOCKED,
-    counts,
-    detach,
-    Fake,
-    fakeAs,
-    fakeOf,
-    FRIEND,
-    invalidate,
-    isHidden,
-    isLoaded,
-    load,
-    PENDING_INCOMING,
-    PENDING_OUTGOING,
-    problem,
-    realType,
-    reapply,
-    release,
-    searchPatch,
-    unfake
-} from "../_shared/friends";
+import { searchPatch } from "../_shared/friends/search";
 import { BlockIcon, IconComponent, MailIcon, PersonAddIcon, PersonRemoveIcon, SendIcon } from "../_shared/icons";
 import { place } from "../_shared/menu";
 import { About } from "../_shared/ui";
-import { done } from "../_shared/undo";
+import { remember } from "../_shared/undo";
 import { settings } from "./settings";
+import { Fake, fakeAs, fakeOf, listed, load, problem, reload, start, stop, unfake, wouldShow } from "./store";
 
 /** Each kind of fake, what it is called, and where it sits in the menu */
-export const KINDS: { fake: Fake; add: string; remove: string; icon: IconComponent; rank: number; }[] = [
+const KINDS: { fake: Fake; add: string; remove: string; icon: IconComponent; rank: number; }[] = [
     { fake: "friended", add: "Fake Friend", remove: "Remove Fake Friend", icon: PersonAddIcon, rank: 35 },
     { fake: "incoming", add: "Fake Incoming Request", remove: "Remove Fake Request", icon: MailIcon, rank: 36 },
     { fake: "pending", add: "Fake Outgoing Request", remove: "Remove Fake Request", icon: SendIcon, rank: 37 },
@@ -47,71 +27,36 @@ export const KINDS: { fake: Fake; add: string; remove: string; icon: IconCompone
 ];
 
 /** One entry, with its icon on both sides of the label the way Discord draws its own */
-const item = (id: string, label: string, Icon: IconComponent, action: () => void) => (
+const item = (id: string, label: string, Icon: IconComponent, action: () => () => void) => (
     <Menu.MenuItem
         id={"vc-cff-" + id}
         key={id}
         label={label}
         icon={Icon}
         leadingAccessory={{ type: "icon", icon: Icon }}
-        action={action}
+        action={() => remember(label, action())}
     />
 );
 
-/**
- * Whether a fake would show anything, given what they really are. A request to somebody who
- * is really a friend is nothing anybody would see - unless Hide Friends is hiding them.
- */
-function offered(fake: Fake, id: string): boolean {
-    const type = realType(id);
-    const friend = type === FRIEND && !isHidden(id);
-
-    switch (fake) {
-        case "friended": return type !== FRIEND;
-        case "incoming": return !friend && type !== PENDING_INCOMING;
-        case "pending": return !friend && type !== PENDING_OUTGOING;
-        case "blocked": return type !== BLOCKED;
-    }
-}
-
-/**
- * Somebody faked shows the one way back. Anybody else shows what can be faked about them.
- * A person is only ever one fake at a time, so picking another replaces the first.
- */
-const userCtx = (shown: () => boolean): NavContextMenuPatchCallback => (children, { user }: { user?: User; }) => {
-    if (!user || !shown()) return;
+/** Somebody faked shows the one way back. Anybody else shows what can be faked about them */
+const userCtx = (wanted: () => boolean): NavContextMenuPatchCallback => (children, { user }: { user?: User; }) => {
+    if (!user || !wanted() || user.id === UserStore.getCurrentUser()?.id) return;
 
     const { id } = user;
-    if (id === UserStore.getCurrentUser()?.id) return;
+    const now = KINDS.find(kind => kind.fake === fakeOf(id));
+    if (now) return place(children, now.rank, item("remove", now.remove, PersonRemoveIcon, () => unfake(id)));
 
-    const now = fakeOf(id);
-    if (now) {
-        const kind = KINDS.find(one => one.fake === now)!;
-        place(children, kind.rank, item("remove", kind.remove, PersonRemoveIcon, () => done(kind.remove, () => unfake(id), () => fakeAs(id, now))));
-        return;
-    }
-
-    for (const kind of KINDS) {
-        if (offered(kind.fake, id)) place(children, kind.rank, item(kind.fake, kind.add, kind.icon, () => done(kind.add, () => fakeAs(id, kind.fake), () => unfake(id))));
+    for (const { fake, add, icon, rank } of KINDS) {
+        if (wouldShow(id, fake)) place(children, rank, item(fake, add, icon, () => fakeAs(id, fake)));
     }
 };
 
-/** The saying-again booked by a reconnect, so switching off can call it off */
-let connectTimer: ReturnType<typeof setTimeout> | null = null;
+const inProfiles = userCtx(() => settings.store.profileMenu);
 
-/** Discord rebuilds its relationships on every reconnect, so everything is said again - outside the dispatch it rides on */
-const afterConnect = () => {
-    if (connectTimer) clearTimeout(connectTimer);
-    connectTimer = setTimeout(() => {
-        connectTimer = null;
-        if (alive) reapply("fake");
-    }, 0);
-};
+// Read while Discord is still loading, whether the plugin is on or not: the settings page lists them
+setTimeout(() => void load(), 0);
 
-let alive = false;
-let runs = 0;
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const plural = (n: number, word: string) => n ? `${n} ${word}${n === 1 ? "" : "s"}` : "";
 
 export default definePlugin({
     name: "FakeFriends",
@@ -119,70 +64,50 @@ export default definePlugin({
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
 
+    // Before Discord connects, so everybody faked is there from the start
+    startAt: StartAt.Init,
+
     settings,
 
-    // Hide Friends carries the same patch; only one of them puts it in
+    // Hide Friends has the same patch, and only one of them puts it in
     patches: [searchPatch(() => !isPluginEnabled("HideFriends"))],
 
+    /** Everything but search works without the patch, so switching on never waits for a reload */
+    patchesLive: () => true,
+
     /** What is wrong right now, for Reqord Settings. Empty when nothing is */
-    hubProblem: () => problem("fake"),
+    hubProblem: problem,
 
     /** One line for Reqord Settings: how much is faked */
-    hubSummary() {
-        const n = counts();
-        return [
-            n.friended && plural(n.friended, "friend"),
-            (n.incoming + n.pending) && plural(n.incoming + n.pending, "request"),
-            n.blocked && plural(n.blocked, "block")
-        ].filter(Boolean).join(", ");
-    },
+    hubSummary: () => [
+        plural(listed("friended").length, "friend"),
+        plural(listed("incoming").length + listed("pending").length, "request"),
+        plural(listed("blocked").length, "block")
+    ].filter(Boolean).join(", "),
 
     settingsAboutComponent: () => (
         <About
             icon={PersonAddIcon}
             title="Fake friends, requests and blocks"
             steps={[
-                <>Right-click someone and open <strong>Fake</strong>: make them a friend, send yourself a request from them, show a request to them, or block them.</>,
-                <>Or add someone by their user ID below, even if you share nothing with them.</>,
-                <>Accept, Decline and Unblock on anything fake stay on this computer and never reach Discord.</>
+                <>Right-click someone and open <strong>Fake Options</strong>.</>,
+                <>Make them a friend, a request to or from you, or blocked.</>,
+                <>To add someone you share nothing with, use their user ID below.</>,
+                <>Accept, Decline, Remove and Unblock on anything fake never reach Discord.</>
             ]}
         />
     ),
 
     contextMenus: {
-        "user-context": userCtx(() => settings.store.userMenu !== false),
+        "user-context": userCtx(() => settings.store.userMenu),
         // the ... menu on a profile, which hands over a person the same way
-        "user-profile-actions": userCtx(() => settings.store.profileMenu !== false),
-        "user-profile-overflow-menu": userCtx(() => settings.store.profileMenu !== false)
+        "user-profile-actions": inProfiles,
+        "user-profile-overflow-menu": inProfiles
     },
 
-    /** Told by Cloud Sync that the saved copy was replaced, so the next start reads it again */
-    dataChanged() {
-        release("fake");
-        invalidate("fake");
-    },
+    /** Told by Cloud Sync that the saved copy was replaced */
+    dataChanged: reload,
 
-    async start() {
-        alive = true;
-        const mine = ++runs;
-
-        if (!isLoaded("fake")) {
-            await load("fake");
-            if (mine !== runs) return;
-        }
-
-        attach("fake");
-        FluxDispatcher.subscribe("CONNECTION_OPEN", afterConnect);
-    },
-
-    stop() {
-        alive = false;
-        runs++;
-        if (connectTimer) clearTimeout(connectTimer);
-        connectTimer = null;
-        FluxDispatcher.unsubscribe("CONNECTION_OPEN", afterConnect);
-
-        // Everybody back as they really are, still on the lists for next time
-        detach("fake");
-    }
+    start,
+    stop
 });

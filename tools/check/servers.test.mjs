@@ -51,12 +51,8 @@ async function open({ disk = fakeDisk(), hidden = [], channels = [], options = {
     const ticks = [];
     const store = { persist: true, switcher: true, guildMenu: true, channelMenu: true, ...options };
 
-    const { Store } = discord.modules["@webpack/common"].Flux;
-    class Profiles extends Store {
-        mutual = [{ guild: { id: "1" } }, { guild: { id: "2" } }];
-        getMutualGuilds() { return this.mutual; }
-    }
-    const profiles = new Profiles("UserProfileStore");
+    const profiles = discord.stores.UserProfileStore;
+    profiles.guilds = [{ guild: { id: "1" } }, { guild: { id: "2" } }];
 
     const [{ default: plugin }, servers] = await loadTogether(["hideServers/index.tsx", "hideServers/store.ts"], {
         modules: {
@@ -126,7 +122,7 @@ test("Show Hidden shows hidden servers everywhere, and Hide Again puts them away
     assert.equal(profiles.getMutualGuilds().length, 1);
     assert.equal(found(), 1);
     plugin.stop();
-    assert.equal(profiles.getMutualGuilds(), profiles.mutual);
+    assert.equal(profiles.getMutualGuilds(), profiles.guilds);
 });
 
 test("a server you join is never hidden by itself, and one a share hid before comes back", async () => {

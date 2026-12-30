@@ -5,7 +5,7 @@
  */
 
 import { Logger } from "@utils/Logger";
-import { filters, waitFor } from "@webpack";
+import { filters, onceReady, waitFor } from "@webpack";
 import { Flux, FluxDispatcher } from "@webpack/common";
 
 /**
@@ -35,17 +35,26 @@ interface Held {
     release(): void;
 }
 
-/** What is changed right now, by the store it is changed on and the name of what is asked */
-const held = new WeakMap<object, Map<string, Held>>();
+interface On {
+    /** What is changed on it right now, by the name of what is asked */
+    all: Map<string, Held>;
+    /**
+     * Above 0 while it works out a real answer. A store asks itself for other answers on the way,
+     * and keeps some of what it works out, so nothing on it is changed until it is done.
+     */
+    honest: number;
+}
+
+const held = new WeakMap<object, On>();
 
 const has = (on: object, key: string) => Object.prototype.hasOwnProperty.call(on, key);
 
 /** Put ours in front of one answer. Null when there is no such thing to ask */
 function hold(on: any, method: string): Held | null {
-    const all = held.get(on) ?? held.set(on, new Map()).get(on)!;
+    const here = held.get(on) ?? held.set(on, { all: new Map(), honest: 0 }).get(on)!;
 
     // Still there from before - unless whoever put theirs over ours took both off
-    const before = all.get(method);
+    const before = here.all.get(method);
     if (before && has(on, method)) return before;
 
     if (typeof on[method] !== "function") return null;
@@ -59,7 +68,15 @@ function hold(on: any, method: string): Held | null {
             return (theirs ? theirs.value : Object.getPrototypeOf(on)[method]).apply(this, asked);
         },
         ours(...asked) {
-            let answer = entry.real.apply(this, asked);
+            if (here.honest) return entry.real.apply(this, asked);
+
+            let answer: any;
+            here.honest++;
+            try {
+                answer = entry.real.apply(this, asked);
+            } finally {
+                here.honest--;
+            }
 
             for (const one of entry.changes) {
                 try {
@@ -80,16 +97,20 @@ function hold(on: any, method: string): Held | null {
 
             if (theirs) Object.defineProperty(on, method, theirs);
             else delete on[method];
-            all.delete(method);
+            here.all.delete(method);
         }
     };
 
     on[method] = entry.ours;
-    all.set(method, entry);
+    here.all.set(method, entry);
     return entry;
 }
 
 const found = new Map<string, any>();
+
+/** Whether Discord has started. Before that its stores can only be waited for, not looked for */
+let started = false;
+void Promise.resolve(onceReady).then(() => void (started = true));
 
 /**
  * One of Discord's stores, by its name. The real one: put on a lazy stand-in, a change would stay
@@ -97,6 +118,8 @@ const found = new Map<string, any>();
  */
 export function storeNamed(name: string): any {
     if (!found.has(name)) {
+        if (!started) return null;
+
         const store = (Flux as any).Store?.getAll?.().find((one: any) => one.getName() === name);
         if (!store) return null;
         found.set(name, store);
@@ -105,19 +128,44 @@ export function storeNamed(name: string): any {
     return found.get(name);
 }
 
-/** Some of Discord's stores are not made until they are first needed */
-function whenStore(name: string, run: (store: any) => void) {
+const waiting = new Map<string, ((store: any) => void)[]>();
+
+/** Run something with one of Discord's stores: now, or once it is made. Some are not until first needed */
+export function whenStore(name: string, run: (store: any) => void) {
     const store = storeNamed(name);
-    if (store) run(store);
-    else waitFor(filters.byStoreName(name), run);
+    if (store) return run(store);
+
+    // Waited for once, however many want it: what is waited for is looked for in all of Discord's code
+    const others = waiting.get(name);
+    if (others) return void others.push(run);
+    waiting.set(name, [run]);
+
+    waitFor(filters.byStoreName(name), made => {
+        found.set(name, made);
+        const all = waiting.get(name) ?? [];
+        waiting.delete(name);
+        for (const one of all) one(made);
+    });
 }
 
-/** What a store answers with nothing changed */
+/** What a store answers with nothing on it changed */
 export function truly(store: string, method: string, ...asked: any[]): any {
     const on = storeNamed(store);
-    const entry = on && held.get(on)?.get(method);
+    const here = on && held.get(on);
+    if (!here) return on?.[method]?.(...asked);
 
-    return entry ? entry.real.apply(on, asked) : on?.[method]?.(...asked);
+    here.honest++;
+    try {
+        return on[method]?.(...asked);
+    } finally {
+        here.honest--;
+    }
+}
+
+/** What a store works out itself, from everything else on it as that is changed */
+export function reworked(store: string, method: string, ...asked: any[]): any {
+    const on = storeNamed(store);
+    return (held.get(on)?.all.get(method)?.real ?? on[method]).apply(on, asked);
 }
 
 /** Do several things and let Discord draw once at the end, rather than after each */
@@ -187,11 +235,14 @@ export function answersFor(plugin: string) {
         });
     }
 
-    /** Change an answer of one of Discord's stores: now, or as soon as Discord makes that store */
-    function change(store: string, method: string, run: Change) {
+    /** Do something with one of Discord's stores: now, or as soon as Discord makes it */
+    function when(store: string, run: (on: any) => void) {
         const mine = round;
-        whenStore(store, on => void (mine === round && changeOn(on, method, run)));
+        whenStore(store, on => void (mine === round && run(on)));
     }
+
+    /** Change an answer of one of Discord's stores */
+    const change = (store: string, method: string, run: Change) => when(store, on => changeOn(on, method, run));
 
     /** Everything back to the real answers */
     function giveBack() {
@@ -202,10 +253,11 @@ export function answersFor(plugin: string) {
     }
 
     return {
+        when,
         change,
         changeOn,
         giveBack,
         /** What is wrong, for Reqord Settings. Empty when nothing is */
-        problem: () => missing.length ? "Discord changed something this needs. It may not hide everything until it is updated." : ""
+        problem: () => missing.length ? "Discord changed something this needs. Parts of it may not work until it is updated." : ""
     };
 }

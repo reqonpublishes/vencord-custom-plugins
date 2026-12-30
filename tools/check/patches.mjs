@@ -101,7 +101,7 @@ for (const file of readdirSync(PLUGINS, { recursive: true })) {
     if (!/\.tsx?$/.test(file)) continue;
 
     const text = readFileSync(join(PLUGINS, file), "utf8");
-    for (const [, store, method] of text.matchAll(/(?:\.change|\btruly)\(\s*"(\w+)",\s*"(\w+)"/g)) {
+    for (const [, store, method] of text.matchAll(/(?:\.change|\btruly|\breworked)\(\s*"(\w+)",\s*"(\w+)"/g)) {
         asked.set(store, (asked.get(store) ?? new Set()).add(method));
     }
     for (const [, event] of text.matchAll(/(?:\bsubscribe\(|\bdispatch\(\{\s*type: )"([A-Z_]+)"/g)) events.add(event);
@@ -143,9 +143,10 @@ function methodsAt(text, named) {
 const stores = new Map();
 const seenEvents = new Set();
 
-// Fakes are kept from Discord by wrapping addRelationship and removeRelationship. That only
-// works while nothing else adds or removes one person, and Accept, Cancel, Remove and Unblock
-// go through those two by way of the object they are on - see guard() in friends.ts.
+// Fakes are kept from Discord by wrapping addRelationship, removeRelationship and
+// updateRelationship. That only works while nothing else adds, removes or renames one person, and
+// Accept, Cancel, Remove and Unblock go through them by way of the object they are on - see
+// _shared/friends/buttons.ts.
 const senders = new Set();
 const routes = new Set();
 const ROUTES = {
@@ -154,6 +155,9 @@ const ROUTES = {
     removeFriend: "removeRelationship",
     unblockUser: "removeRelationship"
 };
+
+// Hide Friends hides the Implicit tab by the id Discord gives the tabs above the friends list.
+let tabIds = false;
 
 // Fake messages and calls are kept from Discord by wrapping the one object its requests go
 // through - see guarded() in guard.ts. That needs there to be one, with its methods looked up
@@ -168,7 +172,8 @@ const count = await eachScript((name, text) => {
         if (/[\w$]+\.[\w$]+\.post\(\{url:[\w$]+\.[\w$]+$/.test(text.slice(index - 60, index))) acks++;
         else otherAcks++;
     }
-    for (const found of text.matchAll(/\.(put|post|del)\(\{url:[\w$.]+\.USER_RELATIONSHIP\(/g)) senders.add(`${name}@${found.index} ${found[1]}`);
+    if (/toLowerCase\(\)\}-tab-label`/.test(text)) tabIds = true;
+    for (const found of text.matchAll(/\.(put|post|patch|del)\(\{url:[\w$.]+\.USER_RELATIONSHIP\(/g)) senders.add(`${name}@${found.index} ${found[1]}`);
     for (const [from, to] of Object.entries(ROUTES)) {
         if (new RegExp(`[{,]${from}(?::(?:\\w+|\\([\\w,]*\\))=>|\\([\\w,]*\\)\\{)[\\w$]+\\.${to}\\(`).test(text)) routes.add(from);
     }
@@ -232,11 +237,13 @@ for (const { plugin, patch, find, replacements, modules } of patches) {
 
 const missing = Object.keys(ROUTES).filter(name => !routes.has(name));
 const kinds = [...senders].map(one => one.split(" ")[1]).sort().join();
-const guarded = !missing.length && kinds === "del,put";
+const guarded = !missing.length && kinds === "del,patch,put";
 
-console.log(`${guarded ? "ok    " : "BROKEN"} FakeFriends: its guard covers everything that adds or removes a friend`);
+console.log(`${guarded ? "ok    " : "BROKEN"} FakeFriends: its guard covers everything that adds, removes or renames a friend`);
 if (missing.length) console.log(`         no longer seen going through it: ${missing.join(", ")}`);
-if (kinds !== "del,put") console.log(`         expected one put and one del, found: ${[...senders].join("; ") || "nothing"}`);
+if (kinds !== "del,patch,put") console.log(`         expected one put, one patch and one del, found: ${[...senders].join("; ") || "nothing"}`);
+
+console.log(`${tabIds ? "ok    " : "BROKEN"} HideFriends: the Implicit tab still has the id it is hidden by`);
 
 const sendsGuarded = senderObjects.size === 1 && acks > 0 && !otherAcks;
 
@@ -255,4 +262,4 @@ console.log(`${quiet.length ? "BROKEN" : "ok    "} Discord still knows all ${eve
 if (quiet.length) console.log(`         no longer seen: ${quiet.join(", ")}`);
 
 console.log(`\n${patches.length - broken} of ${patches.length} patches work, checked against ${count} scripts.`);
-process.exitCode = broken || !guarded || !sendsGuarded || gone.length || quiet.length || !patches.length ? 1 : 0;
+process.exitCode = broken || !guarded || !tabIds || !sendsGuarded || gone.length || quiet.length || !patches.length ? 1 : 0;

@@ -1,54 +1,46 @@
 # Hide Friends
 
-Hide friends from your friends list — one at a time or all at once — and hide friend
-requests without answering them, in your own Discord only.
+Hide friends and friend requests, for you only.
 
 > [!NOTE]
-> The real friendship is never touched. Nothing is sent to Discord, the other person is told
-> nothing, and putting them back is instant because they were never removed.
+> Nobody is removed and no request is answered. The other person is told nothing.
 
 ## Using it
 
-Right-click someone → **Hide**:
-
-| Entry | What it does |
+| To do this | Do this |
 | --- | --- |
-| **Hide Friend** | They read as not added: gone from your friends list, an Add Friend button on their profile |
-| **Hide Friend Request** | A real request from them leaves your Pending list, unanswered |
+| Hide a friend | Right-click them and choose **Hide Friend** |
+| Hide a friend request | Right-click the person and choose **Hide Friend Request** |
+| Hide every friend | **Hide All** in the plugin's settings |
+| See them for a moment | Right-click your own account in the bottom left and choose **Show Hidden** |
+| Bring one back | Right-click them and choose **Unhide Friend**, or click **Unhide** in the plugin's settings |
 
-Each one has its opposite in the same menu once it is on.
+A hidden friend shows as not added: gone from your friends list, no nickname, and **Add Friend** on
+their profile. A hidden request is gone from **Pending** and from the badge.
 
-**Everybody at once** — **Settings → Vencord → Plugins → HideFriends** → **Hide All**.
-**Unhide All** brings them all back.
-
-> [!TIP]
-> The settings page lists everybody who is hidden, with an Unhide button beside each. That
-> list is the way back: somebody shown as not added is not in your friends list to be
-> right-clicked.
-
-Faking a friend, a request or a block is **[Fake Friends](../fakeFriends)** now.
-
-## The Implicit tab
-
-If you use Vencord's **ImplicitRelationships** plugin, it adds an **Implicit** tab to the Friends
-page listing people you talk to without being friends. **Hide the Implicit tab** takes that tab
-away while this plugin is on. It is on by default.
+Their DM stays in your list. To hide that too, use [Hide DMs](../hideDMs).
 
 ## Settings
 
 | Setting | What it does |
 | --- | --- |
-| **Show in the people menu** | **Hide Friend** when you right-click someone |
-| **Hide new friends when turned back on** | Friends and requests from while it was off are hidden too |
-| **Keep after restart** | Off means everybody is back next time you open Discord |
-| **Hide the Implicit tab** | See above |
+| **Show in menus** | Which right-click menus have **Hide Friend** |
+| **Keep after restart** | Off: hidden friends come back the next time Discord starts |
+| **Hide the Implicit tab** | Removes the **Implicit** tab Vencord's ImplicitRelationships adds to Friends |
+| **Hidden** | Every hidden friend and request, with **Unhide** |
 
-## Is this safe?
+Requests that come in while you share your screen can be hidden too. Turn on **Hide new DMs and
+friend requests** in **Reqord Settings** → **Home** → **Screen Share Protection**.
 
-Yes. Every change is a local event of the kind Discord sends your client itself when a
-relationship changes, and nothing here calls Discord's API. Nobody else can see any of it.
+## How it works
+
+Discord keeps every friend and request exactly as it is. The plugin only changes what Discord's own
+lists are told when they ask who your friends are, so nothing is sent, nothing is removed, and
+switching the plugin off shows everybody again.
+
+When a hidden friend removes you, or a hidden request is taken back, they come off the list here as
+well.
 
 ## Syncing
 
-Install **[Cloud Sync](../cloudSync)** and who you have hidden can follow you to your phone,
-and back.
+Install **[Sync](../cloudSync)** and who you hide here can follow you to your phone, and back.

@@ -178,6 +178,7 @@ Some features need something from Discord, and ask for it the way its app does:
 | You steal a profile, or Discord starts while you wear one | That profile and its recent activity |
 | You open Collectibles in Inspect Profiles | The shop and its pictures |
 | You press Message (Bookmarks and Quiet DMs) | To open that DM |
+| You add someone to Fake Friends by user ID | Who that ID belongs to, also when Discord starts |
 | You restart with Quick Restart | A new connection, as on launch |
 | You are in a call (Call Length) | When the call began |
 

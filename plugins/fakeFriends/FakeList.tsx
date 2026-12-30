@@ -5,21 +5,21 @@
  */
 
 import { Button } from "@components/Button";
-import { useForceUpdater } from "@utils/react";
-import { React, UserStore, UserUtils } from "@webpack/common";
+import { React, RelationshipStore, UserStore, UserUtils, useStateFromStores } from "@webpack/common";
 
 import { askFirst } from "../_shared/ask";
-import { clearAll, counts, Fake, fakeAs, fakeOf, infoOf, listed, unfake } from "../_shared/friends";
+import { nameOf } from "../_shared/friends/people";
 import { CheckIcon, PersonAddIcon, UndoIcon } from "../_shared/icons";
 import { Empty, IconButton, Panel, Row, Rows } from "../_shared/ui";
 import { remember } from "../_shared/undo";
+import { Fake, fakeAs, infoOf, listed, unfake, unfakeAll, wouldShow } from "./store";
 import { cl } from "./styles";
 
-const CHOICES: { fake: Fake; label: string; done: string; }[] = [
-    { fake: "friended", label: "Friend", done: "is now your friend" },
-    { fake: "incoming", label: "Incoming request", done: "sent you a friend request" },
-    { fake: "pending", label: "Outgoing request", done: "has a friend request from you" },
-    { fake: "blocked", label: "Blocked", done: "is blocked" }
+const CHOICES: { fake: Fake; label: string; title: string; done: string; already: string; }[] = [
+    { fake: "friended", label: "Friend", title: "Friends", done: "is now your friend", already: "is already your friend" },
+    { fake: "incoming", label: "Incoming request", title: "Incoming requests", done: "sent you a friend request", already: "is already your friend, or already sent you a request" },
+    { fake: "pending", label: "Outgoing request", title: "Outgoing requests", done: "has a friend request from you", already: "is already your friend, or already has a request from you" },
+    { fake: "blocked", label: "Blocked", title: "Blocked", done: "is blocked", already: "is already blocked" }
 ];
 
 /**
@@ -27,7 +27,7 @@ const CHOICES: { fake: Fake; label: string; done: string; }[] = [
  * nowhere to right-click them. Discord is asked who the ID belongs to, the way opening their
  * profile would ask, so they show with their real name and picture.
  */
-function AddById({ onChange }: { onChange(): void; }) {
+function AddById() {
     const [id, setId] = React.useState("");
     const [fake, setFake] = React.useState<Fake>("friended");
     const [said, setSaid] = React.useState<{ text: string; bad: boolean; } | null>(null);
@@ -44,15 +44,14 @@ function AddById({ onChange }: { onChange(): void; }) {
         setSaid(null);
 
         try {
-            const user: any = UserStore.getUser(wanted) ?? await UserUtils.getUser(wanted);
-            if (!user) throw new Error("missing");
+            if (!(UserStore.getUser(wanted) ?? await UserUtils.getUser(wanted))) throw new Error("missing");
 
-            const was = fakeOf(wanted);
-            fakeAs(wanted, fake);
-            remember("Add Fake", () => was ? fakeAs(wanted, was) : unfake(wanted));
-            setSaid({ text: `${user.globalName ?? user.username} ${CHOICES.find(one => one.fake === fake)!.done}.`, bad: false });
+            const choice = CHOICES.find(one => one.fake === fake)!;
+            if (!wouldShow(wanted, fake)) return setSaid({ text: `${nameOf(wanted)} ${choice.already}.`, bad: true });
+
+            remember("Add Fake", fakeAs(wanted, fake));
+            setSaid({ text: `${nameOf(wanted)} ${choice.done}.`, bad: false });
             setId("");
-            onChange();
         } catch {
             setSaid({ text: "No account has that ID.", bad: true });
         } finally {
@@ -102,27 +101,18 @@ function AddById({ onChange }: { onChange(): void; }) {
     );
 }
 
-function Group({ title, rows, onChange }: { title: string; rows: [string, string][]; onChange(): void; }) {
-    if (!rows.length) return null;
+function Group({ title, ids }: { title: string; ids: string[]; }) {
+    if (!ids.length) return null;
 
     return (
         <>
-            <div className={cl("group-title")}>{title} &mdash; {rows.length}</div>
-            <Rows>{rows.map(([id, stored]) => {
-                const info = infoOf(id, stored);
+            <div className={cl("group-title")}>{title} &mdash; {ids.length}</div>
+            <Rows>{ids.map(id => {
+                const info = infoOf(id);
 
                 return (
                     <Row key={id} image={info.image} name={info.name} detail={info.detail}>
-                        <Button
-                            size="small"
-                            variant="secondary"
-                            onClick={() => {
-                                const was = fakeOf(id);
-                                unfake(id);
-                                if (was) remember("Remove Fake", () => fakeAs(id, was));
-                                onChange();
-                            }}
-                        >
+                        <Button size="small" variant="secondary" onClick={() => remember("Remove Fake", unfake(id))}>
                             Remove
                         </Button>
                     </Row>
@@ -132,12 +122,11 @@ function Group({ title, rows, onChange }: { title: string; rows: [string, string
     );
 }
 
-/** Everybody faked, by kind, with the way back for each */
+/** Everybody faked, by kind, each with a way back */
 export function FakeList() {
-    const update = useForceUpdater();
-    const all = listed();
-    const n = counts();
-    const any = n.friended + n.incoming + n.pending + n.blocked;
+    // Told of every change there: somebody faked from a menu, or a fake request you accepted
+    const lists = useStateFromStores([RelationshipStore], () => CHOICES.map(({ fake }) => listed(fake)), [], (a, b) => a.join("/") === b.join("/"));
+    const any = lists.flat().length;
 
     return (
         <Panel
@@ -151,32 +140,26 @@ export function FakeList() {
                         title: "Remove everything fake?",
                         text: "Every fake friend, request and block is gone for good. Your real ones are not touched.",
                         confirm: "Remove All",
-                        run: () => {
-                            clearAll("fake");
-                            update();
-                        }
+                        run: unfakeAll
                     })}
                 >
                     Remove All
                 </IconButton>
             )}
         >
-            <AddById onChange={update} />
+            <AddById />
 
             {!any && (
                 <Empty
                     icon={PersonAddIcon}
                     title="Nothing faked yet"
-                    text="Right-click someone and open Fake, or add someone by their ID above."
+                    text="Right-click someone and open Fake Options, or add someone by their ID above."
                 />
             )}
 
             {!!any && (
                 <div className={cl("rows")}>
-                    <Group title="Friends" rows={all.friended} onChange={update} />
-                    <Group title="Incoming requests" rows={all.incoming} onChange={update} />
-                    <Group title="Outgoing requests" rows={all.pending.map(id => [id, ""] as [string, string])} onChange={update} />
-                    <Group title="Blocked" rows={all.blocked} onChange={update} />
+                    {CHOICES.map(({ fake, title }, i) => <Group key={fake} title={title} ids={lists[i]} />)}
                 </div>
             )}
         </Panel>

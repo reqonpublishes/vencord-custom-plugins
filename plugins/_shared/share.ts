@@ -80,6 +80,8 @@ export function newWhileSharing(list: () => Iterable<string>, changed: () => voi
 
             for (const id of fresh) before!.add(id);
             changed();
-        }
+        },
+        /** Gone from the list. Should it come back during the share, it is new */
+        forget: (id: string) => void before?.delete(id)
     };
 }
