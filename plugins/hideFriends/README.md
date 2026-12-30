@@ -9,7 +9,7 @@ Hide friends and friend requests, for you only.
 | --- | --- |
 | Hide someone | Right-click them → **Hide Options** → **Hide Friend** or **Hide Friend Request** |
 | See them for a moment | Right-click your own account in the bottom left → **Show Hidden** |
-| Bring one back | Right-click them → **Unhide Friend**, or **Reqord Settings** → **Home** → **Hide Friends** → **Unhide** |
+| Bring one back | Right-click them → **Unhide Friend**, or **Reqord** → **Home** → **Hide Friends** → **Unhide** |
 
 A hidden friend looks like someone you never added. A hidden request is gone from **Pending** and its
 badge. Their DM stays: hide that with [Hide DMs](../hideDMs).

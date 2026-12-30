@@ -292,7 +292,7 @@ live("Messages", {
         const app = await open({ path });
         await hide(app, "great");
         await app.choose(DM, "Cleo", "Hide Options", "Hide Messages");
-        const chats = () => app.texts('[class~="vc-cp-chat"] > [class*="vc-cp-row"] [class~="vc-cp-row-name"]');
+        const chats = () => app.texts('[class~="vc-cp-chat-pick"] [class~="vc-cp-row-name"]');
         await app.run(() => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings("reqord_messages_panel"));
         await app.click('[role="tab"]', "Hidden");
         await becomes(async () => (await chats()).sort(), ["Ada", "Cleo"]);

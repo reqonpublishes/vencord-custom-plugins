@@ -11,7 +11,7 @@ Add a message nobody sent, for you only.
 | Add a reply | Right-click a message → **Fake Options** → **Fake Reply** |
 | Add one to a chat | Right-click the chat → **Fake Options** → **Add Fake Message** |
 | Change or remove one | Right-click it → **Fake Options** |
-| See all of them | **Reqord Settings** → **Messages** → **Fake messages** |
+| See all of them | **Reqord** → **Messages** → **Fake messages** |
 
 You choose who it is from, what it says, when it was sent, and its files. It goes where its time belongs
 in the chat.

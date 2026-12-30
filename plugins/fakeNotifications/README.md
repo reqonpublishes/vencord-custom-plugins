@@ -5,7 +5,7 @@ Set the numbers on the friend request and message request badges.
 > [!NOTE]
 > Only the numbers change. The real requests are all still there.
 
-Open **Reqord Settings** → **Home** → **Fake Notifications** and type a number. Empty the field for the
+Open **Reqord** → **Home** → **Fake Notifications** and type a number. Empty the field for the
 real one.
 
 The badge goes on counting: set to 100, it says 101 when another request comes in.

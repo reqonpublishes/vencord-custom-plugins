@@ -8,7 +8,6 @@ import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
 import { choices, usual } from "../_shared/choices";
-import { Accent, setAccent } from "../_shared/look";
 import { Button } from "../_shared/native";
 import { FAKES } from "./hub";
 import { refresh } from "./protect";
@@ -28,9 +27,6 @@ export const settings = definePluginSettings({
     // Which ones were on when all of them were switched off, so those come back
     paused: { type: OptionType.CUSTOM, default: [] as string[] },
 
-    // The color of the switches and buttons on all of their pages and windows
-    accent: { type: OptionType.CUSTOM, default: "green" as Accent, onChange: setAccent },
-
     // When right-click entries and the buttons above a message show, and whether Ctrl+Z takes back the
     // last hide or fake
     menuButtons: { type: OptionType.CUSTOM, default: usual.menus, onChange: sayAgain },
@@ -48,7 +44,6 @@ export const settings = definePluginSettings({
 
 /** Tell the other plugins what is chosen here. Without this one they do the usual */
 export function sayChoices(on = true) {
-    const { menuButtons, hoverButtons, undo, accent } = settings.store;
-    setAccent(accent);
+    const { menuButtons, hoverButtons, undo } = settings.store;
     Object.assign(choices, on ? { menus: menuButtons, buttons: hoverButtons, undo } : usual);
 }

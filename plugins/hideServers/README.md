@@ -9,7 +9,7 @@ Hide servers and channels from your lists, for you only.
 | --- | --- |
 | Hide a server or channel | Right-click it → **Hide Options** → **Hide Server** or **Hide Channel** |
 | See them for a moment | Right-click your own account in the bottom left → **Show Hidden** |
-| Bring one back | **Reqord Settings** → **Home** → **Hide Servers** → **Unhide** |
+| Bring one back | **Reqord** → **Home** → **Hide Servers** → **Unhide** |
 
 A folder is hidden once every server in it is, and a category once every channel in it is.
 

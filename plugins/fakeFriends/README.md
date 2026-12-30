@@ -8,7 +8,7 @@ Add friends, friend requests and blocks that are not real, for you only.
 | To do this | Do this |
 | --- | --- |
 | Fake someone | Right-click them → **Fake Options** |
-| Fake someone you share nothing with | **Reqord Settings** → **Home** → **Fake Friends**, and add their user ID |
+| Fake someone you share nothing with | **Reqord** → **Home** → **Fake Friends**, and add their user ID |
 | Take it back | Right-click them → **Fake Options** → **Remove** |
 
 **Accept**, **Ignore**, **Cancel**, **Remove Friend** and **Unblock** on someone fake work on this computer

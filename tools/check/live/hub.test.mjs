@@ -12,6 +12,15 @@ const flip = (app, label) => app.run(label => {
 }, label);
 
 live("Reqord Settings", {
+    async "a press on a plugin with a list goes to that list"(open) {
+        const app = await open();
+        for (const [label, tab] of [["Fake Messages", "Fake messages"], ["Hide Messages", "Hidden"]]) {
+            await openPage(app);
+            await app.click('[class*="vc-hub-tile-name"]', label);
+            await becomes(() => app.texts('[role="dialog"] [role="tab"][aria-selected="true"]'), [tab]);
+        }
+    },
+
     async "a plugin switched off there does nothing while Discord loads either"(open) {
         const app = await open();
         await app.choose(DM, "Hana", "Fake Options", "Fake Incoming Request");

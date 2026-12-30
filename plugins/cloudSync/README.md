@@ -4,7 +4,7 @@ Sync these plugins between this computer and your phone. Nothing syncs until you
 
 ## Setting it up
 
-1. Open **Reqord Settings** → **Sync** and press **Make a Code**.
+1. Open **Reqord** → **Sync** and press **Make a Code**.
 2. Put the same code on your phone, in **Settings** → **Veil** → **Sync**.
 
 There is no account. Anyone with your code can read and change what is under it, so keep it private.

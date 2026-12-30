@@ -32,6 +32,6 @@ export function flip({ plugin, label }: Entry, on: boolean) {
 /** There while a plugin on the page was switched on that only starts as Discord does */
 export const ReloadNeeded = ({ entries }: { entries: Entry[]; }) => entries.some(({ plugin }) => isWaiting(plugin)) && (
     <Field label="Reload needed" description="To turn on what you switched on" layout="horizontal">
-        <Button text="Reload" variant="primary" onClick={() => location.reload()} />
+        <Button text="Reload" onClick={() => location.reload()} />
     </Field>
 );

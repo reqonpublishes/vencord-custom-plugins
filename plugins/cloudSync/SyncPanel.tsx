@@ -43,7 +43,6 @@ function Action({ label, description, text, ask, run, ...button }: {
     text: string;
     /** What is lost by it, asked about first */
     ask?: string;
-    variant?: "primary";
     size?: "md";
     disabled?: boolean;
     run(): Promise<void>;
@@ -84,7 +83,7 @@ function SyncCode({ code }: { code: string; }) {
                 {isReady
                     // Your phone still has the old one, and only that opens what is in the cloud
                     ? <Button text="New Code" size="md" onClick={() => askFirst({ title: "New Code?", text: "Your phone stops syncing until it has the new one too. What is in the cloud stays under the old one.", confirm: "New Code", run: make })} />
-                    : <Button text="Make a Code" size="md" variant="primary" onClick={make} />}
+                    : <Button text="Make a Code" size="md" onClick={make} />}
             </Line>
         </Field>
     );
@@ -156,7 +155,6 @@ export function SyncPanel() {
                             description={disabled ? "Needs a sync code" : "This PC and your phone"}
                             text="Sync Now"
                             size="md"
-                            variant="primary"
                             disabled={disabled}
                             run={carry(syncNow)}
                         />

@@ -21,29 +21,27 @@ interface TileProps {
     problem?: string | false;
     on: boolean;
     disabled?: boolean;
-    /** How wide it is, next to others */
-    size?: "wide" | "full";
     onFlip(on: boolean): void;
     /** What a press on it opens */
     open?(): void;
 }
 
 /** Something to switch, with its icon */
-export function Tile({ art, name, text, problem, on, disabled, size, onFlip, open, ...hover }: TileProps) {
+export function Tile({ art, name, text, problem, on, disabled, onFlip, open, ...hover }: TileProps) {
     const id = React.useId();
 
     return (
-        <div {...hover} className={cl("tile", size ? `tile-${size}` : "", open ? "tile-click" : "")} onClick={open}>
-            <div className={cl("tile-top")}>
-                <Art of={art} off={!on} />
-                <div onClick={event => event.stopPropagation()}>
-                    <Switch labelledBy={id} checked={on} disabled={disabled} onChange={onFlip} />
-                </div>
+        <div {...hover} className={cl("tile", open ? "tile-click" : "")} onClick={open}>
+            <Art of={art} off={!on} />
+            <div className={cl("tile-text")}>
+                {open
+                    ? <button type="button" id={id} className={cl("tile-name")}>{name}</button>
+                    : <span id={id} className={cl("tile-name")}>{name}</span>}
+                {(problem || text) && <div className={cl("tile-status", problem ? "tile-problem" : "")} role={problem ? "alert" : undefined}>{problem || text}</div>}
             </div>
-            {open
-                ? <button type="button" id={id} className={cl("tile-name")}>{name}</button>
-                : <span id={id} className={cl("tile-name")}>{name}</span>}
-            {(problem || text) && <div className={cl("tile-status", problem ? "tile-problem" : "")} role={problem ? "alert" : undefined}>{problem || text}</div>}
+            <div className={cl("tile-switch")} onClick={event => event.stopPropagation()}>
+                <Switch labelledBy={id} checked={on} disabled={disabled} onChange={onFlip} />
+            </div>
         </div>
     );
 }
@@ -56,13 +54,11 @@ const says = ({ plugin, section }: Entry) => {
     return status || (isOn(plugin) ? "On" : "Off");
 };
 
-/** The tiles of these plugins. Those on the last line are as wide as it takes to fill it */
+/** The tiles of these plugins */
 export const Tiles = ({ entries, update, explain }: { entries: Entry[]; update(): void; explain?: boolean; }) => (
     <div className={cl("tiles")}>
-        {entries.map((entry, i) => {
+        {entries.map(entry => {
             const { plugin, label, how } = entry;
-            const left = entries.length % 3;
-            const size = i < entries.length - (left || 0) ? undefined : left === 2 ? "wide" : "full";
             const waiting = isWaiting(plugin);
             const props: TileProps = {
                 art: plugin,
@@ -70,7 +66,6 @@ export const Tiles = ({ entries, update, explain }: { entries: Entry[]; update()
                 text: explain ? how : says(entry),
                 problem: waiting ? "Reload needed" : isOn(plugin) && problemOf(plugin),
                 on: waiting || isOn(plugin),
-                size,
                 onFlip(on) { flip(entry, on); update(); },
                 open: opens(entry, update)
             };

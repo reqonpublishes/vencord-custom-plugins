@@ -31,12 +31,11 @@ function Overview({ update }: { update(): void; }) {
         <Group>
             <ReloadNeeded entries={usable()} />
             <div className={cl("tiles")}>
-                <Tile art="All" size="wide" name="All plugins" text={`${live} of ${views} on`} on={!!live} disabled={!views} onFlip={flipThem} />
+                <Tile art="All" name="All plugins" text={`${live} of ${views} on`} on={!!live} disabled={!views} onFlip={flipThem} />
                 <Tile
                     art="ShareProtection"
-                    size="wide"
                     name="Screen Share Protection"
-                    text={isProtecting() ? "On right now" : "Keeps Inspect and Hide on while you share"}
+                    text={isProtecting() ? "On right now" : "On while you share your screen"}
                     on={shareProtection}
                     onFlip={on => void (settings.store.shareProtection = on)}
                 />

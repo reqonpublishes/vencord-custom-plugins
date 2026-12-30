@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import "./look.css";
+
 import { TabBar, useEffect, useState } from "@webpack/common";
 import type { ReactNode } from "react";
 
@@ -23,7 +25,7 @@ export function useRedraw(listen: (changed: () => void) => () => void) {
 }
 
 /** What is on a page of settings, from top to bottom */
-export const Groups = ({ children }: { children: ReactNode; }) => <div className={cl("groups", "look")}>{children}</div>;
+export const Groups = ({ children }: { children: ReactNode; }) => <div className={cl("groups")}>{children}</div>;
 
 /** A part of a page. The lines in it are as far apart as those of Discord's own settings */
 export const Group = ({ title, children }: { title?: string; children: ReactNode; }) => (
@@ -35,7 +37,7 @@ export const Group = ({ title, children }: { title?: string; children: ReactNode
 
 /** Discord's tabs, by id and name */
 export const Tabs = ({ tabs, picked, onPick }: { tabs: readonly (readonly [id: string, label: string, icon?: IconComponent])[]; picked: string; onPick(id: any): void; }) => (
-    <TabBar type="top" look="brand" className={cl("tabs")} selectedItem={picked} onItemSelect={onPick}>
+    <TabBar type="top" look="grey" className={cl("tabs")} selectedItem={picked} onItemSelect={onPick}>
         {tabs.map(([id, label, Icon]) => <TabBar.Item key={id} id={id} className={cl("tab")}>{Icon && <Icon size="sm" />}{label}</TabBar.Item>)}
     </TabBar>
 );

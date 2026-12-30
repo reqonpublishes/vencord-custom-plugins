@@ -1,48 +1,12 @@
 /*
- * The colors of these plugins' own pages and windows. Discord's controls take theirs from variables,
- * so inside of ours they get the color picked in Reqord Settings, which look.ts sets.
+ * These plugins' pages and windows have no colors of their own: Discord's controls look as they do
+ * everywhere else, so a theme changes them too. Only what is picked or in focus is drawn here.
  */
 
 :root {
-    --vc-cp-fill: #248046;
-}
-
-.vc-cp-look,
-[role="dialog"]:has(.vc-cp-window) {
-    --vc-cp-tint: var(--background-mod-strong);
-    --vc-cp-ring: color-mix(in oklab, var(--vc-cp-fill) 62%, var(--text-strong));
-
-    --control-primary-background-default: var(--vc-cp-fill);
-    --control-primary-background-hover: color-mix(in srgb, var(--vc-cp-fill) 88%, #000);
-    --control-primary-background-active: color-mix(in srgb, var(--vc-cp-fill) 78%, #000);
-    --switch-background-selected-default: var(--vc-cp-fill);
-    --switch-background-selected-hover: color-mix(in srgb, var(--vc-cp-fill) 88%, #000);
-    --switch-background-active: var(--vc-cp-fill);
-    --switch-thumb-icon-active: var(--vc-cp-fill);
-    --checkbox-background-selected-default: var(--vc-cp-fill);
-    --checkbox-background-selected-hover: var(--vc-cp-fill);
-    --checkbox-background-active: var(--vc-cp-fill);
-    --radio-background-selected-default: var(--vc-cp-fill);
-    --radio-background-selected-hover: var(--vc-cp-fill);
-    --radio-background-active: var(--vc-cp-fill);
-    --togglebutton-background-selected: var(--vc-cp-tint);
-    --togglebutton-background-selected-hover: var(--vc-cp-tint);
-    --togglebutton-background-active: var(--vc-cp-tint);
-    --togglebutton-border-selected: var(--vc-cp-ring);
-    --tabs-indicator-default: var(--text-strong);
-    --input-border-active: var(--vc-cp-ring);
-    --border-focus: var(--vc-cp-ring);
-    --text-brand: var(--text-strong);
-    --text-link: var(--vc-cp-ring);
-    --icon-brand: var(--vc-cp-ring);
-    --icon-link: var(--vc-cp-ring);
-    --control-brand-foreground: var(--vc-cp-ring);
-    --control-brand-foreground-new: var(--vc-cp-ring);
-}
-
-/* Discord's switch works out its color by itself, and not from what is set here */
-:is(.vc-cp-look, .vc-cp-window) label:has(input:checked) > [data-mana-component="switch"] {
-    background-color: var(--vc-cp-fill) !important;
+    --vc-cp-fill: var(--checkbox-background-selected-default, var(--text-strong));
+    --vc-cp-tint: var(--interactive-background-selected, var(--background-mod-normal));
+    --vc-cp-ring: var(--text-strong);
 }
 
 /* Discord's selects keep an unseen copy of their list under them, which would make a window scroll.

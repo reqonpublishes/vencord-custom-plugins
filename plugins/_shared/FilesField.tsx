@@ -8,8 +8,7 @@ import { useEffect, useRef, useState } from "@webpack/common";
 
 import { cl } from "./classes";
 import { addressOf, PickedFile, readFiles } from "./files";
-import { CloseIcon } from "./icons";
-import { TextButton } from "./native";
+import { CloseIcon, PlusIcon } from "./icons";
 import { Section } from "./ui";
 
 /** What a file is shown as while it is on its way to a message */
@@ -29,6 +28,8 @@ function moved(files: PickedFile[], id: string, to: number) {
 export function FilesField({ files, onChange, onError }: { files: PickedFile[]; onChange(files: PickedFile[]): void; onError(text: string): void; }) {
     const input = useRef<HTMLInputElement>(null);
     const [moving, setMoving] = useState<string | null>(null);
+    /** Whether files are being dragged over the window */
+    const [over, setOver] = useState(false);
 
     // Reading one takes a moment, and there may be others by then
     const now = useRef(files);
@@ -47,46 +48,53 @@ export function FilesField({ files, onChange, onError }: { files: PickedFile[]; 
 
             event.preventDefault();
             event.stopPropagation();
+            setOver(event.type.startsWith("drag"));
             if (data.files.length) void add([...data.files]);
         };
 
         const events = ["paste", "dragenter", "dragover", "drop"] as const;
+        // Out of Discord altogether
+        const leave = (event: DragEvent) => void (event.relatedTarget || setOver(false));
         for (const name of events) window.addEventListener(name, take, true);
+        window.addEventListener("dragleave", leave, true);
         return () => {
+            window.removeEventListener("dragleave", leave, true);
             for (const name of events) window.removeEventListener(name, take, true);
         };
     }, []);
 
     return (
-        <Section title="Files" action={<TextButton text="Add Files" onClick={() => input.current?.click()} />}>
-            {!!files.length && (
-                <div className={cl("files")}>
-                    {files.map((file, place) => (
-                        <div
-                            key={file.id}
-                            className={cl("file", moving === file.id ? "file-moving" : "")}
-                            title={file.name}
-                            draggable
-                            onDragStart={event => {
-                                // Firefox drags nothing that carries nothing
-                                event.dataTransfer.setData("application/x-vc-file", file.id);
-                                setMoving(file.id);
-                            }}
-                            onDragEnd={() => setMoving(null)}
-                            onDragOver={event => {
-                                if (!moving) return;
-                                event.preventDefault();
-                                if (moving !== file.id) onChange(moved(files, moving, place));
-                            }}
-                        >
-                            <Preview file={file} />
-                            <button type="button" className={cl("file-remove")} aria-label={`Remove ${file.name}`} onClick={() => onChange(files.filter(one => one !== file))}>
-                                <CloseIcon size="xxs" />
-                            </button>
-                        </div>
-                    ))}
-                </div>
-            )}
+        <Section title="Files">
+            <div className={cl("files", over ? "files-over" : "")}>
+                {files.map((file, place) => (
+                    <div
+                        key={file.id}
+                        className={cl("file", moving === file.id ? "file-moving" : "")}
+                        title={file.name}
+                        draggable
+                        onDragStart={event => {
+                            // Firefox drags nothing that carries nothing
+                            event.dataTransfer.setData("application/x-vc-file", file.id);
+                            setMoving(file.id);
+                        }}
+                        onDragEnd={() => setMoving(null)}
+                        onDragOver={event => {
+                            if (!moving) return;
+                            event.preventDefault();
+                            if (moving !== file.id) onChange(moved(files, moving, place));
+                        }}
+                    >
+                        <Preview file={file} />
+                        <button type="button" className={cl("file-remove")} aria-label={`Remove ${file.name}`} onClick={() => onChange(files.filter(one => one !== file))}>
+                            <CloseIcon size="xxs" />
+                        </button>
+                    </div>
+                ))}
+                <button type="button" className={cl("file-add")} onClick={() => input.current?.click()}>
+                    <PlusIcon size="md" />
+                    {files.length ? "Add more" : "Add files"}
+                </button>
+            </div>
 
             <input
                 ref={input}

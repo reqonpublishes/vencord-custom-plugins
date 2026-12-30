@@ -1,50 +1,11 @@
 /* The icons in art.tsx */
 
 .vc-cp-art {
-    position: relative;
     display: flex;
     flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    width: 48px;
-    height: 48px;
-    border-radius: 14px;
-    background: var(--art);
-    color: #fff;
-    transition: background .15s ease, color .15s ease;
-}
-
-.vc-cp-art-big {
-    width: 72px;
-    height: 72px;
-    border-radius: 20px;
-}
-
-.vc-cp-art-eye {
-    position: absolute;
-    right: -6px;
-    bottom: -6px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    border: 3px solid var(--background-base-low);
-    border-radius: 50%;
-    background: #fff;
-    color: #1e1f22;
-}
-
-.vc-cp-art-big > .vc-cp-art-eye {
-    width: 28px;
-    height: 28px;
-}
-
-.vc-cp-art-off > .vc-cp-art-eye {
-    background: var(--icon-muted);
+    color: var(--icon-default);
 }
 
 .vc-cp-art-off {
-    background: var(--background-mod-normal);
     color: var(--icon-muted);
 }

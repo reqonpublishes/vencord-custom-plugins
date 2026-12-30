@@ -50,7 +50,7 @@ function Preview({ id, fake, onAdd }: { id: string; fake: Fake; onAdd(): void; }
                     <div className={cl("tag")}>{id ? tag : "Preview"}</div>
                 </div>
                 {!!id && BUTTONS[fake].map((Icon, i) => <span key={i} className={cl("round")} aria-hidden><Icon size="sm" /></span>)}
-                <Button text="Add" size="md" variant="primary" disabled={!id} onClick={onAdd} />
+                <Button text="Add" size="md" disabled={!id} onClick={onAdd} />
             </div>
         </Stage>
     );

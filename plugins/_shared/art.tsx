@@ -8,51 +8,42 @@ import "./art.css";
 
 import { cl } from "./classes";
 import {
-    BellIcon, BoltIcon, BookmarkIcon, ChatAddIcon, ChatIcon, ClockIcon, CloudIcon, EyeOffIcon, GavelIcon, IconComponent, IdIcon, MailIcon, PencilIcon, PersonAddIcon, PersonIcon, PhoneIcon, PuzzleIcon, ScreenIcon, ServerIcon, SpeedIcon, TimerIcon
+    BellIcon, BoltIcon, BookmarkIcon, ChatAddIcon, ChatOffIcon, ClockIcon, CloudIcon, GavelIcon, IconComponent, IdIcon, MailIcon, MailOffIcon, PencilIcon, PersonAddIcon, PersonOffIcon, PhoneIcon, PhoneOffIcon, PuzzleIcon, ScreenIcon, ServerOffIcon, SpeedIcon, TimerIcon
 } from "./icons";
 
-/** Colors that are all as bright as each other, by where they are on the color wheel */
-const color = (hue: number) => `oklch(0.62 0.15 ${hue})`;
+/** The icon of each plugin */
+const ART: Record<string, IconComponent> = {
+    All: PuzzleIcon,
+    ShareProtection: ScreenIcon,
 
-/** The icon of a plugin and its color. Each group has colors of its own, next to each other on the wheel */
-const ART: Record<string, [icon: IconComponent, color: string]> = {
-    All: [PuzzleIcon, color(275)],
-    ShareProtection: [ScreenIcon, color(155)],
+    InspectMessages: PencilIcon,
+    InspectProfiles: IdIcon,
 
-    InspectMessages: [PencilIcon, color(250)],
-    InspectProfiles: [IdIcon, color(232)],
+    HideMessages: ChatOffIcon,
+    HideDMs: MailOffIcon,
+    HideFriends: PersonOffIcon,
+    HideServers: ServerOffIcon,
+    HideCall: PhoneOffIcon,
 
-    HideMessages: [ChatIcon, color(278)],
-    HideDMs: [MailIcon, color(288)],
-    HideFriends: [PersonIcon, color(298)],
-    HideServers: [ServerIcon, color(308)],
-    HideCall: [PhoneIcon, color(318)],
+    FakeMessages: ChatAddIcon,
+    FakeFriends: PersonAddIcon,
+    FakeCalls: PhoneIcon,
+    FakeTime: ClockIcon,
+    FakeNotifications: BellIcon,
+    FakeMod: GavelIcon,
 
-    FakeMessages: [ChatAddIcon, color(345)],
-    FakeFriends: [PersonAddIcon, color(355)],
-    FakeCalls: [PhoneIcon, color(5)],
-    FakeTime: [ClockIcon, color(40)],
-    FakeNotifications: [BellIcon, color(52)],
-    FakeMod: [GavelIcon, color(64)],
+    Bookmarks: BookmarkIcon,
+    QuietDMs: MailIcon,
+    CallLength: TimerIcon,
+    QuickRestart: BoltIcon,
+    Performance: SpeedIcon,
 
-    Bookmarks: [BookmarkIcon, color(150)],
-    QuietDMs: [MailIcon, color(162)],
-    CallLength: [TimerIcon, color(174)],
-    QuickRestart: [BoltIcon, color(190)],
-    Performance: [SpeedIcon, color(208)],
-
-    CloudSync: [CloudIcon, color(240)]
+    CloudSync: CloudIcon
 };
 
-/** A plugin's icon on its color, like an app's. The Hide ones have a crossed out eye in the corner. Grey while the plugin is off */
+/** A plugin's icon, in the color of Discord's own. Darker while the plugin is off */
 export function Art({ of, off, big }: { of: string; off?: boolean; big?: boolean; }) {
-    if (!ART[of]) return null;
-    const [Icon, color] = ART[of];
-
-    return (
-        <span className={cl("art", big ? "art-big" : "", off ? "art-off" : "")} style={{ "--art": color } as any} aria-hidden>
-            <Icon height={big ? 40 : 28} width={big ? 40 : 28} />
-            {of.startsWith("Hide") && <span className={cl("art-eye")}><EyeOffIcon height={big ? 18 : 14} width={big ? 18 : 14} /></span>}
-        </span>
-    );
+    const Icon = ART[of];
+    const size = big ? 40 : 24;
+    return Icon ? <span className={cl("art", off ? "art-off" : "")} aria-hidden><Icon height={size} width={size} /></span> : null;
 }

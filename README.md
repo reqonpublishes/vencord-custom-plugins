@@ -42,10 +42,10 @@ and click the download button — the **⤓** at the top right of the file.
 **2.** Double-click the downloaded file.
 
 **3.** Follow the prompts. When it finishes, open Discord. Every plugin is already enabled, and
-**Settings → Reqord Settings** has all of them in one place. Inspect, Hide and the
+**Settings → Reqord** has all of them in one place. Inspect, Hide and the
 tools start on. **The Fake plugins start off**: switch on the ones you want there, with no reload.
 
-Buttons above a message show while you hold <kbd>Ctrl</kbd>. Change that under **Reqord Settings →
+Buttons above a message show while you hold <kbd>Ctrl</kbd>. Change that under **Reqord →
 Settings**.
 
 If you had these plugins before, the ones you had off stay off. Turn on **PluginHub** in

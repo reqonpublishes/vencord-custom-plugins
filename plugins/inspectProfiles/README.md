@@ -5,7 +5,7 @@ Change how a profile looks, for you only.
 > [!NOTE]
 > Nothing is sent to Discord. Everyone else sees the real profile.
 
-Right-click someone → **Inspect Profile**. For your own, press **Edit Mine** under **Reqord Settings** →
+Right-click someone → **Inspect Profile**. For your own, press **Edit Mine** under **Reqord** →
 **Home** → **Inspect Profiles**. Everyone you changed is on the list there.
 
 | Tab | What is on it |

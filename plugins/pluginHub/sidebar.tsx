@@ -30,14 +30,17 @@ const pages = () => [
     ...entryOf("CloudSync") ? [{ key: "reqord_sync", title: "Sync", Component: SyncPage, Icon: RefreshIcon }] : []
 ];
 
-function go(page: string) {
+const go = (page: string) => SettingsRouter.openUserSettings(`${page}_panel`);
+
+/** From Vencord's window for this plugin. The settings under it close as well, and get stuck when opened again before they have */
+export function openPage() {
     closeAllModals();
-    SettingsRouter.openUserSettings(`${page}_panel`);
+    let tries = 30;
+    const whenClosed = () => void setTimeout(() => document.querySelector('[role="dialog"]') && tries-- ? whenClosed() : go(HOME), 100);
+    whenClosed();
 }
 
-export const openPage = () => go(HOME);
-
-/** Go to a plugin's list on the Messages page */
+/** Go to a plugin's list on the Messages page, from another of these pages */
 export function openList(plugin: string) {
     showTab(plugin);
     go(MESSAGES);
@@ -46,18 +49,18 @@ export function openList(plugin: string) {
 let theirs: ((builder: any) => any) | null = null;
 
 /**
- * Vencord builds its section of the sidebar each time the settings open. Ours goes right above it. To
- * look like plain Discord this is swapped out for the length of a share, which takes both away.
+ * Vencord builds its section of the sidebar each time the settings open. Ours goes above it and above
+ * Discord's Billing. To look like plain Discord this is swapped out for the length of a share, which takes both away.
  */
 function withSection(this: any, builder: any) {
     const layout = theirs!.call(this, builder);
-    const at = builder.key === "$Root" ? layout.findIndex((node: any) => node.key === "vencord_section") : -1;
+    const at = builder.key === "$Root" ? layout.findIndex(({ key }: any) => key === "billing_section" || key === "vencord_section") : -1;
 
     if (at !== -1) {
         layout.splice(at, 0, {
             key: SECTION,
             type: layout[at].type,
-            useTitle: () => "Reqord Settings",
+            useTitle: () => "Reqord",
             buildLayout: () => pages().map(page => SettingsPlugin.buildEntry(page as any))
         });
     }

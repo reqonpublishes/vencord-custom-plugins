@@ -44,7 +44,6 @@ function TurnedOff({ entry }: { entry: Entry; }) {
             <span>{waiting ? "Reload needed" : `${entry.label} is off`}</span>
             <Button
                 text={waiting ? "Reload" : "Turn On"}
-                variant="primary"
                 onClick={() => {
                     if (waiting) return location.reload();
                     flip(entry, true);

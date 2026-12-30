@@ -13,7 +13,7 @@ Hide messages, whole chats and messages with certain words, for you only.
 | Hide words | Right-click a chat or message → **Hide Options** → **Hide Words...** |
 | Leave a chat out of search | Right-click it → **Hide Options** → **Hide From Search** |
 | See them for a moment | Right-click your own account in the bottom left → **Show Hidden** |
-| Bring something back | **Reqord Settings** → **Messages** → **Hidden** → **Unhide** |
+| Bring something back | **Reqord** → **Messages** → **Hidden** → **Unhide** |
 
 A hidden message is also gone from search, pins, the inbox and saved messages. A reply to it says the
 original message was deleted.

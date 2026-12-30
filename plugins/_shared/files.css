@@ -15,6 +15,37 @@ img[src^="blob:"][class*="lazyImg"] {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    padding: 8px;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-sm, 8px);
+}
+
+.vc-cp-files-over {
+    background: var(--interactive-background-hover);
+}
+
+.vc-cp-file-add {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: center;
+    justify-content: center;
+    width: 80px;
+    height: 80px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm, 8px);
+    background: var(--background-mod-subtle);
+    color: var(--text-subtle);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.vc-cp-file-add:hover {
+    background: var(--interactive-background-hover);
+    color: var(--text-strong);
 }
 
 .vc-cp-file {

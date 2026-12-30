@@ -22,9 +22,9 @@
     transition: border-color .12s ease;
 }
 
-/* Out of sight, so not on a surface like the other one */
+/* Out of sight, so darker than the other one */
 .vc-cp-side-away {
-    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--background-mod-subtle) 45%, transparent) 0 10px, transparent 10px 20px), var(--background-base-lowest);
+    background: var(--background-base-lowest);
 }
 
 .vc-cp-side-takes {

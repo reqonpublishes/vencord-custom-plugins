@@ -6,7 +6,7 @@
 
 import "./chats.css";
 
-import { useState } from "@webpack/common";
+import { useLayoutEffect, useRef, useState } from "@webpack/common";
 
 import { cl } from "./classes";
 import { GoIcon, IconComponent, PencilIcon } from "./icons";
@@ -15,13 +15,13 @@ import { Chips, IconButton, TextButton } from "./native";
 import { personOf } from "./people";
 import { openChat, placeOf } from "./places";
 import { dayOf, shortTime, timeOfDay } from "./time";
-import { Empty, Face, Hint, Row } from "./ui";
+import { Empty, Face, Hint } from "./ui";
 import { remember } from "./undo";
 
 /**
- * A list of things in chats, laid out the way Discord lays out a chat: under each chat its messages in
- * their order, with the day above and those one person sent back to back under one name. A search and
- * filters keep it usable at a hundred or more.
+ * A list of things in chats, laid out like Discord itself: the chats on the left, and on the right the
+ * messages of the one that is open, in their order, with the day above and those one person sent back
+ * to back under one name. A search and filters keep it usable at a hundred or more.
  */
 
 export interface ChatItem {
@@ -70,6 +70,9 @@ const JOINED = 7 * 60_000;
 const ALL = "All";
 
 const authorOf = ({ authorId, name = "Unknown user" }: ChatItem) => authorId ? personOf(authorId, name) : { name, image: null };
+
+/** What a chat is called and shows as. Without an id it is all of them */
+const chatOf = (channelId: string | null): ReturnType<typeof placeOf> => channelId ? placeOf(channelId) : { name: "Every chat" };
 
 /** By chat, the one with the newest first. What is about every chat comes before all of them */
 function chatsOf<T extends ChatItem>(items: T[]): [channelId: string | null, list: T[]][] {
@@ -121,31 +124,29 @@ function Entry<T extends ChatItem>({ item, before, clear }: { item: T; before?: 
     );
 }
 
-function Chat<T extends ChatItem>({ channelId, list, count, clear, always }: { channelId: string | null; list: T[]; count: string | false; clear: ListProps<T>["clear"]; always: boolean; }) {
-    const [open, setOpen] = useState(false);
+/** The chat that is open: its name, and its messages with the newest at the bottom */
+function Chat<T extends ChatItem>({ channelId, list, clear }: { channelId: string | null; list: T[]; clear: ListProps<T>["clear"]; }) {
     const [most, setMost] = useState(FIRST);
+    const scroller = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => { scroller.current!.scrollTop = scroller.current!.scrollHeight; }, []);
 
-    const { name, image, server } = channelId ? placeOf(channelId) : { name: "Every chat" } as ReturnType<typeof placeOf>;
+    const { name, server } = chatOf(channelId);
     const visible = list.slice(-most);
 
     return (
         <div className={cl("chat")}>
-            <Row
-                name={name}
-                image={image}
-                detail={[server, count].filter(Boolean).join(" · ")}
-                {...!always && { open, onClick: () => setOpen(!open) }}
-            >
+            <div className={cl("chat-head")}>
+                <div className={cl("row-text")}>
+                    <div className={cl("row-name")}>{name}</div>
+                    {server && <div className={cl("row-detail")}>{server}</div>}
+                </div>
                 {channelId && <IconButton icon={GoIcon} label="Open Chat" onClick={() => openChat(channelId)} />}
                 <IconButton icon={clear.icon} label={`${clear.label} All`} onClick={() => remember(`${clear.label} All`, clear.run(list))} />
-            </Row>
-
-            {(always || open) && (
-                <div className={cl("entries")}>
-                    {visible.length < list.length && <TextButton text="Show earlier messages" onClick={() => setMost(most + MORE)} />}
-                    {visible.map((item, i) => <Entry key={item.key} item={item} before={visible[i - 1]} clear={clear} />)}
-                </div>
-            )}
+            </div>
+            <div ref={scroller} className={cl("entries")}>
+                {visible.length < list.length && <TextButton text="Show earlier messages" onClick={() => setMost(most + MORE)} />}
+                {visible.map((item, i) => <Entry key={item.key} item={item} before={visible[i - 1]} clear={clear} />)}
+            </div>
         </div>
     );
 }
@@ -153,6 +154,7 @@ function Chat<T extends ChatItem>({ channelId, list, count, clear, always }: { c
 export function ChatGroups<T extends ChatItem>({ items, count, filters = [], clear, empty }: ListProps<T>) {
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState(ALL);
+    const [picked, setPicked] = useState<string | null>();
 
     if (!items.length) return <Empty {...empty} />;
 
@@ -165,39 +167,44 @@ export function ChatGroups<T extends ChatItem>({ items, count, filters = [], cle
     const isFound = (item: T) => [item.text, item.was, authorOf(item).name, item.channelId && placeOf(item.channelId).name]
         .some(says => says?.toLowerCase().includes(words));
     const shown = items.filter(item => (!words || isFound(item)) && (!test || test(item)));
-    const narrowed = shown.length < items.length;
     const chats = chatsOf(shown);
+    // The newest one, until you pick another
+    const open = chats.find(([channelId]) => channelId === picked) ?? chats[0];
 
     return (
         <div className={cl("chats")}>
             <div className={cl("head")}>
-                {isLong
-                    ? <SearchField size="sm" value={query} onChange={setQuery} />
+                {useful.length
+                    ? <Chips<string>
+                        label="Show"
+                        items={[ALL, ...useful.map(({ label }) => label)].map(label => ({ id: label, label }))}
+                        picked={test ? filter : ALL}
+                        onPick={setFilter}
+                    />
                     : <h3 className={cl("title")}>{count(items.length)}</h3>}
-                <ClearButton items={shown} narrowed={narrowed} clear={clear} />
+                <ClearButton items={shown} narrowed={shown.length < items.length} clear={clear} />
             </div>
 
-            {!!useful.length && (
-                <Chips<string>
-                    label="Show"
-                    items={[ALL, ...useful.map(({ label }) => label)].map(label => ({ id: label, label }))}
-                    picked={test ? filter : ALL}
-                    onPick={setFilter}
-                />
-            )}
-
-            {!shown.length && <Hint>No results</Hint>}
-            {chats.map(([channelId, list]) => (
-                <Chat<T>
-                    key={channelId}
-                    channelId={channelId}
-                    list={list}
-                    // Not when the title over it has just said so
-                    count={(isLong || chats.length > 1) && count(list.length)}
-                    clear={clear}
-                    always={narrowed || chats.length === 1}
-                />
-            ))}
+            <div className={cl("panes")}>
+                <div className={cl("chat-list")}>
+                    {isLong && <SearchField size="sm" value={query} onChange={setQuery} />}
+                    {!shown.length && <Hint>No results</Hint>}
+                    <div className={cl("chat-picks")}>
+                        {chats.map(([channelId, list]) => {
+                            const { name, image } = chatOf(channelId);
+                            const isOpen = channelId === open[0];
+                            return (
+                                <button key={channelId} type="button" className={cl("chat-pick", isOpen ? "chat-pick-on" : "")} aria-pressed={isOpen} onClick={() => setPicked(channelId)}>
+                                    <Face name={name} image={image} />
+                                    <span className={cl("row-text", "row-name")}>{name}</span>
+                                    <span className={cl("chat-count")}>{list.length}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+                {open && <Chat<T> key={open[0]} channelId={open[0]} list={open[1]} clear={clear} />}
+            </div>
         </div>
     );
 }

@@ -1,6 +1,6 @@
 # Plugin Hub
 
-Adds **Reqord Settings** to Discord's settings: all of these plugins in one place.
+Adds **Reqord** to Discord's settings: all of these plugins in one place.
 
 | Page | What is on it |
 | --- | --- |
