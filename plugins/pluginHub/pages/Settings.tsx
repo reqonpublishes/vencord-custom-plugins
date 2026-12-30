@@ -5,10 +5,13 @@
  */
 
 import { wrapTab } from "@components/settings/tabs/BaseTab";
+import { React } from "@webpack/common";
 
 import { askFirst } from "../../_shared/ask";
 import type { When } from "../../_shared/choices";
-import { Button, Field, SelectRow, SwitchRow } from "../../_shared/native";
+import { ChatIcon, MenuIcon, RefreshIcon, TrashIcon, UndoIcon } from "../../_shared/icons";
+import { Module, Modules, Segments } from "../../_shared/Module";
+import { Button, Switch } from "../../_shared/native";
 import { say } from "../../_shared/say";
 import { Group } from "../../_shared/ui";
 import { deleteAllData } from "../data";
@@ -30,71 +33,58 @@ function reset() {
 
 function Settings() {
     const update = useUpdate();
-    const { menuButtons, hoverButtons, undo, shareProtection, streamerMode, hideNewWhileSharing, sharePlain } = settings.use();
+    const { menuButtons, hoverButtons, undo } = settings.use(["menuButtons", "hoverButtons", "undo"]);
     const { store } = settings;
+    const undoId = React.useId();
 
     return (
         <Page>
-            <Group title="General">
-                <SelectRow label="Right-click options" options={WHEN} value={menuButtons} onChange={when => void (store.menuButtons = when)} />
-                <SelectRow label="Message buttons" description="Above a message" options={WHEN} value={hoverButtons} onChange={when => void (store.hoverButtons = when)} />
-                <SwitchRow label="Undo" description="Ctrl+Z takes back your last hide or fake" checked={undo} onChange={on => void (store.undo = on)} />
-            </Group>
-
-            <Group title="Screen Share Protection">
-                <SwitchRow
-                    label="Include Streamer Mode"
-                    description="Counts as sharing your screen"
-                    checked={streamerMode}
-                    disabled={!shareProtection}
-                    onChange={on => void (store.streamerMode = on)}
-                />
-                <SwitchRow
-                    label="Hide new DMs and friend requests"
-                    description="Until you stop sharing"
-                    checked={hideNewWhileSharing}
-                    disabled={!shareProtection}
-                    onChange={on => void (store.hideNewWhileSharing = on)}
-                />
-                <SwitchRow
-                    label="Look like plain Discord"
-                    description="Hides Vencord, these pages and your other plugins"
-                    checked={sharePlain}
-                    disabled={!shareProtection}
-                    onChange={on => void (store.sharePlain = on)}
-                />
+            <Group title="Buttons">
+                <Modules>
+                    <Module icon={<MenuIcon />} name="Right-click options" detail="In Discord's menus">
+                        <Segments label="Right-click options" options={WHEN} value={menuButtons} onChange={when => void (store.menuButtons = when)} />
+                    </Module>
+                    <Module icon={<ChatIcon />} name="Message buttons" detail="Above a message">
+                        <Segments label="Message buttons" options={WHEN} value={hoverButtons} onChange={when => void (store.hoverButtons = when)} />
+                    </Module>
+                    <Module icon={<UndoIcon />} name="Undo" nameId={undoId} detail="Ctrl+Z takes back your last hide or fake">
+                        <Switch labelledBy={undoId} checked={undo} onChange={on => void (store.undo = on)} />
+                    </Module>
+                </Modules>
             </Group>
 
             <Group title="Reset">
-                <Field label="Reset settings" description="Keeps what you hid, changed and faked" layout="horizontal">
-                    <Button
-                        text="Reset"
-                        // The Fake plugins going off would show what they cover
-                        disabled={isProtecting()}
-                        onClick={() => askFirst({
-                            title: "Reset settings?",
-                            text: "The Fake plugins turn off and the others turn on. What you hid, changed and faked is kept.",
-                            confirm: "Reset",
-                            run() {
-                                // A share can have started since
-                                if (!isProtecting()) reset();
-                                update();
-                            }
-                        })}
-                    />
-                </Field>
-                <Field label="Delete all data" description="Everything these plugins saved, except your sync code" layout="horizontal">
-                    <Button
-                        text="Delete"
-                        variant="critical-secondary"
-                        onClick={() => askFirst({
-                            title: "Delete all data?",
-                            text: "Everything you hid, changed, faked and bookmarked is gone for good. Discord reloads.",
-                            confirm: "Delete",
-                            run: () => void deleteAllData()
-                        })}
-                    />
-                </Field>
+                <Modules>
+                    <Module icon={<RefreshIcon />} name="Reset settings" detail="Keeps what you hid, changed and faked">
+                        <Button
+                            text="Reset"
+                            // The Fake plugins going off would show what they cover
+                            disabled={isProtecting()}
+                            onClick={() => askFirst({
+                                title: "Reset settings?",
+                                text: "The Fake plugins turn off and the others turn on. What you hid, changed and faked is kept.",
+                                confirm: "Reset",
+                                run() {
+                                    // A share can have started since
+                                    if (!isProtecting()) reset();
+                                    update();
+                                }
+                            })}
+                        />
+                    </Module>
+                    <Module icon={<TrashIcon />} name="Delete all data" detail="Everything these plugins saved, except your sync code">
+                        <Button
+                            text="Delete"
+                            variant="critical-secondary"
+                            onClick={() => askFirst({
+                                title: "Delete all data?",
+                                text: "Everything you hid, changed, faked and bookmarked is gone for good. Discord reloads.",
+                                confirm: "Delete",
+                                run: () => void deleteAllData()
+                            })}
+                        />
+                    </Module>
+                </Modules>
             </Group>
         </Page>
     );

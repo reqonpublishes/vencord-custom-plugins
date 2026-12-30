@@ -7,8 +7,8 @@ const HOME = "vencord_additional_settings_panel";
 const openPage = app => app.run(page => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings(page), HOME);
 /** Flip a plugin's switch on the page */
 const flip = (app, label) => app.run(label => {
-    const name = [...document.querySelectorAll('[class*="vc-hub-tile-name"]')].find(one => one.textContent === label);
-    name.closest('[class~="vc-hub-tile"]').querySelector('input, [role="switch"]').click();
+    const name = [...document.querySelectorAll('[class*="vc-cp-module-name"]')].find(one => one.textContent === label);
+    name.closest('[class~="vc-cp-module"]').querySelector('input, [role="switch"]').click();
 }, label);
 
 live("Reqord Settings", {
@@ -16,7 +16,7 @@ live("Reqord Settings", {
         const app = await open();
         for (const [label, tab] of [["Fake Messages", "Fake messages"], ["Hide Messages", "Hidden"]]) {
             await openPage(app);
-            await app.click('[class*="vc-hub-tile-name"]', label);
+            await app.click('[class*="vc-cp-module-name"]', label);
             await becomes(() => app.texts('[role="dialog"] [role="tab"][aria-selected="true"]'), [tab]);
         }
     },

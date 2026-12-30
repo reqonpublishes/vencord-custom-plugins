@@ -10,7 +10,9 @@ import { classNameFactory } from "@api/Styles";
 import { SettingsTab } from "@components/settings/tabs/BaseTab";
 import type { ReactNode } from "react";
 
-import { Button, Field } from "../../_shared/native";
+import { RefreshIcon } from "../../_shared/icons";
+import { Module } from "../../_shared/Module";
+import { Button } from "../../_shared/native";
 import { say } from "../../_shared/say";
 import { Groups, useRedraw } from "../../_shared/ui";
 import { Entry, isWaiting, setOn } from "../hub";
@@ -31,7 +33,7 @@ export function flip({ plugin, label }: Entry, on: boolean) {
 
 /** There while a plugin on the page was switched on that only starts as Discord does */
 export const ReloadNeeded = ({ entries }: { entries: Entry[]; }) => entries.some(({ plugin }) => isWaiting(plugin)) && (
-    <Field label="Reload needed" description="To turn on what you switched on" layout="horizontal">
+    <Module icon={<RefreshIcon />} name="Reload needed" detail="To turn on what you switched on">
         <Button text="Reload" onClick={() => location.reload()} />
-    </Field>
+    </Module>
 );

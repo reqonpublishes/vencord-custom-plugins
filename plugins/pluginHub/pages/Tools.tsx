@@ -9,7 +9,7 @@ import { wrapTab } from "@components/settings/tabs/BaseTab";
 import { Group } from "../../_shared/ui";
 import { installed } from "../hub";
 import { Page, ReloadNeeded, useUpdate } from "./parts";
-import { Tiles } from "./Tile";
+import { PluginRows } from "./Plugins";
 
 function Tools() {
     const update = useUpdate();
@@ -19,7 +19,7 @@ function Tools() {
         <Page>
             <Group>
                 <ReloadNeeded entries={tools} />
-                <Tiles entries={tools} update={update} explain />
+                <PluginRows entries={tools} update={update} />
             </Group>
         </Page>
     );

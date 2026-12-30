@@ -7,7 +7,7 @@ Adds **Reqord** to Discord's settings: all of these plugins in one place.
 | **Home** | Inspect, Hide and Fake plugins on or off, and Screen Share Protection |
 | **Messages** | Every message you changed, faked or hid |
 | **Tools** | Bookmarks and the small extras |
-| **Settings** | When options and buttons show, what a share hides, and reset |
+| **Settings** | When options and buttons show, undo, and reset |
 | **Sync** | [Sync](../cloudSync) with your phone |
 
 Click a plugin to see its list and settings. Switching one off keeps what you hid or faked, and it is
@@ -22,6 +22,8 @@ Again** hides it again, and so does sharing your screen.
 
 While you share your screen, Inspect and Hide are on, also the ones you switched off. After it, they are
 back to how you had them. Fake plugins stay as they are.
+
+Press it on **Home** for its options:
 
 | Setting | What it does |
 | --- | --- |

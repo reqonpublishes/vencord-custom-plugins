@@ -4,18 +4,18 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./styles.css";
-
-import { classNameFactory } from "@api/Styles";
 import { copyWithToast } from "@utils/discord";
 import { Logger } from "@utils/Logger";
 import { relaunch } from "@utils/native";
 import { chooseFile, saveFile } from "@utils/web";
 import { TextInput, useState } from "@webpack/common";
+import type { ReactNode } from "react";
 
 import { Art } from "../_shared/art";
 import { askFirst } from "../_shared/ask";
-import { Button, Field, ManyChips } from "../_shared/native";
+import { DownloadIcon, LinkIcon, UploadIcon } from "../_shared/icons";
+import { Module, Modules } from "../_shared/Module";
+import { Button, ManyChips } from "../_shared/native";
 import { say } from "../_shared/say";
 import { hidesButtons, onShare } from "../_shared/share";
 import { shortTime } from "../_shared/time";
@@ -26,7 +26,6 @@ import { isPluginEnabled, settings } from "./settings";
 import { codeOf, isCode, makeCode } from "./shelf";
 import { bringDown, sendUp, syncNow } from "./sync";
 
-const cl = classNameFactory("vc-ccs-");
 const logger = new Logger("CloudSync");
 
 /** Do something, and say so when it does not work */
@@ -35,15 +34,16 @@ const attempt = (run: () => Promise<void>) => run().catch(e => {
     say(e instanceof Error ? e.message : String(e), "critical");
 });
 
-/** Something to do, by the button at the end of the line */
-function Action({ label, description, text, ask, run, ...button }: {
+/** Something to do, as a card with its button */
+function Action({ icon, label, description, text, ask, run, ...button }: {
+    icon: ReactNode;
     label: string;
     description?: string;
     /** What the button says */
     text: string;
     /** What is lost by it, asked about first */
     ask?: string;
-    size?: "md";
+    variant?: "primary";
     disabled?: boolean;
     run(): Promise<void>;
 }) {
@@ -54,9 +54,9 @@ function Action({ label, description, text, ask, run, ...button }: {
     };
 
     return (
-        <Field label={label} description={description} layout="horizontal">
+        <Module icon={icon} name={label} detail={description}>
             <Button {...button} text={text} loading={busy} onClick={ask ? () => askFirst({ title: `${text}?`, text: ask, confirm: text, run: start }) : start} />
-        </Field>
+        </Module>
     );
 }
 
@@ -66,7 +66,7 @@ function SyncCode({ code }: { code: string; }) {
     const make = () => void (settings.store.link = makeCode());
 
     return (
-        <Field label="Sync code" description={isReady ? "Use the same code on your phone" : "Make a code, or paste the one from your phone"}>
+        <Module icon={<LinkIcon />} name="Sync code" detail={isReady ? "Use the same code on your phone" : "Make a code, or paste the one from your phone"} below={(
             <Line>
                 <TextInput
                     type="password"
@@ -85,7 +85,7 @@ function SyncCode({ code }: { code: string; }) {
                     ? <Button text="New Code" size="md" onClick={() => askFirst({ title: "New Code?", text: "Your phone stops syncing until it has the new one too. What is in the cloud stays under the old one.", confirm: "New Code", run: make })} />
                     : <Button text="Make a Code" size="md" onClick={make} />}
             </Line>
-        </Field>
+        )} />
     );
 }
 
@@ -147,45 +147,49 @@ export function SyncPanel() {
     return (
         <Groups>
             <Group>
-                <div className={cl("hero")}>
-                    <Art of="CloudSync" big />
-                    <div className={cl("now")}>
-                        <Action
-                            label={lastSync ? `Synced ${shortTime(lastSync.at)}` : "Not synced yet"}
-                            description={disabled ? "Needs a sync code" : "This PC and your phone"}
-                            text="Sync Now"
-                            size="md"
-                            disabled={disabled}
-                            run={carry(syncNow)}
-                        />
-                    </div>
-                </div>
-                <SyncCode code={code} />
+                <Modules>
+                    <Action
+                        icon={<Art of="CloudSync" />}
+                        label={lastSync ? `Synced ${shortTime(lastSync.at)}` : "Not synced yet"}
+                        description={disabled ? "Needs a sync code" : "This PC and your phone"}
+                        text="Sync Now"
+                        variant="primary"
+                        disabled={disabled}
+                        run={carry(syncNow)}
+                    />
+                    <SyncCode code={code} />
+                </Modules>
             </Group>
             <Group title="What to sync"><WhatToSync /></Group>
             <Group title="Upload and download">
-                <Action
-                    label="Upload"
-                    description="Replaces what is in the cloud"
-                    text="Upload"
-                    ask="What is in the cloud is replaced by what is on this PC. Changes only made on your phone are lost."
-                    disabled={disabled}
-                    run={carry(sendUp, "Uploaded")}
-                />
-                <Action
-                    label="Download"
-                    description="Replaces what is on this PC"
-                    text="Download"
-                    ask="What is on this PC is replaced by what is in the cloud. Changes only made here are lost."
-                    disabled={disabled}
-                    run={carry(bringDown, "Downloaded")}
-                />
+                <Modules>
+                    <Action
+                        icon={<UploadIcon />}
+                        label="Upload"
+                        description="Replaces what is in the cloud"
+                        text="Upload"
+                        ask="What is in the cloud is replaced by what is on this PC. Changes only made on your phone are lost."
+                        disabled={disabled}
+                        run={carry(sendUp, "Uploaded")}
+                    />
+                    <Action
+                        icon={<DownloadIcon />}
+                        label="Download"
+                        description="Replaces what is on this PC"
+                        text="Download"
+                        ask="What is on this PC is replaced by what is in the cloud. Changes only made here are lost."
+                        disabled={disabled}
+                        run={carry(bringDown, "Downloaded")}
+                    />
+                </Modules>
             </Group>
             <Group title="File">
-                <Action label="Save to a file" description="With your Vencord settings, so keep it private" text="Save" run={save} />
-                <Field label="Load from a file" description="Replaces what is on this PC and restarts Discord" layout="horizontal">
-                    <Button text="Load" onClick={() => void attempt(load)} />
-                </Field>
+                <Modules>
+                    <Action icon={<DownloadIcon />} label="Save to a file" description="With your Vencord settings, so keep it private" text="Save" run={save} />
+                    <Module icon={<UploadIcon />} name="Load from a file" detail="Replaces what is on this PC and restarts Discord">
+                        <Button text="Load" onClick={() => void attempt(load)} />
+                    </Module>
+                </Modules>
             </Group>
         </Groups>
     );

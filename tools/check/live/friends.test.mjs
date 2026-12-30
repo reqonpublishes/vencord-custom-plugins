@@ -120,7 +120,7 @@ live("Friends", {
         const zoe = { ...user(77, "Zoe"), id: "200000000000000077" };
         const app = await open({ api: ({ method }, url) => method === "GET" && url.pathname.endsWith("/users/" + zoe.id) ? zoe : undefined });
         await app.run(() => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings("vencord_additional_settings_panel"));
-        await app.click('[class*="vc-hub-tile-name"]', "Fake Friends");
+        await app.click('[class*="vc-cp-module-name"]', "Fake Friends");
         const rows = () => app.texts(WINDOW + ' [class~="vc-cp-row-name"]');
         const add = async (id, kind) => {
             await pick(app, kind);

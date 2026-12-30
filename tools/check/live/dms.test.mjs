@@ -150,7 +150,7 @@ live("DMs", {
         const window = () => app.run(() => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings("vencord_additional_settings_panel"));
         await app.plugin("HideDMs", false);
         await window();
-        await app.click('[class*="vc-hub-tile-name"]', "Hide DMs");
+        await app.click('[class*="vc-cp-module-name"]', "Hide DMs");
         await app.click(WINDOW + ' [aria-label="Hide Cleo"]');
         await app.click(WINDOW + " button", "Turn On");
         await becomes(app.dms, without("Cleo"));
