@@ -6,9 +6,10 @@
 
 import { OptionType } from "@utils/types";
 import { RenderModalProps } from "@vencord/discord-types";
-import { Modal, openModal } from "@webpack/common";
+import { openModal } from "@webpack/common";
 
 import { SelectRow, SwitchRow } from "../../_shared/native";
+import { Window } from "../../_shared/Window";
 import { Entry, pluginOf } from "../hub";
 import { openList } from "../sidebar";
 import { cl } from "./parts";
@@ -34,11 +35,11 @@ function Option({ settings, name, option }: { settings: any; name: string; optio
 
 /** A plugin's list and options. How it is used is at the top */
 const PluginWindow = ({ rootProps, entry: { plugin, label, how } }: { rootProps: RenderModalProps; entry: Entry; }) => (
-    <Modal {...rootProps} size="md" title={label} subtitle={how}>
+    <Window {...rootProps} size="md" title={label} subtitle={how}>
         <div className={cl("options")}>
             {optionsOf(plugin).map(([name, option]) => <Option key={name} settings={pluginOf(plugin).settings} name={name} option={option} />)}
         </div>
-    </Modal>
+    </Window>
 );
 
 /** What a press on a plugin opens: its list on the Messages page, or a window with what there is to it. Nothing for some */

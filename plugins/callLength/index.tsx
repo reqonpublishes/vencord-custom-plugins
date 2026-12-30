@@ -13,12 +13,37 @@ import definePlugin, { OptionType } from "@utils/types";
 import { findStoreLazy } from "@webpack";
 import { Tooltip, VoiceStateStore } from "@webpack/common";
 
+import { cl } from "../_shared/classes";
+import { PhoneIcon } from "../_shared/icons";
 import { timeOf } from "../_shared/snowflake";
+import { Stage } from "../_shared/Stage";
 import { shortTime } from "../_shared/time";
 
 const CallStore: any = findStoreLazy("CallStore");
 
+/** What it is going to say, where Discord has the call you are in */
+function Preview() {
+    const { show, format } = settings.use(["show", "format"]);
+    const [call, you] = [4946, 912].map(seconds => formatDuration(seconds * 1000, format === "human"));
+
+    return (
+        <Stage>
+            <div className={cl("stage-call")}>
+                <span className={cl("stage-phone")}><PhoneIcon size="sm" /></span>
+                <div className={cl("stage-text")}>
+                    <div className={cl("stage-name")}>Voice Connected</div>
+                    <div className={cl("stage-time")}>{{ call, you, both: `${call}, you ${you}` }[show]} · General</div>
+                </div>
+            </div>
+        </Stage>
+    );
+}
+
 const settings = definePluginSettings({
+    preview: {
+        type: OptionType.COMPONENT,
+        component: Preview
+    },
     show: {
         type: OptionType.SELECT,
         displayName: "Show",

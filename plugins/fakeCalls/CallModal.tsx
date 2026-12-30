@@ -5,26 +5,36 @@
  */
 
 import { RenderModalProps } from "@vencord/discord-types";
-import { ChannelStore, Modal, openModal, TextInput, useState } from "@webpack/common";
+import { ChannelStore, openModal, TextInput, useState } from "@webpack/common";
 
 import { PersonField, TimeField } from "../_shared/form";
+import { CheckIcon, PhoneIcon, PhoneOffIcon } from "../_shared/icons";
 import { showsAt } from "../_shared/made/list";
 import { placeAt } from "../_shared/made/place";
-import { Chips } from "../_shared/native";
-import { myId } from "../_shared/people";
+import { myId, personOf } from "../_shared/people";
+import { Choice, Choices } from "../_shared/pick";
+import { CallPreview } from "../_shared/Stage";
 import { Section } from "../_shared/ui";
 import { remember } from "../_shared/undo";
+import { Window } from "../_shared/Window";
+import { plural } from "../_shared/words";
 import { calls, FakeCall, isMissed } from "./store";
 
 const MINUTE = 60_000;
 
 type Kind = "ended" | "missed" | "ongoing";
 
-const KINDS: { id: Kind; label: string; }[] = [
-    { id: "ended", label: "Ended" },
-    { id: "missed", label: "Missed" },
-    { id: "ongoing", label: "Ongoing" }
+const KINDS: Choice<Kind>[] = [
+    { id: "ended", label: "Ended", icon: CheckIcon, tone: "info" },
+    { id: "missed", label: "Missed", icon: PhoneOffIcon, tone: "bad" },
+    { id: "ongoing", label: "Ongoing", icon: PhoneIcon, tone: "good" }
 ];
+
+/** A length as Discord says it under a call */
+function lasted(minutes: number) {
+    if (minutes < 1) return "a few seconds";
+    return minutes < 60 ? plural(Math.round(minutes), "minute") : plural(Math.round(minutes / 60), "hour");
+}
 
 const kindOf = (one: FakeCall): Kind => one.endedAt === null ? "ongoing" : isMissed(one) ? "missed" : "ended";
 
@@ -72,7 +82,7 @@ function CallModal({ rootProps, seed: { channelId, by, was: stored, ...seed } }:
     };
 
     return (
-        <Modal
+        <Window
             {...rootProps}
             size="md"
             title={was ? "Edit Fake Call" : "Add Fake Call"}
@@ -81,9 +91,17 @@ function CallModal({ rootProps, seed: { channelId, by, was: stored, ...seed } }:
                 { text: "Cancel", variant: "secondary", onClick: rootProps.onClose }
             ]}
         >
+            <CallPreview
+                says={kind === "missed"
+                    ? `You missed a call from ${personOf(authorId).name}`
+                    : `${personOf(authorId).name} started a call${kind === "ended" ? ` that lasted ${lasted(Number(minutes) || 0)}` : ""}`}
+                at={startedAt}
+                missed={kind === "missed"}
+                people={[...new Set([authorId, ...others, me])].filter(id => kind !== "missed" || id !== me)}
+            />
             <PersonField label="Started by" people={[...others, me]} picked={authorId} onPick={setAuthorId} />
             <Section title="Call">
-                <Chips label="Call" items={KINDS} picked={kind} onPick={setKind} />
+                <Choices label="Call" items={KINDS} picked={kind} onPick={setKind} />
             </Section>
             <TimeField label="Started" value={startedAt} to={["Now", Date.now()]} onChange={setStartedAt} />
             {kind !== "ongoing" && (
@@ -91,7 +109,7 @@ function CallModal({ rootProps, seed: { channelId, by, was: stored, ...seed } }:
                     <TextInput label="Length in minutes" inputMode="decimal" value={minutes} onChange={(text: string) => setMinutes(text.replace(/[^\d.]/g, ""))} />
                 </Section>
             )}
-        </Modal>
+        </Window>
     );
 }
 

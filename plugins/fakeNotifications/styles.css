@@ -1,0 +1,105 @@
+.vc-cfn-badges {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.vc-cfn-badge {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: center;
+    padding: 24px 16px 16px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md, 12px);
+    background:
+        radial-gradient(80% 70% at 50% 0%, var(--vc-cp-tint), transparent),
+        var(--background-mod-subtle);
+}
+
+.vc-cfn-icon {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 88px;
+    height: 88px;
+    border-radius: 28px;
+    background: var(--vc-cp-blend);
+    color: #fff;
+}
+
+.vc-cfn-number {
+    position: absolute;
+    top: -8px;
+    left: calc(100% - 24px);
+    min-width: 16px;
+    padding: 0 7px;
+    border: 4px solid var(--background-surface-high);
+    border-radius: 999px;
+    background: #f23f43;
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 26px;
+    text-align: center;
+}
+
+.vc-cfn-name {
+    color: var(--text-strong);
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 20px;
+}
+
+.vc-cfn-stepper {
+    display: flex;
+    overflow: hidden;
+    border: 1px solid var(--input-border-default);
+    border-radius: 10px;
+    background: var(--input-background-default);
+}
+
+.vc-cfn-stepper:focus-within {
+    border-color: var(--vc-cp-ring);
+}
+
+.vc-cfn-stepper > button {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-default);
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.vc-cfn-stepper > button:hover {
+    background: var(--interactive-background-hover);
+}
+
+.vc-cfn-stepper > button:disabled {
+    opacity: .4;
+    cursor: default;
+}
+
+.vc-cfn-stepper > input {
+    width: 72px;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--text-strong);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.vc-cfn-real {
+    display: flex;
+    align-items: center;
+    min-height: 20px;
+    color: var(--text-subtle);
+    font-size: 14px;
+}

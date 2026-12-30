@@ -7,6 +7,7 @@
 import { TabBar, useEffect, useState } from "@webpack/common";
 import type { ReactNode } from "react";
 
+import { Art } from "./art";
 import { cl } from "./classes";
 import { ChevronDownIcon, IconComponent } from "./icons";
 import { TextButton } from "./native";
@@ -22,7 +23,7 @@ export function useRedraw(listen: (changed: () => void) => () => void) {
 }
 
 /** What is on a page of settings, from top to bottom */
-export const Groups = ({ children }: { children: ReactNode; }) => <div className={cl("groups")}>{children}</div>;
+export const Groups = ({ children }: { children: ReactNode; }) => <div className={cl("groups", "look")}>{children}</div>;
 
 /** A part of a page. The lines in it are as far apart as those of Discord's own settings */
 export const Group = ({ title, children }: { title?: string; children: ReactNode; }) => (
@@ -33,9 +34,9 @@ export const Group = ({ title, children }: { title?: string; children: ReactNode
 );
 
 /** Discord's tabs, by id and name */
-export const Tabs = ({ tabs, picked, onPick }: { tabs: readonly (readonly [id: string, label: string])[]; picked: string; onPick(id: any): void; }) => (
+export const Tabs = ({ tabs, picked, onPick }: { tabs: readonly (readonly [id: string, label: string, icon?: IconComponent])[]; picked: string; onPick(id: any): void; }) => (
     <TabBar type="top" look="brand" className={cl("tabs")} selectedItem={picked} onItemSelect={onPick}>
-        {tabs.map(([id, label]) => <TabBar.Item key={id} id={id} className={cl("tab")}>{label}</TabBar.Item>)}
+        {tabs.map(([id, label, Icon]) => <TabBar.Item key={id} id={id} className={cl("tab")}>{Icon && <Icon size="sm" />}{label}</TabBar.Item>)}
     </TabBar>
 );
 
@@ -119,9 +120,9 @@ export function Rows({ children, first = 8 }: { children: ReactNode[]; first?: n
 }
 
 /** What a page says when there is nothing on it */
-export const Empty = ({ icon: Icon, title, text }: { icon: IconComponent; title: string; text: string; }) => (
+export const Empty = ({ art, title, text }: { art: string; title: string; text: string; }) => (
     <div className={cl("empty")}>
-        <Icon size="lg" />
+        <Art of={art} className={cl("empty-art")} />
         <h3 className={cl("title")}>{title}</h3>
         <div className={cl("hint")}>{text}</div>
     </div>

@@ -5,9 +5,11 @@
  */
 
 import { closeAllModals } from "@utils/modal";
-import { ChannelStore, FluxDispatcher, GuildStore, IconUtils, NavigationRouter } from "@webpack/common";
+import { ChannelStore, FluxDispatcher, GuildStore, IconUtils, NavigationRouter, PrivateChannelSortStore } from "@webpack/common";
 
+import { GroupIcon } from "./icons";
 import { personOf } from "./people";
+import type { FaceItem } from "./pick";
 
 interface Place {
     name: string;
@@ -33,6 +35,14 @@ export function placeOf(channelId: string): Place {
         image: guild?.icon && IconUtils.getGuildIconURL({ id: guild.id, icon: guild.icon, size: 64 })
     };
 }
+
+/** Your DMs with these words in their name, as your list has them */
+export const findChats = (words: string, test: (id: string) => boolean = () => true): FaceItem[] =>
+    ((PrivateChannelSortStore as any).getPrivateChannelIds() as string[])
+        .filter(test)
+        .map(id => ({ id, ...placeOf(id) }))
+        .filter(({ name }) => name.toLowerCase().includes(words))
+        .map(({ id, name, image }) => ({ id, label: name, image, icon: GroupIcon }));
 
 /** Whether you are on the Friends page, whichever of its tabs is open */
 export const onFriendsPage = () => location.pathname === "/channels/@me";

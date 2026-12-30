@@ -38,7 +38,7 @@ function Messages() {
     return (
         <Page>
             <Tabs
-                tabs={all.map(({ entry: { plugin }, label }) => [plugin, label])}
+                tabs={all.map(({ entry: { plugin, icon }, label }) => [plugin, label, icon])}
                 picked={entry.plugin}
                 onPick={plugin => {
                     showTab(plugin);

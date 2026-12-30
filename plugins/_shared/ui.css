@@ -31,6 +31,9 @@
 }
 
 .vc-cp-tab {
+    display: flex;
+    gap: 8px;
+    align-items: center;
     margin-bottom: -1px;
     padding-bottom: 16px;
 }
@@ -212,6 +215,12 @@
 
 .vc-cp-empty > .vc-cp-title {
     margin-top: 12px;
+}
+
+.vc-cp-empty-art {
+    width: 320px;
+    height: 150px;
+    border-radius: var(--radius-md, 12px);
 }
 
 /* ---------------------------------------------------------------- the plainer controls native.tsx has to fall back on */

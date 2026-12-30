@@ -576,6 +576,7 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], chats 
             if (!this.users.has(id)) this.users.set(id, { id, username: `user${id}` });
             return this.users.get(id);
         }
+        getUsers() { return Object.fromEntries(this.users); }
         getCurrentUser() { return this.users.get(me); }
         meet(id) {
             this.strangers.delete(id);

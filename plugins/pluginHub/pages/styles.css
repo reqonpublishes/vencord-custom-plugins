@@ -1,20 +1,29 @@
 /* ---------------------------------------------------------------- Home */
 
+/* Six columns, so any number of them fills its last line */
 .vc-hub-tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
 }
 
 .vc-hub-tile {
+    grid-column: span 2;
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 16px;
+    overflow: hidden;
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md, 12px);
+    border-radius: 16px;
     background: var(--card-background-default);
-    color: var(--icon-strong);
+    transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+
+.vc-hub-tile-wide {
+    grid-column: span 3;
+}
+
+.vc-hub-tile-full {
+    grid-column: span 6;
 }
 
 .vc-hub-tile-click {
@@ -22,40 +31,74 @@
 }
 
 .vc-hub-tile-click:hover {
-    border-color: var(--border-strong);
+    border-color: var(--vc-cp-ring);
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--vc-cp-to) 18%, transparent);
+    transform: translateY(-2px);
+}
+
+.vc-hub-tile-art {
+    height: 104px;
+}
+
+.vc-hub-tile-wide > .vc-hub-tile-art,
+.vc-hub-tile-full > .vc-hub-tile-art {
+    height: 128px;
+}
+
+/* Every other one a little more in the other color of the theme */
+.vc-hub-tile:nth-child(even) > .vc-hub-tile-art {
+    --vc-cp-wash: color-mix(in oklab, var(--vc-cp-from) 40%, var(--vc-cp-to));
 }
 
 .vc-hub-tile-line {
     display: flex;
+    flex: 1 1 auto;
     gap: 8px;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
+    padding: 12px 12px 12px 14px;
+}
+
+.vc-hub-tile-text + div {
+    margin-top: 7px;
+}
+
+.vc-hub-tile-text {
+    min-width: 0;
 }
 
 .vc-hub-tile-name {
+    display: block;
     padding: 0;
     border: 0;
     background: none;
     color: var(--text-strong);
     font-family: inherit;
-    font-size: 16px;
-    font-weight: 500;
+    font-size: 15px;
+    font-weight: 600;
     line-height: 20px;
     text-align: left;
     cursor: inherit;
 }
 
 .vc-hub-tile-status {
-    color: var(--text-muted);
-    font-size: 14px;
-    line-height: 20px;
+    color: var(--text-subtle);
+    font-size: 13px;
+    line-height: 18px;
 }
 
 .vc-hub-tile-problem {
-    margin-top: -12px;
     color: var(--text-feedback-warning);
-    font-size: 14px;
-    line-height: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vc-hub-tile {
+        transition: none;
+    }
+
+    .vc-hub-tile-click:hover {
+        transform: none;
+    }
 }
 
 /* ---------------------------------------------------------------- Messages */
@@ -66,17 +109,68 @@
     align-items: center;
 }
 
-/* ---------------------------------------------------------------- Tools, and a plugin's own window */
+/* ---------------------------------------------------------------- Settings */
 
-.vc-hub-tool {
-    display: flex;
-    gap: 16px;
-    align-items: center;
+.vc-hub-themes {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
 }
+
+.vc-hub-theme {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-default);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.vc-hub-theme-look {
+    width: 100%;
+    height: 84px;
+    border-radius: 14px;
+    transition: transform .15s ease;
+}
+
+.vc-hub-theme:hover .vc-hub-theme-look {
+    transform: scale(1.02);
+}
+
+.vc-hub-theme-on {
+    color: var(--text-strong);
+}
+
+.vc-hub-theme-on .vc-hub-theme-look {
+    box-shadow: 0 0 0 2px var(--background-base-low), 0 0 0 5px var(--vc-cp-ring);
+}
+
+.vc-hub-theme:focus-visible {
+    outline: 2px solid var(--vc-cp-ring);
+    outline-offset: 6px;
+}
+
+/* ---------------------------------------------------------------- a plugin's own window */
 
 .vc-hub-options {
     display: flex;
     flex-direction: column;
     gap: 24px;
     padding-bottom: 2px;
+}
+
+/* What is in it may have a distance of its own */
+.vc-hub-options > .vc-cp-section.vc-cp-section,
+.vc-hub-options > .vc-cp-group.vc-cp-group {
+    margin-top: 0;
+}
+
+.vc-hub-options > .vc-cp-stage {
+    margin-bottom: 0;
 }

@@ -5,7 +5,7 @@
  */
 
 import { Message, ModalAction, RenderModalProps } from "@vencord/discord-types";
-import { Modal, openModal, useState } from "@webpack/common";
+import { openModal, useState } from "@webpack/common";
 
 import { DateField } from "../_shared/DateField";
 import { fromAttachment, PickedFile } from "../_shared/files";
@@ -13,8 +13,10 @@ import { FilesField } from "../_shared/FilesField";
 import { MessageText, Nested, TimeField } from "../_shared/form";
 import { editMade } from "../_shared/made";
 import { SwitchRow } from "../_shared/native";
+import { MessagePreview } from "../_shared/Stage";
 import { Group, Section } from "../_shared/ui";
 import { remember } from "../_shared/undo";
+import { Window } from "../_shared/Window";
 import { change, lookInto, revert, wouldMention } from "./store";
 
 /** Change what a message shows: its text, its files, when it was sent and how it looks */
@@ -54,7 +56,15 @@ function InspectModal({ rootProps, message }: { rootProps: RenderModalProps; mes
     }
 
     return (
-        <Modal {...rootProps} size="md" title="Inspect Message" notice={error ? { message: error, type: "critical" } : undefined} actions={actions}>
+        <Window {...rootProps} size="md" title="Inspect Message" notice={error ? { message: error, type: "critical" } : undefined} actions={actions}>
+            <MessagePreview
+                authorId={real.author?.id}
+                at={sentAt}
+                content={content}
+                edited={showsEdited}
+                highlight={highlight ?? wouldMention(real, content)}
+                files={files}
+            />
             <Section>
                 <MessageText value={content} onChange={setContent} onDone={apply} />
             </Section>
@@ -65,7 +75,7 @@ function InspectModal({ rootProps, message }: { rootProps: RenderModalProps; mes
                 <SwitchRow label="Edited" checked={showsEdited} onChange={setShowsEdited} />
                 {showsEdited && <Nested><DateField value={editedAt} onChange={setEditedAt} withTime /></Nested>}
             </Group>
-        </Modal>
+        </Window>
     );
 }
 

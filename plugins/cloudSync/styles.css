@@ -1,0 +1,14 @@
+.vc-ccs-hero {
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+    background: var(--card-background-default);
+}
+
+.vc-ccs-art {
+    height: 168px;
+}
+
+.vc-ccs-now {
+    padding: 16px;
+}

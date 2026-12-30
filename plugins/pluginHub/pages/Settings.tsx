@@ -8,6 +8,8 @@ import { wrapTab } from "@components/settings/tabs/BaseTab";
 
 import { askFirst } from "../../_shared/ask";
 import type { When } from "../../_shared/choices";
+import { Art } from "../../_shared/art";
+import { Theme, THEMES } from "../../_shared/look";
 import { Button, Field, SelectRow, SwitchRow } from "../../_shared/native";
 import { say } from "../../_shared/say";
 import { Group } from "../../_shared/ui";
@@ -15,7 +17,7 @@ import { deleteAllData } from "../data";
 import { resetOn } from "../hub";
 import { isProtecting } from "../protect";
 import { settings } from "../settings";
-import { Page, useUpdate } from "./parts";
+import { cl, Page, useUpdate } from "./parts";
 
 const WHEN: [value: When, label: string][] = [["always", "Always"], ["ctrl", "Holding Ctrl"], ["never", "Never"]];
 
@@ -28,6 +30,24 @@ function reset() {
     if (failed.length) say(`Could not switch ${failed.join(", ")}`, "critical");
 }
 
+/** The colors to pick from, each as a drawing in them */
+function Themes() {
+    const { theme } = settings.use(["theme"]);
+
+    return (
+        <div className={cl("themes")} role="group" aria-label="Theme">
+            {Object.entries(THEMES).map(([id, { name, from, to, fill }]) => (
+                <button key={id} type="button" aria-pressed={id === theme} className={cl("theme", id === theme ? "theme-on" : "")} onClick={() => void (settings.store.theme = id as Theme)}>
+                    <span style={{ display: "contents", "--vc-cp-from": from, "--vc-cp-to": to, "--vc-cp-fill": fill } as any}>
+                        <Art of="FakeMessages" className={cl("theme-look")} />
+                    </span>
+                    {name}
+                </button>
+            ))}
+        </div>
+    );
+}
+
 function Settings() {
     const update = useUpdate();
     const { menuButtons, hoverButtons, undo, shareProtection, streamerMode, hideNewWhileSharing, sharePlain } = settings.use();
@@ -35,6 +55,8 @@ function Settings() {
 
     return (
         <Page>
+            <Group title="Theme"><Themes /></Group>
+
             <Group title="General">
                 <SelectRow label="Right-click options" options={WHEN} value={menuButtons} onChange={when => void (store.menuButtons = when)} />
                 <SelectRow label="Message buttons" description="Above a message" options={WHEN} value={hoverButtons} onChange={when => void (store.hoverButtons = when)} />

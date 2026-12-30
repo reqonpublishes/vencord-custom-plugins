@@ -4,11 +4,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./styles.css";
-
-import { classNameFactory } from "@api/Styles";
 import { Message, RenderModalProps } from "@vencord/discord-types";
-import { ChannelStore, MessageStore, Modal, openModal, useState } from "@webpack/common";
+import { ChannelStore, MessageStore, openModal, useState } from "@webpack/common";
 
 import type { PickedFile } from "../_shared/files";
 import { FilesField } from "../_shared/FilesField";
@@ -16,12 +13,12 @@ import { MessageText, PersonField, TimeField } from "../_shared/form";
 import { showsAt } from "../_shared/made/list";
 import { placeAt } from "../_shared/made/place";
 import { SwitchRow } from "../_shared/native";
-import { myId, personOf } from "../_shared/people";
+import { myId } from "../_shared/people";
+import { MessagePreview } from "../_shared/Stage";
 import { Group, Section } from "../_shared/ui";
 import { remember } from "../_shared/undo";
+import { Window } from "../_shared/Window";
 import { answeredBy, FakeMessage, messages, replyOf } from "./store";
-
-const cl = classNameFactory("vc-cfm-");
 
 interface Seed {
     channelId: string;
@@ -34,18 +31,6 @@ interface Seed {
     reply?: boolean;
     /** The one to change, instead of adding one */
     was?: FakeMessage;
-}
-
-/** Which message it answers and whether that mentions its author, as Discord has it above the message box */
-function ReplyBar({ message, ping, onPing }: { message: any; ping: boolean; onPing(on: boolean): void; }) {
-    return (
-        <div className={cl("reply")}>
-            <span className={cl("reply-to")}>Replying to <strong>{personOf(message.author?.id).name}</strong></span>
-            <button type="button" aria-pressed={ping} className={cl("ping", ping ? "ping-on" : "")} onClick={() => onPing(!ping)}>
-                @ {ping ? "On" : "Off"}
-            </button>
-        </div>
-    );
 }
 
 /** Add a message or a reply, or change one that was added */
@@ -106,7 +91,7 @@ function MessageModal({ rootProps, seed: { channelId, from, reply, was: stored, 
     };
 
     return (
-        <Modal
+        <Window
             {...rootProps}
             size="md"
             title={was ? "Edit Fake Message" : reply ? "Fake Reply" : "Add Fake Message"}
@@ -116,18 +101,27 @@ function MessageModal({ rootProps, seed: { channelId, from, reply, was: stored, 
                 { text: "Cancel", variant: "secondary", onClick: rootProps.onClose }
             ]}
         >
+            <MessagePreview
+                authorId={authorId}
+                at={sentAt}
+                content={content}
+                edited={edited}
+                highlight={highlight}
+                files={files}
+                reply={answered ? { authorId: answered.author?.id, text: answered.content || "Click to see attachment", ping } : undefined}
+            />
             <Section>
-                {answered && <ReplyBar message={answered} ping={ping} onPing={setPing} />}
                 <MessageText value={content} onChange={set(setContent)} onDone={save} />
             </Section>
             <PersonField label="From" people={people} picked={authorId} onPick={set(setAuthorId)} anyone />
             <TimeField label="Sent" value={sentAt} to={["Now", Date.now()]} onChange={setSentAt} />
             <FilesField files={files} onChange={set(setFiles)} onError={setError} />
             <Group>
+                {answered && <SwitchRow label="Mention in reply" checked={ping} onChange={setPing} />}
                 <SwitchRow label="Mentions you" checked={highlight} onChange={setHighlight} />
                 <SwitchRow label="Edited" checked={edited} onChange={setEdited} />
             </Group>
-        </Modal>
+        </Window>
     );
 }
 

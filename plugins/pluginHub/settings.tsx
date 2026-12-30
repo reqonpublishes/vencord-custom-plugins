@@ -8,6 +8,7 @@ import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
 import { choices, usual } from "../_shared/choices";
+import { setTheme, Theme } from "../_shared/look";
 import { Button } from "../_shared/native";
 import { FAKES } from "./hub";
 import { refresh } from "./protect";
@@ -27,6 +28,9 @@ export const settings = definePluginSettings({
     // Which ones were on when all of them were switched off, so those come back
     paused: { type: OptionType.CUSTOM, default: [] as string[] },
 
+    // The colors of all of their pages and windows
+    theme: { type: OptionType.CUSTOM, default: "sunset" as Theme, onChange: setTheme },
+
     // When right-click entries and the buttons above a message show, and whether Ctrl+Z takes back the
     // last hide or fake
     menuButtons: { type: OptionType.CUSTOM, default: usual.menus, onChange: sayAgain },
@@ -44,6 +48,7 @@ export const settings = definePluginSettings({
 
 /** Tell the other plugins what is chosen here. Without this one they do the usual */
 export function sayChoices(on = true) {
-    const { menuButtons, hoverButtons, undo } = settings.store;
+    const { menuButtons, hoverButtons, undo, theme } = settings.store;
+    setTheme(theme);
     Object.assign(choices, on ? { menus: menuButtons, buttons: hoverButtons, undo } : usual);
 }

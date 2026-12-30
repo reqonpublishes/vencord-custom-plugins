@@ -1,0 +1,171 @@
+/* ---------------------------------------------------------------- an icon on a tile */
+
+.vc-cp-mark {
+    --tone: var(--vc-cp-ring);
+
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--tone) 20%, transparent);
+    color: var(--tone);
+}
+
+.vc-cp-mark-small {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+}
+
+.vc-cp-tone-good { --tone: #35c272; }
+.vc-cp-tone-info { --tone: #4aa8ff; }
+.vc-cp-tone-wait { --tone: #f5b13d; }
+.vc-cp-tone-bad { --tone: #fa5a5f; }
+
+/* ---------------------------------------------------------------- cards to pick from */
+
+.vc-cp-choices {
+    display: grid;
+    gap: 8px;
+}
+
+.vc-cp-choice {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    padding: 12px 8px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md, 12px);
+    background: var(--background-mod-subtle);
+    color: var(--text-default);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 18px;
+    text-align: center;
+    cursor: pointer;
+    transition: background .12s ease, box-shadow .12s ease;
+}
+
+.vc-cp-choice:hover {
+    background: var(--background-mod-normal);
+}
+
+.vc-cp-choice-on,
+.vc-cp-choice-on:hover {
+    border-color: var(--vc-cp-ring);
+    background: var(--vc-cp-tint);
+    box-shadow: inset 0 0 0 1px var(--vc-cp-ring);
+    color: var(--text-strong);
+}
+
+/* ---------------------------------------------------------------- people and places to pick from */
+
+.vc-cp-search-faces {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.vc-cp-faces {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    min-height: 88px;
+}
+
+.vc-cp-faces > .vc-cp-hint {
+    grid-column: 1 / -1;
+    place-self: center;
+}
+
+.vc-cp-pick {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+    padding: 8px 4px;
+    border: 0;
+    border-radius: var(--radius-md, 12px);
+    background: none;
+    color: var(--text-default);
+    font: inherit;
+    cursor: pointer;
+}
+
+.vc-cp-pick:hover {
+    background: var(--interactive-background-hover);
+}
+
+.vc-cp-pick:focus-visible,
+.vc-cp-choice:focus-visible {
+    outline: 2px solid var(--vc-cp-ring);
+    outline-offset: 2px;
+}
+
+.vc-cp-pick-face {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--background-mod-normal);
+    color: var(--icon-default);
+    font-size: 18px;
+    font-weight: 600;
+    transition: transform .15s ease;
+}
+
+.vc-cp-pick:hover .vc-cp-pick-face {
+    transform: scale(1.06);
+}
+
+.vc-cp-pick-face > img {
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+}
+
+.vc-cp-pick-square .vc-cp-pick-face {
+    border-radius: 14px;
+}
+
+.vc-cp-pick-on .vc-cp-pick-face {
+    box-shadow: 0 0 0 3px var(--vc-cp-ring);
+}
+
+.vc-cp-pick-check {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--vc-cp-fill);
+    color: #fff;
+}
+
+.vc-cp-pick-name {
+    overflow: hidden;
+    max-width: 100%;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-cp-pick-on .vc-cp-pick-name {
+    color: var(--text-strong);
+}

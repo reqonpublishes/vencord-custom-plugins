@@ -364,13 +364,17 @@ test("fakeMessages: the window to add one, from a message", async () => {
     choose("fakeMessages", 6, "Add Fake Message");
     const other = window();
     other.find(TEXT).onChange("hi");
-    other.pick("Someone else");
+    other.pick("Search");
+    const who = { placeholder: "Search by name or user ID" };
+    other.find(who).onChange("77777777777777777");
+    assert.deepEqual(other.picked, ["user77777777777777777"]);
+    other.find(who).onChange("7777");
     other.press("Add");
     assert.equal(other.error, "Choose who the message is from.");
-    other.find({ placeholder: "User ID" }).onChange(" 77x ");
-    assert.equal(other.find({ placeholder: "User ID" }).helperText, "user77");
+    other.find(who).onChange(" 77777777777777777 ");
+    assert.deepEqual(other.picked, ["user77777777777777777"]);
     other.press("Add");
-    assert.equal(see(6.5).author.id, "77");
+    assert.equal(see(6.5).author.id, "77777777777777777");
 });
 
 test("fakeMessages: the window to change one", async () => {
@@ -431,7 +435,7 @@ test("fakeMessages: a reply is from the other side, with what it answers above i
     const { type, author, mentions, mentioned } = reply(5);
     assert.deepEqual([type, author.id, mentions, mentioned], [19, "me", ["1"], false], "yours, to theirs");
     assert.deepEqual([reply(6).author.id, see(6.5).mentioned], ["1", true], "theirs, to yours");
-    assert.deepEqual([reply(8, win => win.with("onPing").onPing(false)).mentions, see(8.5).mentioned], [[], false]);
+    assert.deepEqual([reply(8, win => win.find({ label: "Mention in reply" }).onChange(false)).mentions, see(8.5).mentioned], [[], false]);
 
     assert.deepEqual([quote(5.5).state, quote(5.5).message.content, quote(5.5).message.author.id], [0, "message 5", "1"]);
     assert.equal(quote(5.5), quote(5.5), "the same one while nothing changed");

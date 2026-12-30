@@ -6,10 +6,11 @@
 
 import { UserUtils, useEffect } from "@webpack/common";
 
+import { UndoIcon } from "../_shared/icons";
 import { Listed } from "../_shared/Listed";
-import { Button } from "../_shared/native";
-import { myId } from "../_shared/people";
-import { useRedraw } from "../_shared/ui";
+import { faceOf, findPeople, myId } from "../_shared/people";
+import { SearchFaces } from "../_shared/pick";
+import { Section, useRedraw } from "../_shared/ui";
 import { openInspect } from "./InspectModal";
 import { PresetRows } from "./PresetRows";
 import { realOf } from "./profile";
@@ -30,16 +31,23 @@ export function ProfileList() {
 
     return (
         <>
-            <Listed
-                title={ids.length ? `${ids.length} changed` : "Nobody changed"}
-                items={ids.map(id => {
-                    const { name, avatar } = realOf(id);
-                    return { id, name: id === me ? `${name} (you)` : name, image: avatar, detail: summary(lookFor(id)), open: () => openInspect(id) };
-                })}
-                clear={{ label: "Reset", text: "They show their real profile again.", run: gone => revert(...gone.map(({ id }) => id)) }}
-            >
-                {me && <Button text="Edit Mine" onClick={() => openInspect(me)} />}
-            </Listed>
+            <Section title="Inspect someone">
+                <SearchFaces
+                    label="Inspect someone"
+                    find={words => [...me && "you".startsWith(words) ? [me] : [], ...findPeople(words)].map(faceOf)}
+                    onPick={openInspect}
+                />
+            </Section>
+            {!!ids.length && (
+                <Listed
+                    title={`${ids.length} changed`}
+                    items={ids.map(id => {
+                        const { name, avatar } = realOf(id);
+                        return { id, name: id === me ? `${name} (you)` : name, image: avatar, detail: summary(lookFor(id)), open: () => openInspect(id) };
+                    })}
+                    clear={{ label: "Reset", icon: UndoIcon, text: "They show their real profile again.", run: gone => revert(...gone.map(({ id }) => id)) }}
+                />
+            )}
             <PresetRows />
         </>
     );

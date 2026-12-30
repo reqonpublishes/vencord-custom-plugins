@@ -7,11 +7,12 @@
 import "./styles.css";
 
 import { RenderModalProps } from "@vencord/discord-types";
-import { loadUserSettingsModal, Modal, openModalLazy, ScrollerThin, useEffect, useState } from "@webpack/common";
+import { loadUserSettingsModal, openModalLazy, ScrollerThin, useEffect, useState } from "@webpack/common";
 
 import { TextButton } from "../_shared/native";
 import { myId } from "../_shared/people";
 import { Hint, Tabs } from "../_shared/ui";
+import { Window } from "../_shared/Window";
 import { AppearanceTab } from "./AppearanceTab";
 import { BadgesTab } from "./BadgesTab";
 import { CollectiblesTab } from "./Collectibles";
@@ -60,7 +61,7 @@ function InspectModal({ rootProps, userId }: { rootProps: RenderModalProps; user
     const edit = { userId, look, set };
 
     return (
-        <Modal
+        <Window
             {...rootProps}
             size="xl"
             title={userId === myId() ? "Inspect Your Profile" : `Inspect ${realOf(userId).name}`}
@@ -87,7 +88,7 @@ function InspectModal({ rootProps, userId }: { rootProps: RenderModalProps; user
                     </ScrollerThin>
                 </div>
             </div>
-        </Modal>
+        </Window>
     );
 }
 

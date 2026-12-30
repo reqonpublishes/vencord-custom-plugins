@@ -5,7 +5,7 @@
  */
 
 import { ChatGroups, ChatItem } from "../chats";
-import { IconComponent, TrashIcon } from "../icons";
+import { TrashIcon } from "../icons";
 import { useRedraw } from "../ui";
 import { plural } from "../words";
 import { type Made, type MadeList, showsAt } from "./list";
@@ -14,7 +14,8 @@ interface Props<T extends Made> {
     list: MadeList<T>;
     /** What one is: "fake message" */
     noun: string;
-    icon: IconComponent;
+    /** The plugin, for its drawing */
+    art: string;
     /** How to add one, for when there are none */
     how: string;
     /** When one was sent */
@@ -27,7 +28,7 @@ interface Props<T extends Made> {
 }
 
 /** Everything one plugin made up, by chat */
-export function MadePanel<T extends Made>({ list, noun, icon, how, at, view, edit, filters = [] }: Props<T>) {
+export function MadePanel<T extends Made>({ list, noun, art, how, at, view, edit, filters = [] }: Props<T>) {
     useRedraw(list.onChange);
 
     const items = list.all().map(list.shown).map(one => ({
@@ -47,7 +48,7 @@ export function MadePanel<T extends Made>({ list, noun, icon, how, at, view, edi
             count={n => plural(n, noun)}
             filters={filters.map(({ label, test }) => ({ label, test: ({ one }) => test(one) }))}
             clear={{ label: "Remove", icon: TrashIcon, text: "They are removed from their chats.", run: gone => list.remove(...gone.map(({ one }) => one)) }}
-            empty={{ icon, title: `No ${noun}s`, text: how }}
+            empty={{ art, title: `No ${noun}s`, text: how }}
         />
     );
 }

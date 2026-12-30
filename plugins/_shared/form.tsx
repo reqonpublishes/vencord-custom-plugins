@@ -4,14 +4,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { TextArea, useEffect, UserStore, UserUtils, useState, useStateFromStores } from "@webpack/common";
+import { TextArea, useState } from "@webpack/common";
 import type { ReactNode } from "react";
 
 import { cl } from "./classes";
 import { DateField } from "./DateField";
-import { PersonAddIcon, PersonIcon } from "./icons";
-import { Chips, TextButton, TextInput } from "./native";
-import { myId, personOf } from "./people";
+import { TextButton, TextInput } from "./native";
+import { faceOf, findPeople } from "./people";
+import { Faces, PersonPicker, SOMEONE_ELSE } from "./pick";
 import { Section } from "./ui";
 
 /** What the windows of these plugins have in common */
@@ -87,66 +87,31 @@ export function TimeField({ label, value, to: [name, time], onChange, children }
 
 // ---------------------------------------------------------------- who
 
-const isUserId = (text: string) => /^\d{17,20}$/.test(text);
-
-/** Whoever has an ID that is being typed. Null when nobody does. Discord is asked about somebody it does not know yet */
-export function useWhoHas(id: string): any {
-    const user = useStateFromStores([UserStore], () => UserStore.getUser(id), [id]);
-    const [nobodyHas, setNobodyHas] = useState("");
-
-    useEffect(() => {
-        if (isUserId(id) && !UserStore.getUser(id)) UserUtils.getUser(id).catch(() => setNobodyHas(id));
-    }, [id]);
-
-    return user ?? (id && nobodyHas === id ? null : undefined);
-}
-
-/** Somebody's ID to type in, with `who` that is under it once that is known */
-export const UserIdField = ({ value, who, error, onChange, onDone }: { value: string; who: any; error?: string; onChange(id: string): void; onDone?(): void; }) => (
-    <TextInput
-        value={value}
-        placeholder="User ID"
-        aria-label="User ID"
-        inputMode="numeric"
-        fullWidth
-        onChange={(text: string) => onChange(text.replace(/\D/g, ""))}
-        onKeyDown={(event: any) => event.key === "Enter" && onDone?.()}
-        error={who === null ? "Nobody has this ID" : error}
-        helperText={who ? personOf(value).name : undefined}
-    />
-);
-
-/** Past this many, picking somebody is not quick any more */
-const MOST_PEOPLE = 6;
-const OTHER = "other";
-
-/** Who something is from: somebody in the chat, or with `anyone` whoever has the ID you type */
+/** Who something is from: somebody in the chat, or with `anyone` whoever you search for */
 export function PersonField({ label, people, picked, onPick, anyone }: { label: string; people: string[]; picked: string; onPick(id: string): void; anyone?: boolean; }) {
-    /** The ID typed for somebody else, while it is about them */
-    const [other, setOther] = useState<string | null>(null);
-    const who = useWhoHas(other ?? "");
-
-    // Nobody is picked for as long as it is not known who that is
-    useEffect(() => void (other !== null && onPick(who ? other : "")), [other, !!who]);
-
-    const items = people.slice(0, MOST_PEOPLE).map(id => {
-        const { name, image } = personOf(id);
-        return { id, label: id === myId() ? "You" : name, icon: image ? { type: "avatar" as const, src: image } : PersonIcon };
-    });
-    const someone = { id: OTHER, label: "Someone else", icon: PersonAddIcon };
+    const [searching, setSearching] = useState(false);
+    const near = people.slice(0, 6);
 
     return (
         <Section title={label}>
-            <Chips<string>
-                label={label}
-                items={anyone ? [...items, someone] : items}
-                picked={other === null ? picked : OTHER}
-                onPick={id => {
-                    setOther(id === OTHER ? "" : null);
-                    if (id !== OTHER) onPick(id);
-                }}
-            />
-            {other !== null && <UserIdField value={other} who={who} onChange={setOther} />}
+            {searching
+                ? (
+                    <PersonPicker
+                        label={label}
+                        people={words => (words ? findPeople(words) : [...new Set([...near, ...findPeople("")])]).map(faceOf)}
+                        picked={picked}
+                        onPick={onPick}
+                        autoFocus
+                    />
+                )
+                : (
+                    <Faces
+                        label={label}
+                        items={anyone ? [...near.map(faceOf), SOMEONE_ELSE] : near.map(faceOf)}
+                        picked={picked}
+                        onPick={id => id === SOMEONE_ELSE.id ? setSearching(true) : onPick(id)}
+                    />
+                )}
         </Section>
     );
 }

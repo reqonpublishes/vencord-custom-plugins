@@ -1,0 +1,240 @@
+/* How something is going to look, on a piece of the chat */
+
+.vc-cp-stage {
+    padding: 16px;
+    margin-bottom: 24px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md, 12px);
+    background:
+        radial-gradient(70% 160% at 100% 0%, color-mix(in oklab, color-mix(in oklab, var(--vc-cp-from) 45%, var(--vc-cp-to)) 26%, transparent), transparent 80%),
+        color-mix(in oklab, var(--vc-cp-to) 10%, var(--background-base-lower));
+}
+
+.vc-cp-stage .vc-cp-face {
+    width: 40px;
+    height: 40px;
+}
+
+.vc-cp-stage-message {
+    padding: 8px 12px;
+    border-radius: var(--radius-sm, 8px);
+}
+
+.vc-cp-stage-highlight {
+    background: var(--message-mentioned-background-default, rgb(240 178 50 / 10%));
+    box-shadow: inset 2px 0 #f0b232;
+}
+
+.vc-cp-stage-line,
+.vc-cp-stage-call {
+    display: flex;
+    gap: 16px;
+}
+
+.vc-cp-stage-call {
+    align-items: center;
+}
+
+.vc-cp-stage-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.vc-cp-stage-head {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+}
+
+.vc-cp-stage-name {
+    overflow: hidden;
+    color: var(--text-strong);
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 22px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-cp-stage-time,
+.vc-cp-stage-edited {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.vc-cp-stage-content {
+    overflow: auto;
+    max-height: 110px;
+    color: var(--text-default);
+    font-size: 16px;
+    line-height: 22px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.vc-cp-stage-none {
+    color: var(--text-muted);
+}
+
+.vc-cp-stage-files {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.vc-cp-stage-files > * {
+    overflow: hidden;
+    max-width: 120px;
+    height: 64px;
+    border-radius: 8px;
+    object-fit: cover;
+}
+
+.vc-cp-stage-files > span {
+    height: auto;
+    padding: 6px 10px;
+    background: var(--background-mod-normal);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-cp-stage-reply {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    margin: 0 0 4px 20px;
+    padding-left: 36px;
+    position: relative;
+    color: var(--text-subtle);
+    font-size: 14px;
+    line-height: 18px;
+    white-space: nowrap;
+}
+
+/* The line from the answer up to what it answers */
+.vc-cp-stage-reply::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 0;
+    width: 30px;
+    height: 12px;
+    border: 2px solid var(--border-strong);
+    border-right: 0;
+    border-bottom: 0;
+    border-top-left-radius: 6px;
+}
+
+.vc-cp-stage-reply > img {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+}
+
+.vc-cp-stage-reply > strong {
+    flex: 0 0 auto;
+    font-weight: 500;
+}
+
+.vc-cp-stage-reply > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vc-cp-stage-phone {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #23a55a;
+    color: #fff;
+}
+
+.vc-cp-stage-missed {
+    background: var(--background-mod-strong);
+    color: #fa5a5f;
+}
+
+.vc-cp-stage-people {
+    display: flex;
+}
+
+.vc-cp-stage-people > .vc-cp-face {
+    width: 32px;
+    height: 32px;
+    margin-left: -8px;
+    box-shadow: 0 0 0 3px var(--background-base-lower);
+}
+
+/* ---------------------------------------------------------------- a time, before and after */
+
+.vc-cp-clocks {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 16px;
+    align-items: center;
+    color: var(--icon-subtle);
+}
+
+.vc-cp-clock {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    min-width: 0;
+}
+
+.vc-cp-clock > svg {
+    flex: 0 0 auto;
+    width: 88px;
+    height: 88px;
+}
+
+.vc-cp-clock-rim {
+    fill: color-mix(in srgb, var(--text-strong) 6%, var(--background-surface-high));
+    stroke: var(--border-strong);
+    stroke-width: 5;
+}
+
+.vc-cp-clock-tick,
+.vc-cp-clock-hour,
+.vc-cp-clock-minute {
+    stroke: var(--text-strong);
+    stroke-linecap: round;
+    stroke-width: 4;
+    transition: transform .35s ease;
+}
+
+.vc-cp-clock-hour { stroke-width: 5; }
+
+.vc-cp-clock-tick {
+    stroke: var(--text-muted);
+    stroke-width: 2;
+}
+
+.vc-cp-clock-pin { fill: var(--text-strong); }
+
+.vc-cp-clock-lit :is(.vc-cp-clock-hour, .vc-cp-clock-minute) { stroke: var(--vc-cp-ring); }
+.vc-cp-clock-lit .vc-cp-clock-pin { fill: var(--vc-cp-ring); }
+
+.vc-cp-clock-label,
+.vc-cp-clock-day {
+    color: var(--text-subtle);
+    font-size: 14px;
+    line-height: 18px;
+}
+
+.vc-cp-clock-time {
+    color: var(--text-strong);
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 26px;
+    white-space: nowrap;
+}
+
+.vc-cp-stage:last-child {
+    margin-bottom: 0;
+}

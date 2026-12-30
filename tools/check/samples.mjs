@@ -23,7 +23,7 @@ export const DMS = [{ id: DM, with: "1", last: 2 }, { id: OTHER, with: "2", last
 export const elements = {
     createElement: (type, props, ...children) => ({ type, key: props?.key, props: { ...props, children: children.length > 1 ? children : children[0] } })
 };
-export const React = { cloneElement: (one, { key }) => ({ ...one, key }) };
+export const React = { cloneElement: (one, { key }) => ({ ...one, key }), useId: () => "id" };
 
 // What the component being drawn has kept, which of it is next, and what it wants done once it is there
 let kept = [], next = 0, effects = [];

@@ -124,14 +124,14 @@ live("Friends", {
         const rows = () => app.texts(WINDOW + ' [class~="vc-cp-row-name"]');
         const add = async (id, kind) => {
             await pick(app, kind);
-            await app.click(WINDOW + ' input[placeholder="User ID"]');
+            await app.click(WINDOW + ' input[aria-label="Who"]');
             await app.type(id);
         };
         await add(person(0), "Friend");
         await app.wanted(WINDOW, "Ada");
         await app.key("Enter");
         await app.wanted(WINDOW, "Already your friend");
-        await app.run(box => document.querySelector(box).select(), WINDOW + ' input[placeholder="User ID"]');
+        await app.run(box => document.querySelector(box).select(), WINDOW + ' input[aria-label="Who"]');
         await app.type(zoe.id);
         await app.wanted(WINDOW, "Zoe");
         await app.key("Enter");

@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { PhoneIcon } from "../_shared/icons";
 import { MadePanel } from "../_shared/made/Panel";
 import { plural } from "../_shared/words";
 import { openEditCall } from "./CallModal";
@@ -24,7 +23,7 @@ export const AddedPanel = () => (
     <MadePanel
         list={calls}
         noun="fake call"
-        icon={PhoneIcon}
+        art="FakeCalls"
         how="Right-click a message or DM to add one"
         at={one => one.startedAt}
         view={one => ({ text: describe(one) })}

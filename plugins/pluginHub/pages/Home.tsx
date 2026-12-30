@@ -5,46 +5,13 @@
  */
 
 import { wrapTab } from "@components/settings/tabs/BaseTab";
-import { React, Tooltip } from "@webpack/common";
 
-import { Switch, SwitchRow } from "../../_shared/native";
 import { Group } from "../../_shared/ui";
-import { applying, Entry, flipAll, installed, isOn, isView, isWaiting, problemOf, statusOf, usable } from "../hub";
+import { applying, flipAll, installed, isView, usable } from "../hub";
 import { isProtecting, raisedForShare } from "../protect";
 import { settings } from "../settings";
-import { cl, flip, Page, ReloadNeeded, useUpdate } from "./parts";
-import { opens } from "./Window";
-
-/** A plugin: its switch, how much it is doing, and what is wrong with it if anything is. A press opens it */
-function Tile({ entry, update }: { entry: Entry; update(): void; }) {
-    const { plugin, label, icon: Icon, how } = entry;
-    const id = React.useId();
-    const open = opens(entry, update);
-    const waiting = isWaiting(plugin);
-    const problem = waiting ? "Reload needed" : isOn(plugin) && problemOf(plugin);
-
-    return (
-        <Tooltip text={how} {...{ delay: 500 }}>
-            {(props: any) => (
-                <div {...props} className={cl("tile", open ? "tile-click" : "")} onClick={() => { props.onClick?.(); open?.(); }}>
-                    <div className={cl("tile-line")}>
-                        <Icon size="md" />
-                        <div onClick={event => event.stopPropagation()}>
-                            <Switch labelledBy={id} checked={waiting || isOn(plugin)} onChange={on => { flip(entry, on); update(); }} />
-                        </div>
-                    </div>
-                    <div className={cl("tile-line")}>
-                        {open
-                            ? <button type="button" id={id} className={cl("tile-name")}>{label}</button>
-                            : <span id={id} className={cl("tile-name")}>{label}</span>}
-                        <span className={cl("tile-status")}>{statusOf(plugin)}</span>
-                    </div>
-                    {problem && <div className={cl("tile-problem")} role="alert">{problem}</div>}
-                </div>
-            )}
-        </Tooltip>
-    );
-}
+import { cl, Page, ReloadNeeded, useUpdate } from "./parts";
+import { Tile, Tiles } from "./Tile";
 
 /** All of them at once, and Screen Share Protection */
 function Overview({ update }: { update(): void; }) {
@@ -61,15 +28,19 @@ function Overview({ update }: { update(): void; }) {
     };
 
     return (
-        <Group title="Overview">
+        <Group>
             <ReloadNeeded entries={usable()} />
-            <SwitchRow label="All plugins" description={`${live} of ${views} on`} checked={!!live} disabled={!views} onChange={flipThem} />
-            <SwitchRow
-                label="Screen Share Protection"
-                description={isProtecting() ? "On right now" : "Keeps Inspect and Hide on while you share"}
-                checked={shareProtection}
-                onChange={on => void (settings.store.shareProtection = on)}
-            />
+            <div className={cl("tiles")}>
+                <Tile art="All" size="wide" name="All plugins" text={`${live} of ${views} on`} on={!!live} disabled={!views} onFlip={flipThem} />
+                <Tile
+                    art="ShareProtection"
+                    size="wide"
+                    name="Screen Share Protection"
+                    text={isProtecting() ? "On right now" : "Keeps Inspect and Hide on while you share"}
+                    on={shareProtection}
+                    onFlip={on => void (settings.store.shareProtection = on)}
+                />
+            </div>
         </Group>
     );
 }
@@ -84,13 +55,7 @@ function Home() {
             <Overview update={update} />
             {Object.entries(GROUPS).map(([section, title]) => {
                 const entries = installed().filter(entry => entry.section === section);
-                return !!entries.length && (
-                    <Group key={section} title={title}>
-                        <div className={cl("tiles")}>
-                            {entries.map(entry => <Tile key={entry.plugin} entry={entry} update={update} />)}
-                        </div>
-                    </Group>
-                );
+                return !!entries.length && <Group key={section} title={title}><Tiles entries={entries} update={update} /></Group>;
             })}
         </Page>
     );

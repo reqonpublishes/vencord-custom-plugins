@@ -6,29 +6,14 @@
 
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
-import { definePluginSettings } from "@api/Settings";
-import definePlugin, { OptionType } from "@utils/types";
+import definePlugin from "@utils/types";
 import { Guild, Message, ModalAction, RenderModalProps, User } from "@vencord/discord-types";
 import { Alerts, Menu, Modal, openModal, showToast, TextArea, UserStore, useState } from "@webpack/common";
 
 import { holds, isTail } from "../_shared/menu";
 import { personOf } from "../_shared/people";
-import { Power, POWERS, Rank, RANK_NAME, RANKS, reaches, Target } from "./powers";
-
-const settings = definePluginSettings({
-    rank: {
-        type: OptionType.SELECT,
-        displayName: "Rank",
-        description: "",
-        options: RANKS.map(value => ({ value, label: RANK_NAME[value], default: value === "trial" }))
-    },
-    showLocked: {
-        type: OptionType.BOOLEAN,
-        displayName: "Show locked actions",
-        description: "Greyed out, with the rank they need",
-        default: true
-    }
-});
+import { Power, POWERS, Rank, RANK_NAME, reaches, Target } from "./powers";
+import { settings } from "./settings";
 
 const rank = (): Rank => settings.store.rank;
 

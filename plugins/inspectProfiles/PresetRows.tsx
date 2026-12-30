@@ -9,11 +9,11 @@ import type { MouseEvent } from "react";
 
 import { askFirst } from "../_shared/ask";
 import { MoreIcon, PersonIcon } from "../_shared/icons";
-import { SearchField } from "../_shared/Listed";
+import { Card, Cards, SearchField } from "../_shared/Listed";
 import { Button, IconButton } from "../_shared/native";
 import { myId } from "../_shared/people";
 import { say } from "../_shared/say";
-import { Hint, Line, Row, Rows, Section, useRedraw } from "../_shared/ui";
+import { Hint, Line, Section, useRedraw } from "../_shared/ui";
 import { plural } from "../_shared/words";
 import { cl } from "./profile";
 import { pictureUrl } from "./rewrite";
@@ -84,12 +84,14 @@ export function PresetRows({ use }: { use?(look: Look): void; }) {
         </Menu.Menu>
     ));
 
+    if (!names.length && !use) return null;
+
     return (
         <Section title={names.length ? plural(names.length, "preset") : "No presets"}>
             {isLong && <SearchField size="sm" value={query} onChange={setQuery} />}
             {!!names.length && !shown.length && <Hint>No results</Hint>}
             {!!shown.length && (
-                <Rows first={FIRST}>
+                <Cards first={FIRST}>
                     {shown.map(name => {
                         if (name === renamed) return <Rename key={name} name={name} onDone={() => setRenamed("")} />;
 
@@ -97,17 +99,17 @@ export function PresetRows({ use }: { use?(look: Look): void; }) {
                         const isWorn = !use && !!me && isWearing(me, name);
                         return (
                             <div key={name} onContextMenu={event => openMenu(event, name)}>
-                                <Row name={name} detail={summary(look)} image={pictureUrl(look.avatar)} icon={PersonIcon}>
+                                <Card name={name} detail={summary(look)} image={pictureUrl(look.avatar)} icon={PersonIcon}>
                                     {use && <Button text="Use" onClick={() => use(look)} />}
                                     {!use && me && (isWorn
                                         ? <Button text="Take Off" onClick={() => revert(me)} />
                                         : <Button text="Wear" onClick={() => wear(me, name)} />)}
                                     <IconButton icon={MoreIcon} label="More" onClick={event => openMenu(event, name)} />
-                                </Row>
+                                </Card>
                             </div>
                         );
                     })}
-                </Rows>
+                </Cards>
             )}
         </Section>
     );

@@ -5,12 +5,17 @@
  */
 
 import { ModalAction, RenderModalProps } from "@vencord/discord-types";
-import { ChannelStore, MessageStore, Modal, openModal, useState } from "@webpack/common";
+import { ChannelStore, MessageStore, openModal, useState } from "@webpack/common";
 
+import { Clock } from "../_shared/Clock";
+import { cl } from "../_shared/classes";
 import { TimeField } from "../_shared/form";
+import { GoIcon } from "../_shared/icons";
 import { placeOf } from "../_shared/places";
+import { Stage } from "../_shared/Stage";
 import { Hint } from "../_shared/ui";
 import { remember } from "../_shared/undo";
+import { Window } from "../_shared/Window";
 import { describe, isWhole, latestReal, moveOf, msFor, outOfOrder, Part, realTimeOf, removeMoves, setMove, whichPart } from "./store";
 
 /** A message in a few words, for saying which part is which */
@@ -67,19 +72,26 @@ function TimeModal({ rootProps, channelId, part }: { rootProps: RenderModalProps
     }
 
     return (
-        <Modal
+        <Window
             {...rootProps}
             size="md"
             title="Fake Time"
             subtitle={[placeOf(channelId).name, whichPart({ ...part, first, last })].filter(Boolean).join(" · ")}
             actions={actions}
         >
+            <Stage>
+                <div className={cl("clocks")}>
+                    <Clock label="Real time" at={real} />
+                    <GoIcon size="md" />
+                    <Clock label="Shows as" at={real + shift} lit />
+                </div>
+            </Stage>
             <TimeField label={whole ? "Latest message" : "First message"} value={real + shift} to={["Real Time", real]} onChange={next => setShift(next - real)}>
                 {clash
                     ? <Hint warns>{clash === "after" ? "Later than the message after it" : "Earlier than the message before it"}</Hint>
                     : !!shift && <Hint>{whole ? "Every message shows" : "These messages show"} {describe(shift)}</Hint>}
             </TimeField>
-        </Modal>
+        </Window>
     );
 }
 

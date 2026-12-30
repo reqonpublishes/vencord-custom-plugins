@@ -4,12 +4,16 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import "./styles.css";
+
+import { classNameFactory } from "@api/Styles";
 import { copyWithToast } from "@utils/discord";
 import { Logger } from "@utils/Logger";
 import { relaunch } from "@utils/native";
 import { chooseFile, saveFile } from "@utils/web";
 import { TextInput, useState } from "@webpack/common";
 
+import { Art } from "../_shared/art";
 import { askFirst } from "../_shared/ask";
 import { Button, Field, ManyChips } from "../_shared/native";
 import { say } from "../_shared/say";
@@ -22,6 +26,7 @@ import { isPluginEnabled, settings } from "./settings";
 import { codeOf, isCode, makeCode } from "./shelf";
 import { bringDown, sendUp, syncNow } from "./sync";
 
+const cl = classNameFactory("vc-ccs-");
 const logger = new Logger("CloudSync");
 
 /** Do something, and say so when it does not work */
@@ -39,6 +44,7 @@ function Action({ label, description, text, ask, run, ...button }: {
     /** What is lost by it, asked about first */
     ask?: string;
     variant?: "primary";
+    size?: "md";
     disabled?: boolean;
     run(): Promise<void>;
 }) {
@@ -142,8 +148,21 @@ export function SyncPanel() {
     return (
         <Groups>
             <Group>
+                <div className={cl("hero")}>
+                    <Art of="CloudSync" className={cl("art")} />
+                    <div className={cl("now")}>
+                        <Action
+                            label={lastSync ? `Synced ${shortTime(lastSync.at)}` : "Not synced yet"}
+                            description={disabled ? "Needs a sync code" : "This PC and your phone"}
+                            text="Sync Now"
+                            size="md"
+                            variant="primary"
+                            disabled={disabled}
+                            run={carry(syncNow)}
+                        />
+                    </div>
+                </div>
                 <SyncCode code={code} />
-                <Action label="Sync now" description={lastSync ? `Last synced ${shortTime(lastSync.at)}` : undefined} text="Sync" variant="primary" disabled={disabled} run={carry(syncNow)} />
             </Group>
             <Group title="What to sync"><WhatToSync /></Group>
             <Group title="Upload and download">

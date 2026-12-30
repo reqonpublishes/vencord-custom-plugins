@@ -5,7 +5,7 @@
  */
 
 import { RenderModalProps } from "@vencord/discord-types";
-import { ChannelStore, Modal, openModal, showToast, TextInput, useState } from "@webpack/common";
+import { ChannelStore, openModal, showToast, TextInput, useState } from "@webpack/common";
 
 import { GroupIcon } from "../_shared/icons";
 import { SearchField } from "../_shared/Listed";
@@ -15,6 +15,7 @@ import { myId, personOf } from "../_shared/people";
 import { placeOf } from "../_shared/places";
 import { Row } from "../_shared/ui";
 import { remember } from "../_shared/undo";
+import { Window } from "../_shared/Window";
 import { plural } from "../_shared/words";
 import { FakeMessage, messages } from "./store";
 
@@ -59,7 +60,7 @@ function ForwardModal({ rootProps, of }: { rootProps: RenderModalProps; of: NonN
     };
 
     return (
-        <Modal
+        <Window
             {...rootProps}
             size="md"
             title="Forward To"
@@ -76,7 +77,7 @@ function ForwardModal({ rootProps, of }: { rootProps: RenderModalProps; of: NonN
                     </Row>
                 );
             })}
-        </Modal>
+        </Window>
     );
 }
 

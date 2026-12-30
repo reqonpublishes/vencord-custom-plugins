@@ -5,7 +5,7 @@
  */
 
 import { ChatGroups, ChatItem } from "../_shared/chats";
-import { InspectIcon, UndoIcon } from "../_shared/icons";
+import { UndoIcon } from "../_shared/icons";
 import { movedBy } from "../_shared/shown";
 import { useRedraw } from "../_shared/ui";
 import { plural } from "../_shared/words";
@@ -51,7 +51,7 @@ export function EditedPanel() {
                 { label: "Files", test: ({ edited }) => !!edited.files }
             ]}
             clear={{ label: "Revert", icon: UndoIcon, text: "They show what was really sent again.", run: gone => revert(...gone.map(({ key }) => key)) }}
-            empty={{ icon: InspectIcon, title: "No changed messages", text: "Right-click a message to change it" }}
+            empty={{ art: "InspectMessages", title: "No changed messages", text: "Right-click a message to change it" }}
         />
     );
 }

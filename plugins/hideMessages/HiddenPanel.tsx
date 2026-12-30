@@ -45,7 +45,7 @@ export function HiddenPanel() {
                 { label: "Words", test: isOne("word") }
             ]}
             clear={{ label: "Unhide", icon: EyeIcon, text: "They show in their chats again.", run: gone => unhide(gone.map(({ one }) => one)) }}
-            empty={{ icon: ChatOffIcon, title: "Nothing hidden", text: "Right-click a message or chat to hide it" }}
+            empty={{ art: "HideMessages", title: "Nothing hidden", text: "Right-click a message or chat to hide it" }}
         />
     );
 }

@@ -1,0 +1,71 @@
+/* The drawings in art.tsx. What is Discord in them is grey, and what a plugin does is in the colors of the theme */
+
+.vc-cp-art {
+    --vc-cp-ground: var(--background-surface-high, #242429);
+    --vc-cp-wash: var(--vc-cp-to);
+
+    overflow: hidden;
+    background:
+        radial-gradient(80% 120% at 92% 0%, color-mix(in oklab, color-mix(in oklab, var(--vc-cp-from) 45%, var(--vc-cp-wash)) 62%, transparent), transparent 75%),
+        linear-gradient(200deg, transparent 30%, color-mix(in oklab, var(--vc-cp-wash) 42%, transparent)),
+        color-mix(in oklab, var(--vc-cp-wash) 20%, var(--vc-cp-ground));
+    color: var(--text-default);
+    transition: filter .2s ease, opacity .2s ease;
+}
+
+.vc-cp-art-off {
+    filter: grayscale(1);
+    opacity: .5;
+}
+
+.vc-cp-art > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.vc-cp-art .accent { fill: var(--vc-cp-paint); }
+.vc-cp-art .soft { fill: color-mix(in srgb, var(--vc-cp-to) 28%, var(--vc-cp-ground)); }
+.vc-cp-art .ground { fill: var(--vc-cp-ground); }
+.vc-cp-art .panel { fill: color-mix(in srgb, var(--text-strong) 9%, var(--vc-cp-ground)); }
+.vc-cp-art .card { fill: color-mix(in srgb, var(--text-strong) 16%, var(--vc-cp-ground)); }
+.vc-cp-art .words { fill: color-mix(in srgb, var(--text-strong) 30%, transparent); }
+.vc-cp-art .strong { fill: color-mix(in srgb, var(--text-strong) 72%, transparent); }
+
+.vc-cp-art .gone {
+    fill: color-mix(in srgb, var(--vc-cp-to) 10%, transparent);
+    stroke: color-mix(in srgb, var(--text-strong) 45%, transparent);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 4;
+}
+
+.vc-cp-art :is(.line, .line-on, .line-quiet, .line-strong, .dashes, .ring, .track) {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 3;
+}
+
+.vc-cp-art .line { stroke: var(--vc-cp-paint); stroke: color-mix(in srgb, var(--vc-cp-from) 50%, var(--vc-cp-to)); }
+.vc-cp-art .line-on { stroke: #fff; }
+.vc-cp-art .line-quiet { stroke: color-mix(in srgb, var(--text-strong) 45%, transparent); }
+.vc-cp-art .line-strong { stroke: var(--text-strong); stroke-width: 4; }
+.vc-cp-art .dashes { stroke: color-mix(in srgb, var(--vc-cp-from) 50%, var(--vc-cp-to)); stroke-width: 2.5; stroke-dasharray: 1 6; }
+.vc-cp-art .ring { stroke: var(--vc-cp-paint); stroke-width: 8; }
+.vc-cp-art .track { stroke: color-mix(in srgb, var(--text-strong) 16%, transparent); stroke-width: 8; }
+.vc-cp-art .on { color: #fff; }
+
+.vc-cp-art text {
+    fill: #fff;
+    font-family: var(--font-primary);
+    font-weight: 700;
+    text-anchor: middle;
+}
+
+.vc-cp-art .says { font-size: 12px; }
+
+.vc-cp-art .time {
+    fill: var(--text-strong);
+    font-size: 19px;
+    font-variant-numeric: tabular-nums;
+}

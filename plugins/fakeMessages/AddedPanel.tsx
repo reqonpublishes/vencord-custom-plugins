@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { ChatAddIcon } from "../_shared/icons";
 import { MadePanel } from "../_shared/made/Panel";
 import { plural } from "../_shared/words";
 import { openEditMessage } from "./MessageModal";
@@ -17,7 +16,7 @@ export const AddedPanel = () => (
     <MadePanel
         list={messages}
         noun="fake message"
-        icon={ChatAddIcon}
+        art="FakeMessages"
         how="Right-click a message or chat to add one"
         at={one => one.sentAt}
         view={one => ({

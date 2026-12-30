@@ -5,7 +5,7 @@
  */
 
 import { RenderModalProps } from "@vencord/discord-types";
-import { Modal, openModal, useState } from "@webpack/common";
+import { openModal, useState } from "@webpack/common";
 
 import { DateField } from "../_shared/DateField";
 import { Nested, TagsField } from "../_shared/form";
@@ -13,6 +13,7 @@ import { Chips, SwitchRow } from "../_shared/native";
 import { placeOf } from "../_shared/places";
 import { Group, Section } from "../_shared/ui";
 import { remember } from "../_shared/undo";
+import { Window } from "../_shared/Window";
 import { setWords, wordsOf } from "./hidden";
 import { cleanWord, Rule } from "./words";
 
@@ -74,7 +75,7 @@ function WordsModal({ rootProps, channelId }: { rootProps: RenderModalProps; cha
     };
 
     return (
-        <Modal
+        <Window
             {...rootProps}
             size="md"
             title="Hide Words"
@@ -98,7 +99,7 @@ function WordsModal({ rootProps, channelId }: { rootProps: RenderModalProps; cha
                 )}
                 {scope === "everywhere" && !!list.words.length && <SwitchRow label={`Show them in ${name}`} checked={allowed} onChange={setAllowed} />}
             </Group>
-        </Modal>
+        </Window>
     );
 }
 

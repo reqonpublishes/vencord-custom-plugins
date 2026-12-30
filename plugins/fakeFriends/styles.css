@@ -1,0 +1,62 @@
+/* Somebody as Discord's Friends page has them */
+
+.vc-cff-preview {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+}
+
+.vc-cff-preview-empty > .vc-cp-face,
+.vc-cff-preview-empty > .vc-cff-who {
+    opacity: .5;
+}
+
+.vc-cff-who {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.vc-cff-name {
+    overflow: hidden;
+    color: var(--text-strong);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-cff-tag {
+    color: var(--text-subtle);
+    font-size: 14px;
+    line-height: 18px;
+}
+
+.vc-cff-round {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--background-mod-normal);
+    color: var(--icon-default);
+}
+
+.vc-cff-kind {
+    display: inline-flex;
+    gap: 2px;
+    align-items: center;
+    max-width: 100%;
+    padding: 0;
+    white-space: nowrap;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.vc-cff-kind:hover {
+    color: var(--text-strong);
+}

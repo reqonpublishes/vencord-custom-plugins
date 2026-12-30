@@ -54,9 +54,9 @@ interface ListProps<T> {
     /** How many there are, in words: "3 fake messages" */
     count(n: number): string;
     filters?: Filter<T>[];
-    clear: Clear<T> & { icon: IconComponent; };
+    clear: Clear<T>;
     /** What it says without any */
-    empty: { icon: IconComponent; title: string; text: string; };
+    empty: { art: string; title: string; text: string; };
 }
 
 /** From this many on, there is a search */
