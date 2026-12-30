@@ -11,7 +11,8 @@
     grid-column: span 2;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    align-items: flex-start;
+    padding: 16px;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md, 12px);
     background: var(--card-background-default);
@@ -34,30 +35,12 @@
     border-color: var(--border-strong);
 }
 
-.vc-hub-tile-art {
-    height: 124px;
-}
-
-.vc-hub-tile-wide > .vc-hub-tile-art,
-.vc-hub-tile-full > .vc-hub-tile-art {
-    height: 140px;
-}
-
-.vc-hub-tile-line {
+.vc-hub-tile-top {
     display: flex;
-    flex: 1 1 auto;
-    gap: 8px;
     align-items: flex-start;
+    align-self: stretch;
     justify-content: space-between;
-    padding: 12px 12px 12px 14px;
-}
-
-.vc-hub-tile-text + div {
-    margin-top: 7px;
-}
-
-.vc-hub-tile-text {
-    min-width: 0;
+    margin-bottom: 16px;
 }
 
 .vc-hub-tile-name {
@@ -67,7 +50,7 @@
     background: none;
     color: var(--text-strong);
     font-family: inherit;
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 600;
     line-height: 20px;
     text-align: left;
@@ -76,7 +59,7 @@
 
 .vc-hub-tile-status {
     color: var(--text-subtle);
-    font-size: 13px;
+    font-size: 14px;
     line-height: 18px;
 }
 

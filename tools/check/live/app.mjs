@@ -148,7 +148,7 @@ const PICTURES = process.env.PICTURES ?? join(tmpdir(), "vencord-live-tests");
  * an account of its own. A picture of the screen is kept when one fails.
  */
 export function live(name, tests) {
-    describe(name, { concurrency: 5, timeout: 120_000 }, () => {
+    describe(name, { concurrency: Number(process.env.LIVE_AT_ONCE) || 5, timeout: 120_000 * (process.env.LIVE_AT_ONCE ? 3 : 1) }, () => {
         let browser;
         before(async () => { browser = await openBrowser(); });
         after(() => browser?.close());

@@ -149,7 +149,7 @@ export function SyncPanel() {
         <Groups>
             <Group>
                 <div className={cl("hero")}>
-                    <Art of="CloudSync" className={cl("art")} />
+                    <Art of="CloudSync" big />
                     <div className={cl("now")}>
                         <Action
                             label={lastSync ? `Synced ${shortTime(lastSync.at)}` : "Not synced yet"}

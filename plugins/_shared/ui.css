@@ -217,12 +217,6 @@
     margin-top: 12px;
 }
 
-.vc-cp-empty-art {
-    width: 320px;
-    height: 150px;
-    border-radius: var(--radius-md, 12px);
-}
-
 /* ---------------------------------------------------------------- the plainer controls native.tsx has to fall back on */
 
 .vc-cp-field {

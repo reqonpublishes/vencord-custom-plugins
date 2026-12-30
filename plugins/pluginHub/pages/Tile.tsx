@@ -14,7 +14,7 @@ import { cl, flip } from "./parts";
 import { opens } from "./Window";
 
 interface TileProps {
-    /** Whose picture it has */
+    /** Whose icon it has */
     art: string;
     name: string;
     text?: ReactNode;
@@ -28,24 +28,22 @@ interface TileProps {
     open?(): void;
 }
 
-/** Something to switch, with a picture of what it does. */
+/** Something to switch, with its icon */
 export function Tile({ art, name, text, problem, on, disabled, size, onFlip, open, ...hover }: TileProps) {
     const id = React.useId();
 
     return (
         <div {...hover} className={cl("tile", size ? `tile-${size}` : "", open ? "tile-click" : "")} onClick={open}>
-            <Art of={art} off={!on} className={cl("tile-art")} />
-            <div className={cl("tile-line")}>
-                <div className={cl("tile-text")}>
-                    {open
-                        ? <button type="button" id={id} className={cl("tile-name")}>{name}</button>
-                        : <span id={id} className={cl("tile-name")}>{name}</span>}
-                    {(problem || text) && <div className={cl("tile-status", problem ? "tile-problem" : "")} role={problem ? "alert" : undefined}>{problem || text}</div>}
-                </div>
+            <div className={cl("tile-top")}>
+                <Art of={art} off={!on} />
                 <div onClick={event => event.stopPropagation()}>
                     <Switch labelledBy={id} checked={on} disabled={disabled} onChange={onFlip} />
                 </div>
             </div>
+            {open
+                ? <button type="button" id={id} className={cl("tile-name")}>{name}</button>
+                : <span id={id} className={cl("tile-name")}>{name}</span>}
+            {(problem || text) && <div className={cl("tile-status", problem ? "tile-problem" : "")} role={problem ? "alert" : undefined}>{problem || text}</div>}
         </div>
     );
 }

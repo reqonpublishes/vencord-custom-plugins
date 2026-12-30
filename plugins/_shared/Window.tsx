@@ -7,14 +7,12 @@
 import { Modal } from "@webpack/common";
 import type { ComponentProps } from "react";
 
-import { Art } from "./art";
 import { cl } from "./classes";
 
-/** Discord's window in the colors of these plugins. With `art` that plugin's picture is at the top of it */
-export const Window = ({ art, children, ...props }: ComponentProps<typeof Modal> & { art?: string; }) => (
+/** Discord's window in the colors of these plugins */
+export const Window = ({ children, ...props }: ComponentProps<typeof Modal>) => (
     <Modal {...props}>
         <div className={cl("window")}>
-            {art && <Art of={art} className={cl("banner")} />}
             {children}
         </div>
     </Modal>

@@ -40,13 +40,6 @@
     --control-brand-foreground-new: var(--vc-cp-ring);
 }
 
-/* A plugin's drawing over its window */
-.vc-cp-banner {
-    height: 104px;
-    margin-bottom: 24px;
-    border-radius: var(--radius-md, 12px);
-}
-
 /* Discord's switch works out its color by itself, and not from what is set here */
 :is(.vc-cp-look, .vc-cp-window) label:has(input:checked) > [data-mana-component="switch"] {
     background-color: var(--vc-cp-fill) !important;

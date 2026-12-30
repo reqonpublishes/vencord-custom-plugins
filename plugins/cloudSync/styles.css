@@ -1,14 +1,14 @@
 .vc-ccs-hero {
-    overflow: hidden;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    padding: 20px;
     border: 1px solid var(--border-subtle);
     border-radius: 16px;
     background: var(--card-background-default);
 }
 
-.vc-ccs-art {
-    height: 200px;
-}
-
 .vc-ccs-now {
-    padding: 16px;
+    flex: 1 1 auto;
+    min-width: 0;
 }

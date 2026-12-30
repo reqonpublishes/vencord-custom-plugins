@@ -122,7 +122,7 @@ export function Rows({ children, first = 8 }: { children: ReactNode[]; first?: n
 /** What a page says when there is nothing on it */
 export const Empty = ({ art, title, text }: { art: string; title: string; text: string; }) => (
     <div className={cl("empty")}>
-        <Art of={art} className={cl("empty-art")} />
+        <Art of={art} big />
         <h3 className={cl("title")}>{title}</h3>
         <div className={cl("hint")}>{text}</div>
     </div>
