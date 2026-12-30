@@ -101,7 +101,7 @@ async function load(entry, { modules = {}, globals = {} } = {}) {
 
     const given = {
         "@utils/Logger": { Logger },
-        "@utils/types": { default: plugin => plugin },
+        "@utils/types": { default: plugin => plugin, StartAt: { Init: "Init", DOMContentLoaded: "DOMContentLoaded", WebpackReady: "WebpackReady" } },
         "@api/Settings": { definePluginSettings: () => ({ store: {}, use: () => ({}) }), Settings: { plugins: {} }, migratePluginSettings() { } },
         ...modules
     };

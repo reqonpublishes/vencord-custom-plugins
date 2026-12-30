@@ -4,10 +4,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
-import definePlugin from "@utils/types";
+import definePlugin, { StartAt } from "@utils/types";
 import { Channel, User } from "@vencord/discord-types";
 import { ChannelStore, Menu } from "@webpack/common";
 
@@ -15,24 +14,21 @@ import { EyeIcon, MailOffIcon } from "../_shared/icons";
 import { place } from "../_shared/menu";
 import { leaveOutResults, switcherPatch } from "../_shared/switcher";
 import { About } from "../_shared/ui";
-import { done } from "../_shared/undo";
+import { remember } from "../_shared/undo";
 import { settings } from "./settings";
 import { count, dmOf, hideChat, isAway, isHidden, isShowing, load, problem, reload, show, showChat, start, stop } from "./store";
 
 function entry(channelId: string) {
-    const away = isHidden(channelId);
-    const Icon = away ? EyeIcon : MailOffIcon;
+    const [label, icon, run] = isHidden(channelId) ? ["Unhide DM", EyeIcon, showChat] as const : ["Hide DM", MailOffIcon, hideChat] as const;
 
     return (
         <Menu.MenuItem
             id="vc-chd-dm"
             key="vc-chd-dm"
-            label={away ? "Unhide DM" : "Hide DM"}
-            icon={Icon}
-            leadingAccessory={{ type: "icon", icon: Icon }}
-            action={() => away
-                ? done("Unhide DM", () => showChat(channelId), () => hideChat(channelId))
-                : done("Hide DM", () => hideChat(channelId), () => showChat(channelId))}
+            label={label}
+            icon={icon}
+            leadingAccessory={{ type: "icon", icon }}
+            action={() => remember(label, run(channelId))}
         />
     );
 }
@@ -57,6 +53,8 @@ export default definePlugin({
     description: "Hide conversations from your DM list.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
+    // Its lists have to be right before Discord draws them, not a moment after
+    startAt: StartAt.Init,
 
     settings,
 

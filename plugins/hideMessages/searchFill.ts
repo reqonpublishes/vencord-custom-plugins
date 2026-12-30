@@ -5,7 +5,7 @@
  */
 
 import { Logger } from "@utils/Logger";
-import { find } from "@webpack";
+import { waitFor } from "@webpack";
 import { ChannelStore, RestAPI } from "@webpack/common";
 
 import { compareIds } from "../_shared/snowflake";
@@ -592,52 +592,47 @@ async function pageTotal(s: Session, req: any, original: any, opts: any, shape: 
     return shape.total(res) ?? null;
 }
 
-// ---------------------------------------------------------------- patching
+// ---------------------------------------------------------------- listening in
 
-const patched: { proto: any; original: any; }[] = [];
+let running = false;
+let waitingFor = false;
+
+/** Put ourselves in front of one kind of search request. It passes everything on while this is off */
+function listenIn(Class: any, tabs: boolean) {
+    const proto = Class.prototype;
+    const original = proto.makeRequest;
+
+    // The property itself is replaced: `fetch` calls it as this.makeRequest, which a
+    // wrapper put anywhere else would never see.
+    proto.makeRequest = function (this: any, opts: any) {
+        if (!running || !settings.store.fillSearch || !searchFiltering()) return original.call(this, opts);
+        if (!tabs) return fill(this, opts, original, LEGACY, null).catch(e => fallback(e, this, opts, original, LEGACY));
+
+        const names = Object.keys(this.payload?.tabs ?? {});
+        if (names.length === 1) return fill(this, opts, original, tabsShape(names[0]), names[0]).catch(e => fallback(e, this, opts, original, tabsShape(names[0])));
+
+        // The first look at a search asks for several tabs at once. Its messages tab is the
+        // first page you see, so it is topped up like any other, from requests for that tab.
+        if (!names.includes("messages")) return original.call(this, opts);
+        const single = copyOf(this, { ...this, payload: { ...this.payload, tabs: { messages: this.payload.tabs.messages } } });
+
+        return Promise.resolve(original.call(this, opts)).then(res =>
+            fill(single, opts, original, tabsShape("messages"), "messages", res).catch(e => {
+                logger.error("Failed to fill the first page of search results", e);
+                return strip(res, tabsShape("messages"));
+            })
+        );
+    };
+}
 
 export function startSearchFill() {
-    if (patched.length) return;
+    running = true;
+    if (waitingFor) return;
+    waitingFor = true;
 
-    for (const [filter, tabs] of [[isTabs, true], [isLegacy, false]] as const) {
-        let Class: any;
-        try {
-            Class = find(filter, { isIndirect: true });
-        } catch {
-            Class = null;
-        }
-        if (!Class) {
-            logger.warn("Couldn't find Discord's search request; search pages may come up short");
-            continue;
-        }
-
-        const proto = Class.prototype;
-        const original = proto.makeRequest;
-
-        // The property itself is replaced: `fetch` calls it as this.makeRequest, which a
-        // wrapper put anywhere else would never see.
-        proto.makeRequest = function (this: any, opts: any) {
-            if (!settings.store.fillSearch || !searchFiltering()) return original.call(this, opts);
-            if (!tabs) return fill(this, opts, original, LEGACY, null).catch(e => fallback(e, this, opts, original, LEGACY));
-
-            const names = Object.keys(this.payload?.tabs ?? {});
-            if (names.length === 1) return fill(this, opts, original, tabsShape(names[0]), names[0]).catch(e => fallback(e, this, opts, original, tabsShape(names[0])));
-
-            // The first look at a search asks for several tabs at once. Its messages tab is the
-            // first page you see, so it is topped up like any other, from requests for that tab.
-            if (!names.includes("messages")) return original.call(this, opts);
-            const single = copyOf(this, { ...this, payload: { ...this.payload, tabs: { messages: this.payload.tabs.messages } } });
-
-            return Promise.resolve(original.call(this, opts)).then(res =>
-                fill(single, opts, original, tabsShape("messages"), "messages", res).catch(e => {
-                    logger.error("Failed to fill the first page of search results", e);
-                    return strip(res, tabsShape("messages"));
-                })
-            );
-        };
-
-        patched.push({ proto, original });
-    }
+    // Discord loads its search with the first chat you open, which is after this starts
+    waitFor(isTabs, Class => listenIn(Class, true));
+    waitFor(isLegacy, Class => listenIn(Class, false));
 }
 
 /**
@@ -664,7 +659,7 @@ function strip(res: any, shape: Shape) {
 }
 
 export function stopSearchFill() {
-    for (const { proto, original } of patched.splice(0)) proto.makeRequest = original;
+    running = false;
     // sessions stay: Cloud Sync restarts the plugin to bring in the phone's hides, and a search
     // being paged through should carry on where it was
 }

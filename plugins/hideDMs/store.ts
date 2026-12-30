@@ -4,32 +4,32 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { plugins } from "@api/PluginManager";
 import { Logger } from "@utils/Logger";
+import { onceReady } from "@webpack";
 import { ChannelStore, FluxDispatcher, NavigationRouter, SelectedChannelStore, UserStore } from "@webpack/common";
 
-import { answersFor, leavingOut, redraw, truly } from "../_shared/answers";
-import { clearOldShare } from "../_shared/oldShare";
+import { answersFor, leavingOut, truly } from "../_shared/answers";
+import { listen } from "../_shared/events";
+import { hiddenList } from "../_shared/hidden";
 import { onOpened } from "../_shared/opened";
-import { saved } from "../_shared/saved";
 import { newWhileSharing } from "../_shared/share";
+import { redraw, storeNamed } from "../_shared/stores";
 import { settings } from "./settings";
 
 /**
  * Hidden DMs stay exactly where they are in Discord. Only what Discord is told when it asks is
  * different: which DMs there are, what is unread in them, who is calling. So there is nothing to
  * put back and nothing to lose, and Show Hidden or switching this off shows every one of them.
+ *
+ * This begins while Discord is still loading, or it would draw every one of them once first. Until
+ * it is there, its stores can only be asked by name - see stores.ts.
  */
 
 const logger = new Logger("HideDMs");
 
 const DM = 1;
 const GROUP_DM = 3;
-
-/** channelId -> who it was with when it was hidden, so one that has been closed still has a name */
-let hidden = new Map<string, string>();
-
-/** The list as it was, while it is being read again: what is out of sight stays so meanwhile */
-let previous: Map<string, string> | null = null;
 
 /** Whether the plugin is on. While it is off a hide only goes on the list */
 let on = false;
@@ -46,9 +46,23 @@ let settled = true;
 /** Goes up whenever something else may be out of sight */
 let version = 0;
 
+/** With who each was with when it was hidden, so one that has been closed still has a name */
+const hidden = hiddenList<string>({
+    key: "HideDMs_Hidden",
+    oldShare: "HideDMs_Known",
+    logger,
+    keeps: () => settings.store.persist,
+    changed: ids => changed(ids)
+});
+
+export const { load, reload, keep } = hidden;
+
+/** What is wrong right now, for Reqord Settings. Empty when nothing is */
+export const problem = () => hidden.problem() || answers.problem();
+
 // ---------------------------------------------------------------- what is out of sight
 
-const dms = (): Record<string, any> => ChannelStore.getMutablePrivateChannels() ?? {};
+const dms = (): Record<string, any> => storeNamed("ChannelStore")?.getMutablePrivateChannels() ?? {};
 
 /** What turned up while you share your screen, if Reqord Settings asks for that to be hidden */
 const fresh = newWhileSharing(() => Object.keys(dms()), () => changed());
@@ -57,7 +71,7 @@ const isNew = (channelId: string) => fresh.isNew(channelId) && channelId in dms(
 
 /** Whether a DM is hidden: by you, or for as long as you share your screen */
 export const isHidden = (channelId?: string | null) =>
-    !!channelId && (hidden.has(channelId) || !!previous?.has(channelId) || isNew(channelId));
+    !!channelId && (hidden.has(channelId) || isNew(channelId));
 
 /** Whether a DM is out of sight right now */
 export const isAway = (channelId?: string | null) => on && !showing && channelId !== open && isHidden(channelId);
@@ -65,7 +79,7 @@ export const isAway = (channelId?: string | null) => on && !showing && channelId
 /** Every hidden DM, the ones that are only hidden for the share first */
 export function listed(): string[] {
     const forNow = Object.keys(dms()).filter(id => isNew(id) && !hidden.has(id));
-    return [...forNow, ...hidden.keys()];
+    return [...forNow, ...hidden.ids()];
 }
 
 export const count = () => listed().length;
@@ -124,7 +138,7 @@ function changeAnswers() {
     answers.change("FrecencyStore", "getFrequentlyWithoutFetchingLatest", leavingOut(() => version, one => isAway(one?.id)));
 
     // Vencord's PinDMs draws the DMs you pinned itself, from a list of its own
-    const pins = (window as any).Vencord?.Plugins?.plugins?.PinDMs;
+    const pins: any = plugins.PinDMs;
     if (typeof pins?.isChannelHidden === "function" && typeof pins.getAllUncollapsedChannels === "function") {
         answers.changeOn(pins, "isChannelHidden", function (gone, section, row) {
             if (gone || !this.isChannelIndex(section, row)) return gone;
@@ -162,53 +176,9 @@ function watchUnread() {
 
     answersFor("HideDMs").change("PrivateChannelReadStateStore", "getUnreadPrivateChannelIds", withUnread);
 
-    FluxDispatcher.subscribe("MESSAGE_ACK", ({ channelId }: any) => {
+    listen("MESSAGE_ACK", ({ channelId }) => {
         if (channelId in dms()) redraw("PrivateChannelReadStateStore");
     });
-}
-
-// ---------------------------------------------------------------- persistence
-
-const disk = saved<[string, string][] | Record<string, string>>({
-    key: "HideDMs_Hidden",
-    logger,
-    keeps: () => settings.store.persist,
-    take(stored) {
-        hidden = new Map([...(Array.isArray(stored) ? stored : Object.entries(stored)), ...hidden]);
-    },
-    current: () => [...hidden],
-    clear() {
-        previous ??= hidden;
-        hidden = new Map();
-    }
-});
-
-const { save } = disk;
-export const { isLoaded } = disk;
-
-/** "Keep after restart" was switched on or off */
-export const keepSaved = disk.keep;
-export const forgetSaved = disk.forget;
-
-/** What is wrong right now, for Reqord Settings. Empty when nothing is */
-export const problem = () => disk.problem() || answers.problem();
-
-export async function load() {
-    await disk.load();
-
-    await clearOldShare("HideDMs_Known", logger, ids => {
-        for (const id of ids) hidden.delete(id);
-        save();
-    });
-
-    previous = null;
-    if (on) changed();
-}
-
-/** What is saved was replaced by a sync */
-export function reload() {
-    disk.invalidate();
-    void load();
 }
 
 // ---------------------------------------------------------------- hiding and showing
@@ -218,23 +188,22 @@ function leaveHidden() {
     if (on && !showing && isHidden(open)) NavigationRouter.transitionTo("/channels/@me");
 }
 
-export function hideChat(...ids: string[]) {
-    for (const id of ids) hidden.set(id, nameOf(id));
-    save();
-
-    changed(ids);
+/** Both of these hand back how to undo it */
+export function hideChat(...ids: string[]): () => void {
+    const undo = hidden.add(ids, nameOf);
     if (open && ids.includes(open)) leaveHidden();
+    return undo;
 }
 
-export function showChat(...ids: string[]) {
-    for (const id of ids) {
-        hidden.delete(id);
-        previous?.delete(id);
-    }
-    save();
+export function showChat(...ids: string[]): () => void {
+    const forNow = ids.filter(isNew);
+    const undo = hidden.remove(ids);
+    fresh.know(...forNow);
 
-    fresh.know(...ids);
-    changed(ids);
+    return () => {
+        for (const id of forNow) fresh.forget(id);
+        undo();
+    };
 }
 
 /** Every DM in the list, but for the one on screen */
@@ -242,7 +211,7 @@ export function hideAll() {
     const now = SelectedChannelStore.getCurrentlySelectedChannelId();
     const ids: string[] = truly("PrivateChannelSortStore", "getPrivateChannelIds") ?? [];
 
-    hideChat(...ids.filter(id => id !== now && !hidden.has(id)));
+    return hideChat(...ids.filter(id => id !== now && !hidden.has(id)));
 }
 
 export const showAll = () => showChat(...listed());
@@ -300,27 +269,23 @@ function onAsked(channelId: string) {
     if (isAwayUnlessOpen(channelId)) showChat(channelId);
 }
 
-let stopAsked = () => { };
+let stops: (() => void)[] = [];
 
 export async function start() {
     on = true;
     showing = false;
 
     // Before Discord has gone back to where it was, the address already says where that is
-    open = SelectedChannelStore.getCurrentlySelectedChannelId() ?? pageOf();
+    open = truly("SelectedChannelStore", "getCurrentlySelectedChannelId") ?? pageOf();
     settled = !!open || !!window.location?.pathname?.startsWith("/channels/");
 
     changeAnswers();
     watchUnread();
-
-    FluxDispatcher.subscribe("CHANNEL_SELECT", onSelect);
-    FluxDispatcher.subscribe("MESSAGE_CREATE", onMessage);
-    stopAsked = onOpened(onAsked);
+    stops = [listen("CHANNEL_SELECT", onSelect), listen("MESSAGE_CREATE", onMessage), onOpened(onAsked)];
     fresh.start();
+    changed();
 
-    if (disk.isLoaded()) changed();
-    else await load();
-
+    await Promise.all([load(), onceReady]);
     leaveHidden();
 }
 
@@ -328,9 +293,8 @@ export function stop() {
     on = false;
     showing = false;
 
-    FluxDispatcher.unsubscribe("CHANNEL_SELECT", onSelect);
-    FluxDispatcher.unsubscribe("MESSAGE_CREATE", onMessage);
-    stopAsked();
+    for (const stop of stops) stop();
+    stops = [];
     fresh.stop();
 
     answers.giveBack();

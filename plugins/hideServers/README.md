@@ -1,46 +1,40 @@
 # Hide Servers
 
-Hide servers from your server list, and channels from a server's channel list. Right-click a
-channel → **Hide Options** → **Hide Channel**; unhide it from the list in settings.
-
-Take a server off your server list — or all of them at once — in your own Discord only.
+Hide servers from your server list, and channels from a server's channel list, for you only.
 
 > [!NOTE]
-> You stay in the server. Nothing is left, nobody is told, and you still receive everything
-> from it. It is only not drawn on the bar.
+> You stay in the server. Nothing is left on Discord's side, nobody is told, and you still get
+> its messages and notifications. To stop those too, mute the server or channel in Discord.
 
 ## Using it
 
-**Hiding one** — right-click a server → **Hide Server**.
+| To do this | Do this |
+| --- | --- |
+| Hide a server | Right-click it and choose **Hide Server** |
+| Hide a channel | Right-click it and choose **Hide Channel** |
+| Hide all servers | **Hide All Servers** in the plugin's settings. The one you are in is left out |
+| See them for a moment | Right-click your own account in the bottom left and choose **Show Hidden** |
+| Bring one back | Click **Unhide** in the plugin's settings |
 
-**Hiding all of them** — **Settings → Vencord → Plugins → HideServers** →
-**Hide All**. The one you are standing in is left alone, so you are never stranded
-in a server that is no longer on the bar to leave by.
-
-**Bringing them back** — the same settings page lists every hidden server with an **Unhide**
-button, and **Unhide All** brings back the lot.
-
-## Why it hides the row rather than removing the server
-
-A conversation can be closed and handed back from what was written down. A server cannot:
-taking one out of the client takes its channels, members and roles with it and leaves
-nothing to rebuild it from, so a hide would only be undoable by restarting Discord. Hiding
-the row leaves the server exactly as it is, and showing it again is instant.
+A folder is hidden once every server in it is, and a category once every channel in it is. The
+keyboard shortcuts for going from server to server skip hidden ones.
 
 ## Settings
 
 | Setting | What it does |
 | --- | --- |
-| **Add "Hide Server" when you right-click a server** | The entry on a server |
-| **Hide from the quick switcher** | Hidden servers, and the channels in them, do not show in <kbd>Ctrl</kbd>+<kbd>K</kbd>. A channel hidden by itself still does |
-| **Keep after restart** | Off means they are back next time you open Discord |
-| **Servers you have hidden** | The list, **Hide All**, and the way back |
+| **Show in menus** | Which right-click menus have **Hide Server** and **Hide Channel** |
+| **Hide from the quick switcher** | Hidden servers and their channels do not show in <kbd>Ctrl</kbd>+<kbd>K</kbd>. A channel hidden by itself still does |
+| **Keep after restart** | Off: hidden servers and channels come back the next time Discord starts |
+| **Hidden** | Every hidden server and channel, with **Unhide** |
 
-## Is this safe?
+## How it works
 
-Yes. Nothing is sent anywhere — it is a rule about what your own client draws.
+Discord keeps every server and channel exactly as it is. The plugin only changes what Discord's own
+lists are told when they ask what to show, so nothing is sent and switching the plugin off shows
+everything again. The order of your servers and channels is saved from Discord's own list, so a hidden
+one keeps its place when you move the others.
 
 ## Syncing
 
-Install **[Sync](../cloudSync)** and which servers are hidden can follow you to your phone,
-and back.
+Install **[Sync](../cloudSync)** and the servers you hide here can follow you to your phone, and back.

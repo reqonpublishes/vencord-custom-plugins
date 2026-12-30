@@ -5,8 +5,8 @@
  */
 
 import { Logger } from "@utils/Logger";
-import { filters, onceReady, waitFor } from "@webpack";
-import { Flux, FluxDispatcher } from "@webpack/common";
+
+import { storeNamed, whenStore } from "./stores";
 
 /**
  * Changing what Discord is told, without changing anything it holds.
@@ -106,48 +106,6 @@ function hold(on: any, method: string): Held | null {
     return entry;
 }
 
-const found = new Map<string, any>();
-
-/** Whether Discord has started. Before that its stores can only be waited for, not looked for */
-let started = false;
-void Promise.resolve(onceReady).then(() => void (started = true));
-
-/**
- * One of Discord's stores, by its name. The real one: put on a lazy stand-in, a change would stay
- * on the stand-in, and Discord asks the real one.
- */
-export function storeNamed(name: string): any {
-    if (!found.has(name)) {
-        if (!started) return null;
-
-        const store = (Flux as any).Store?.getAll?.().find((one: any) => one.getName() === name);
-        if (!store) return null;
-        found.set(name, store);
-    }
-
-    return found.get(name);
-}
-
-const waiting = new Map<string, ((store: any) => void)[]>();
-
-/** Run something with one of Discord's stores: now, or once it is made. Some are not until first needed */
-export function whenStore(name: string, run: (store: any) => void) {
-    const store = storeNamed(name);
-    if (store) return run(store);
-
-    // Waited for once, however many want it: what is waited for is looked for in all of Discord's code
-    const others = waiting.get(name);
-    if (others) return void others.push(run);
-    waiting.set(name, [run]);
-
-    waitFor(filters.byStoreName(name), made => {
-        found.set(name, made);
-        const all = waiting.get(name) ?? [];
-        waiting.delete(name);
-        for (const one of all) one(made);
-    });
-}
-
 /** What a store answers with nothing on it changed */
 export function truly(store: string, method: string, ...asked: any[]): any {
     const on = storeNamed(store);
@@ -168,54 +126,46 @@ export function reworked(store: string, method: string, ...asked: any[]): any {
     return (held.get(on)?.all.get(method)?.real ?? on[method]).apply(on, asked);
 }
 
-/** Do several things and let Discord draw once at the end, rather than after each */
-export function batched(run: () => void) {
-    const emitter = (Flux as any).Emitter;
-
-    // While Discord is telling its stores about something, it already waits until the end of that
-    if (typeof emitter?.batched !== "function" || (FluxDispatcher as any).isDispatching?.()) run();
-    else emitter.batched(run);
-}
-
-/** Have Discord ask these stores again, because their answers are not what they were */
-export function redraw(...stores: string[]) {
-    batched(() => {
-        for (const name of stores) storeNamed(name)?.emitChange?.();
-    });
-}
-
 /**
- * Leave things out of a list, a set, or anything else that can be gone through.
+ * Make something else of an answer, and hand out that same one for as long as nothing changed.
  *
- * As long as nothing changed, the same one is handed back. Discord compares what it gets with what
- * it had, and a new list every time it asks would have it draw forever. `version` is a number that
- * goes up whenever `gone` may say something else.
+ * Discord compares what it gets with what it had, and a new one every time it asks would have it
+ * draw forever. `version` is a number that goes up whenever `make` may come to something else.
  */
-export function leavingOut(version: () => number, gone: (one: any) => boolean): Change {
-    const made = new WeakMap<object, { at: number; size: number; kept: any; }>();
+export function remade(version: () => number, make: (answer: any) => any): Change {
+    const made = new WeakMap<object, { at: number; stamp: number; as: any; }>();
 
-    return list => {
-        const isSet = list instanceof Set;
-        if (!isSet && !Array.isArray(list)) return list;
+    return answer => {
+        if (answer === null || typeof answer !== "object") return answer;
 
         const at = version();
-        const size = isSet ? list.size : list.length;
-        const before = made.get(list);
-        if (before?.at === at && before.size === size) return before.kept;
+        // Some are changed in place. Those count their changes, or have another length then
+        const stamp = answer.version ?? answer.size ?? answer.length;
 
-        const kept = [...list].filter(one => !gone(one));
-        const out = kept.length === size ? list : isSet ? new Set(kept) : kept;
+        const before = made.get(answer);
+        if (before?.at === at && before.stamp === stamp) return before.as;
 
-        made.set(list, { at, size, kept: out });
-        return out;
+        const as = make(answer);
+        made.set(answer, { at, stamp, as });
+        return as;
     };
 }
+
+/** Leave things out of a list or a set. `version` goes up whenever `gone` may say something else */
+export const leavingOut = (version: () => number, gone: (one: any) => boolean): Change => remade(version, list => {
+    const isSet = list instanceof Set;
+    if (!isSet && !Array.isArray(list)) return list;
+
+    const kept = [...list].filter(one => !gone(one));
+    return kept.length === (isSet ? list.size : list.length) ? list : isSet ? new Set(kept) : kept;
+});
 
 /** What one plugin changes, so all of it can be given back together */
 export function answersFor(plugin: string) {
     const logger = new Logger(plugin);
 
     let taken: (() => void)[] = [];
+    let made: One[] = [];
     let missing: string[] = [];
 
     /** Goes up when everything is given back, so a store that turns up after that is left alone */
@@ -228,6 +178,7 @@ export function answersFor(plugin: string) {
 
         const one: One = { run, logger, failed: false };
         entry.changes.push(one);
+        made.push(one);
 
         taken.push(() => {
             entry.changes = entry.changes.filter(other => other !== one);
@@ -249,6 +200,7 @@ export function answersFor(plugin: string) {
         round++;
         for (const undo of taken) undo();
         taken = [];
+        made = [];
         missing = [];
     }
 
@@ -258,6 +210,10 @@ export function answersFor(plugin: string) {
         changeOn,
         giveBack,
         /** What is wrong, for Reqord Settings. Empty when nothing is */
-        problem: () => missing.length ? "Discord changed something this needs. Parts of it may not work until it is updated." : ""
+        problem: () => missing.length || made.some(one => one.failed)
+            ? "Discord changed something this needs. Parts of it may not work until it is updated."
+            : ""
     };
 }
+
+export type Answers = ReturnType<typeof answersFor>;

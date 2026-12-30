@@ -5,12 +5,13 @@
  */
 
 import { Logger } from "@utils/Logger";
-import { Flux, FluxDispatcher, UserStore } from "@webpack/common";
+import { FluxDispatcher, UserStore } from "@webpack/common";
 
 import { guarded, noteFake } from "../_shared/guard";
 import { placeIn } from "../_shared/placeIn";
 import { saved } from "../_shared/saved";
 import { idAt } from "../_shared/snowflake";
+import { batched } from "../_shared/stores";
 import { settings } from "./settings";
 
 const logger = new Logger("FakeCalls");
@@ -96,19 +97,6 @@ export const load = (): Promise<void> | null => disk.isLoaded() ? null : disk.lo
 /** "Keep after restart" was switched on or off */
 export const keepSaved = disk.keep;
 export const forgetSaved = disk.forget;
-
-/**
- * Do several things to the client and let it redraw once at the end.
- *
- * Every dispatch makes Discord's stores tell React to draw again. Hiding fifty of something
- * one at a time is fifty redraws of the same list, which is where switching this on and off
- * used to spend its time. Held back until the last one, it is a single redraw.
- */
-function batched(run: () => void) {
-    const emitter = (Flux as any)?.Emitter;
-    if (typeof emitter?.batched === "function") emitter.batched(run);
-    else run();
-}
 
 // ---------------------------------------------------------------- adding and removing
 

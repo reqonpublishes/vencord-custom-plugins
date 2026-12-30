@@ -14,6 +14,13 @@ test("every plugin is on in a new install", async () => {
     }
 });
 
+test("what hides things from Discord's lists begins before Discord draws them", async () => {
+    for (const folder of ["hideDMs", "hideServers"]) {
+        const { default: plugin } = await loadPlugin(`${folder}/index.tsx`);
+        assert.equal(plugin.startAt, "Init", folder);
+    }
+});
+
 test("every part of every plugin's window is there, with all of them loaded together", async () => {
     const all = await loadTogether(pluginFolders().map(folder => `${folder}/index.tsx`), {
         modules: { "@api/Settings": { Settings: { plugins: {} }, migratePluginSettings() { }, definePluginSettings: def => ({ def, store: {}, use: () => ({}) }) } }

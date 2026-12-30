@@ -51,7 +51,8 @@ function AddById() {
 
             remember("Add Fake", fakeAs(wanted, fake));
             setSaid({ text: `${nameOf(wanted)} ${choice.done}.`, bad: false });
-            setId("");
+            // Unless the next one was typed in the meantime
+            setId(now => now.trim() === wanted ? "" : now);
         } catch {
             setSaid({ text: "No account has that ID.", bad: true });
         } finally {

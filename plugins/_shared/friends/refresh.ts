@@ -5,10 +5,11 @@
  */
 
 import { Logger } from "@utils/Logger";
-import { waitFor } from "@webpack";
 import { Flux, FluxDispatcher } from "@webpack/common";
 
-import { redraw, truly } from "../answers";
+import { truly } from "../answers";
+import { listen } from "../events";
+import { redraw } from "../stores";
 import { lookAgain, NONE, parts, realType, shown, withNobody } from "./people";
 
 /**
@@ -146,24 +147,22 @@ function onEvent(action: any) {
     setTimeout(tidyNotifier, 0);
 }
 
-waitFor(["dispatch", "subscribe"], (dispatcher: any) => {
-    dispatcher.subscribe("RELATIONSHIP_ADD", onEvent);
-    dispatcher.subscribe("RELATIONSHIP_UPDATE", onEvent);
-    dispatcher.subscribe("RELATIONSHIP_REMOVE", onEvent);
+listen("RELATIONSHIP_ADD", onEvent);
+listen("RELATIONSHIP_UPDATE", onEvent);
+listen("RELATIONSHIP_REMOVE", onEvent);
 
-    // All requests cleared at once, or all of one kind
-    dispatcher.subscribe("RELATIONSHIP_PENDING_INCOMING_REMOVED", ({ type }: any) => {
-        for (const id of [...told.keys()]) {
-            if (!waiting.has(id)) note(id);
-            for (const part of parts) part.news?.(id, type);
-        }
-    });
+// All requests cleared at once, or all of one kind
+listen("RELATIONSHIP_PENDING_INCOMING_REMOVED", ({ type }) => {
+    for (const id of [...told.keys()]) {
+        if (!waiting.has(id)) note(id);
+        for (const part of parts) part.news?.(id, type);
+    }
+});
 
-    dispatcher.subscribe("CONNECTION_OPEN", () => {
-        connected = true;
-        for (const id of [...told.keys(), ...shown().keys()]) if (!waiting.has(id)) note(id);
+listen("CONNECTION_OPEN", () => {
+    connected = true;
+    for (const id of [...told.keys(), ...shown().keys()]) if (!waiting.has(id)) note(id);
 
-        // It writes its list down a while after this
-        setTimeout(tidyNotifier, 10_000);
-    });
+    // It writes its list down a while after this
+    setTimeout(tidyNotifier, 10_000);
 });

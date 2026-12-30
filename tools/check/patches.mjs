@@ -93,7 +93,7 @@ for (const name of pluginFolders()) {
 }
 
 // What the plugins change or ask of Discord's stores, and the events they listen to, read out of
-// their own code: answers.change("Store", "method", ...), truly("Store", "method"), subscribe("EVENT").
+// their own code: answers.change("Store", "method", ...), truly("Store", "method"), listen("EVENT").
 const asked = new Map();
 const events = new Set();
 
@@ -104,7 +104,7 @@ for (const file of readdirSync(PLUGINS, { recursive: true })) {
     for (const [, store, method] of text.matchAll(/(?:\.change|\btruly|\breworked)\(\s*"(\w+)",\s*"(\w+)"/g)) {
         asked.set(store, (asked.get(store) ?? new Set()).add(method));
     }
-    for (const [, event] of text.matchAll(/(?:\bsubscribe\(|\bdispatch\(\{\s*type: )"([A-Z_]+)"/g)) events.add(event);
+    for (const [, event] of text.matchAll(/(?:\b(?:subscribe|listen)\(|\bdispatch\(\{\s*type: )"([A-Z_]+)"/g)) events.add(event);
 }
 
 const finds = (find, code) => typeof find === "string" ? code.includes(find) : new RegExp(find.source, find.flags.replace("g", "")).test(code);
@@ -156,8 +156,15 @@ const ROUTES = {
     unblockUser: "removeRelationship"
 };
 
-// Hide Friends hides the Implicit tab by the id Discord gives the tabs above the friends list.
-let tabIds = false;
+// What else has to be written the way a plugin knows it, somewhere in Discord's scripts
+const SHAPES = [
+    ["HideFriends: the Implicit tab still has the id it is hidden by", /toLowerCase\(\)\}-tab-label`/],
+    ["HideServers: the server bar is still drawn from a tree of servers and folders", /getNode\(\w+\)\{return this\.nodes\[\w+\]\}getRoots\(\)\{return this\.root\.children\}/],
+    ["HideServers: channel lists still go by what each category says it shows", /getRows\(\)\{let (\w+)=this\.getShownChannelIds\(\);return 0===\1\.length&&this\.shouldShowEmptyCategory\(\)\?/],
+    ["HideServers: a channel list is still worked out again when it is told to", /invalidate\(\)\{this\.shownChannelIds=null\}/],
+    ["HideServers: a channel still says whether it shows with a number", /\.renderLevel>=3/]
+];
+const shapes = new Set();
 
 // Fake messages and calls are kept from Discord by wrapping the one object its requests go
 // through - see guarded() in guard.ts. That needs there to be one, with its methods looked up
@@ -172,7 +179,7 @@ const count = await eachScript((name, text) => {
         if (/[\w$]+\.[\w$]+\.post\(\{url:[\w$]+\.[\w$]+$/.test(text.slice(index - 60, index))) acks++;
         else otherAcks++;
     }
-    if (/toLowerCase\(\)\}-tab-label`/.test(text)) tabIds = true;
+    for (const [what, how] of SHAPES) if (!shapes.has(what) && how.test(text)) shapes.add(what);
     for (const found of text.matchAll(/\.(put|post|patch|del)\(\{url:[\w$.]+\.USER_RELATIONSHIP\(/g)) senders.add(`${name}@${found.index} ${found[1]}`);
     for (const [from, to] of Object.entries(ROUTES)) {
         if (new RegExp(`[{,]${from}(?::(?:\\w+|\\([\\w,]*\\))=>|\\([\\w,]*\\)\\{)[\\w$]+\\.${to}\\(`).test(text)) routes.add(from);
@@ -205,9 +212,11 @@ function parses(code) {
 }
 
 // Patches build on each other where they share a module, so each is tried on what the ones
-// before it made of it.
+// before it made of it. One with noWarn is an extra: the plugin does what it says without it, so
+// it is shown here, and what works is still sent out.
 const patched = new Map();
 let broken = 0;
+let extras = 0;
 
 for (const { plugin, patch, find, replacements, modules } of patches) {
     const what = `${plugin}: ${String(patch.find)}`;
@@ -230,8 +239,8 @@ for (const { plugin, patch, find, replacements, modules } of patches) {
         patched.set(id, code);
     }
 
-    if (problems.length) broken++;
-    console.log(`${problems.length ? "BROKEN" : "ok    "} ${what}`);
+    if (problems.length) patch.noWarn ? extras++ : broken++;
+    console.log(`${!problems.length ? "ok    " : patch.noWarn ? "extra " : "BROKEN"} ${what}`);
     for (const problem of problems) console.log(`         ${problem}`);
 }
 
@@ -243,7 +252,7 @@ console.log(`${guarded ? "ok    " : "BROKEN"} FakeFriends: its guard covers ever
 if (missing.length) console.log(`         no longer seen going through it: ${missing.join(", ")}`);
 if (kinds !== "del,patch,put") console.log(`         expected one put, one patch and one del, found: ${[...senders].join("; ") || "nothing"}`);
 
-console.log(`${tabIds ? "ok    " : "BROKEN"} HideFriends: the Implicit tab still has the id it is hidden by`);
+for (const [what] of SHAPES) console.log(`${shapes.has(what) ? "ok    " : "BROKEN"} ${what}`);
 
 const sendsGuarded = senderObjects.size === 1 && acks > 0 && !otherAcks;
 
@@ -261,5 +270,6 @@ if (gone.length) console.log(`         no longer there: ${gone.join(", ")}`);
 console.log(`${quiet.length ? "BROKEN" : "ok    "} Discord still knows all ${events.size} events the plugins use`);
 if (quiet.length) console.log(`         no longer seen: ${quiet.join(", ")}`);
 
-console.log(`\n${patches.length - broken} of ${patches.length} patches work, checked against ${count} scripts.`);
-process.exitCode = broken || !guarded || !tabIds || !sendsGuarded || gone.length || quiet.length || !patches.length ? 1 : 0;
+console.log(`\n${patches.length - broken - extras} of ${patches.length} patches work, checked against ${count} scripts.`);
+if (extras) console.log(`${extras} that ${extras === 1 ? "does" : "do"} not ${extras === 1 ? "is an extra" : "are extras"} the plugins do without.`);
+process.exitCode = broken || !guarded || shapes.size < SHAPES.length || !sendsGuarded || gone.length || quiet.length || !patches.length ? 1 : 0;

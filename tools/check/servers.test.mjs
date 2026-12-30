@@ -1,174 +1,278 @@
-// Hide Servers, on a small page of its own. See README.md for how to run these.
+// Hide Servers. See README.md for how to run these.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 
 import { fakeDiscord } from "./discord.mjs";
-import { fakeDisk } from "./disk.mjs";
+import { fakeDisk, gate } from "./disk.mjs";
 import { loadTogether } from "./load.mjs";
 
-/** The part of a page Hide Servers draws on: its two style sheets, and the server bar once there is one */
-function fakePage() {
-    const sheets = [];
-    const rows = new Map();
-    const page = {
-        bar: null,
-        /** Discord draws its bar, with these servers on it */
-        draw(ids) {
-            page.bar = { isConnected: true };
-            for (const id of ids) {
-                const classes = new Set();
-                rows.set(id, { classList: { add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name) } });
-            }
-        },
-        rules: () => sheets.map(sheet => sheet.textContent).join("\n"),
-        /** Whether a server can be seen: neither marked, nor named in a rule */
-        seen: id => !rows.get(id)?.classList.contains("vc-chs-gone") && !page.rules().includes(`guildsnav___${id}"`),
-        document: {
-            head: { append: sheet => void sheets.push(sheet), appendChild: sheet => (sheets.push(sheet), sheet) },
-            createElement: () => {
-                const sheet = { textContent: "", remove: () => void sheets.splice(sheets.indexOf(sheet), 1) };
-                return sheet;
-            },
-            querySelector(what) {
-                if (what === '[data-list-id="guildsnav"]') return page.bar;
-                const row = rows.get(/guildsnav___(\w+)/.exec(what)?.[1]);
-                return row ? { closest: () => row } : null;
-            },
-            querySelectorAll: () => [...rows.values()].filter(row => row.classList.contains("vc-chs-gone"))
-        }
-    };
-    return page;
+const channel = (id, type, position, parent, more) => ({ id, type, position, parent, name: `#${id}`, ...more });
+const CHANNELS = [
+    channel("11", 0, 0), channel("12", 2, 1),
+    { id: "20", type: 4, name: "Clips", position: 2 }, channel("21", 0, 0, "20"), channel("22", 0, 1, "20"), channel("23", 2, 0, "20"),
+    { id: "30", type: 4, name: "Nothing yet", position: 3 }
+];
+/** Server 1, a folder with 2 and 3 in it, and server 4 */
+const SERVERS = [{ id: "1", channels: CHANNELS }, { id: "2", folder: "Work" }, { id: "3", folder: "Work" }, { id: "4" }];
+
+/** Draws from a store the way Discord does: again once the store says so, if what it says is another then */
+function drawn(store, ask, draw) {
+    let last = ask();
+    const screen = { now: draw(last), times: 0, all: [draw(last)] };
+    store.addChangeListener(() => {
+        const next = ask();
+        if (next.every((one, i) => one === last[i])) return;
+        last = next;
+        screen.now = draw(next);
+        screen.all.push(screen.now);
+        screen.times++;
+    });
+    return screen;
 }
 
-async function open({ disk = fakeDisk(), hidden = [], channels = [], options = {} } = {}) {
-    if (hidden.length) disk.data.set("HideServers_Hidden", hidden.map(id => [id, `saved ${id}`]));
-    if (channels.length) disk.data.set("HideServers_Channels", channels.map(id => [id, { name: `saved ${id}`, guild: "1" }]));
+async function open({ disk = fakeDisk(), hidden = [], channels = [], servers = SERVERS, options = {}, start = true, before = () => { } } = {}) {
+    if (hidden.length) disk.data.set("HideServers_Hidden", hidden.map(id => [id, `Saved ${id}`]));
+    if (channels.length) disk.data.set("HideServers_Channels", channels.map(id => [id, { name: `saved-${id}`, guild: "1" }]));
 
-    const discord = fakeDiscord();
-    const page = fakePage();
-    const ticks = [];
+    const discord = fakeDiscord({ servers, loading: true });
+    const { SortedGuildStore, ChannelListStore, UserProfileStore } = discord.stores;
+    UserProfileStore.guilds = [{ guild: { id: "1" } }, { guild: { id: "2" } }];
     const store = { persist: true, switcher: true, guildMenu: true, channelMenu: true, ...options };
+    const early = [];
 
-    const profiles = discord.stores.UserProfileStore;
-    profiles.guilds = [{ guild: { id: "1" } }, { guild: { id: "2" } }];
-
-    const [{ default: plugin }, servers] = await loadTogether(["hideServers/index.tsx", "hideServers/store.ts"], {
+    const [{ default: plugin }, own] = await loadTogether(["hideServers/index.tsx", "hideServers/store.ts"], {
         modules: {
             ...discord.modules,
-            "@webpack/common": {
-                ...discord.modules["@webpack/common"],
-                GuildStore: { getGuild: id => ({ id, name: `Server ${id}` }), getGuilds: () => ({ 1: {}, 2: {}, 3: {} }) },
-                SortedGuildStore: { getFlattenedGuildIds: () => ["1", "2", "3"], getGuildFolders: () => [{ folderId: null, guildIds: ["1"] }, { folderId: 77, guildIds: ["2", "3"] }] }
-            },
+            "@webpack/common": discord.common(early),
             "@api/DataStore": disk,
             "@api/Settings": { definePluginSettings: () => ({ store }), migratePluginSettings() { } }
-        },
-        globals: {
-            document: page.document,
-            setInterval: run => (ticks.push(run), ticks.length),
-            clearInterval: id => void (ticks[id - 1] = null),
-            MutationObserver: class { observe() { } disconnect() { } }
         }
     });
 
-    await wait(5); // it reads its lists while Discord is still loading
-    const saved = () => (disk.data.get("HideServers_Hidden") ?? []).map(([id]) => id);
-    return { discord, disk, page, plugin, servers, profiles, store, saved, tick: () => ticks.forEach(run => run?.()) };
+    if (start) plugin.start();
+    if (!disk.gate) await wait(5); // it reads its lists while Discord is still loading
+    assert.deepEqual(early, [], "nothing is asked of Discord meanwhile");
+    discord.load();
+    before(discord);
+
+    const bar = drawn(SortedGuildStore, () => [SortedGuildStore.getGuildsTree(), SortedGuildStore.getGuildsTree().version], ([tree]) =>
+        tree.getRoots().map(node => node.type === "folder" ? [node.name, ...node.children.map(one => one.id)] : node.id));
+    const list = drawn(ChannelListStore, () => Object.values(ChannelListStore.getGuild("1")), ([, all]) =>
+        all.getRows().filter(([name, ...ids]) => ids.length).map(([name, ...ids]) => [...name ? [name] : [], ...ids].join(" ")));
+
+    discord.connect();
+    await wait(0);
+    return {
+        discord, disk, plugin, own, store, bar, list, SortedGuildStore, ChannelListStore, UserProfileStore,
+        saved: () => (disk.data.get("HideServers_Hidden") ?? []).map(([id]) => id),
+        shortcuts: () => plugin.shortcutOrder(SortedGuildStore.getFlattenedGuildIds()),
+        markers: () => plugin.markedFolders(SortedGuildStore.getGuildFolders()).map(one => one.guildIds.join()),
+        mutual: () => UserProfileStore.getMutualGuilds().map(one => one.guild.id)
+    };
 }
 
-test("a hidden server is out of sight from before the bar is drawn, and after", async () => {
-    const { page, plugin, tick } = await open({ hidden: ["1"], channels: ["55"] });
+const WHOLE_BAR = ["1", ["Work", "2", "3"], "4"];
+const WHOLE_LIST = ["11 12", "Clips 21 22 23", "Nothing yet (empty)"];
 
-    await plugin.start();
-    assert.equal(page.seen("1"), false, "before there is a bar");
-    assert.match(page.rules(), /channels___55/);
+test("a hidden server is gone from everywhere it was listed, and what Discord saves is still whole", async () => {
+    const { bar, shortcuts, markers, mutual, own, SortedGuildStore } = await open({ hidden: ["2"] });
 
-    page.draw(["1", "2", "3"]);
-    assert.equal(page.seen("1"), false, "as it is drawn");
-    tick();
-    assert.equal(page.seen("1"), false, "and once it is there");
-    assert.doesNotMatch(page.rules(), /guildsnav/, "by then without the slow rule");
-    assert.equal(page.seen("2"), true);
+    assert.deepEqual(bar.now, ["1", ["Work", "3"], "4"]);
+    assert.deepEqual(shortcuts(), ["1", "3", "4"]);
+    assert.deepEqual(markers(), ["1", "3", "4"]);
+    assert.deepEqual(mutual(), ["1"]);
 
-    plugin.stop();
-    assert.equal(page.seen("1"), true);
-    assert.equal(page.rules(), "");
+    own.hideServer("3");
+    assert.deepEqual(bar.now, ["1", "4"], "a folder with nothing left in it");
+    assert.deepEqual(markers(), ["1", "4"]);
+    const tree = SortedGuildStore.getGuildsTree();
+    assert.deepEqual([tree.size, tree.getNode("2"), tree.getNode("Work"), tree.sortedGuildNodes().length], [2, undefined, undefined, 2]);
+    assert.notEqual(tree.version, SortedGuildStore.tree.version, "another one for whoever only looks at that");
+
+    // the order on your other devices is saved from these
+    assert.deepEqual(SortedGuildStore.getCompatibleGuildFolders().map(one => one.guildIds.join()), ["1", "2,3", "4"]);
+    assert.deepEqual(SortedGuildStore.getFlattenedGuildIds(), ["1", "2", "3", "4"]);
+    assert.equal(SortedGuildStore.tree.size, 5);
 });
 
-test("Show Hidden shows hidden servers everywhere, and Hide Again puts them away", async () => {
-    const { page, plugin, profiles } = await open({ hidden: ["1"] });
-    await plugin.start();
-    page.draw(["1", "2", "3"]);
-    const found = () => {
-        const results = [{ type: "GUILD", record: { id: "1" } }, { type: "GUILD", record: { id: "2" } }];
-        plugin.leaveOutHidden(results);
-        return results.length;
-    };
-
-    assert.equal(profiles.getMutualGuilds().length, 1);
-    assert.equal(profiles.getMutualGuilds(), profiles.getMutualGuilds());
-    assert.equal(found(), 1);
+test("Show Hidden shows every one of them, Hide Again puts them away, and off gives Discord its own back", async () => {
+    const { bar, list, plugin, shortcuts, mutual, SortedGuildStore, ChannelListStore, UserProfileStore } = await open({ hidden: ["1", "2"], channels: ["11", "23"] });
+    const away = () => assert.deepEqual([bar.now, list.now, shortcuts(), mutual()], [[["Work", "3"], "4"], ["12", "Clips 21 22", "Nothing yet (empty)"], ["3", "4"], []]);
+    const all = () => assert.deepEqual([bar.now, list.now, shortcuts(), mutual()], [WHOLE_BAR, WHOLE_LIST, ["1", "2", "3", "4"], ["1", "2"]]);
+    away();
 
     plugin.hubShow(true);
     assert.equal(plugin.hubShowing(), true);
-    assert.equal(page.seen("1"), true);
-    assert.equal(profiles.getMutualGuilds().length, 2);
-    assert.equal(found(), 2);
-
+    all();
+    assert.equal(SortedGuildStore.getGuildsTree(), SortedGuildStore.tree);
     plugin.hubShow(false);
-    assert.equal(page.seen("1"), false);
-    assert.equal(profiles.getMutualGuilds().length, 1);
-    assert.equal(found(), 1);
+    away();
+
     plugin.stop();
-    assert.equal(profiles.getMutualGuilds(), profiles.guilds);
+    all();
+    assert.equal(SortedGuildStore.getGuildsTree(), SortedGuildStore.tree);
+    assert.equal(UserProfileStore.getMutualGuilds(), UserProfileStore.guilds);
+    for (const one of ChannelListStore.lists.get("1").all) assert.deepEqual(Object.keys(one).filter(key => typeof one[key] === "function"), []);
+    assert.equal(plugin.hubProblem(), "");
+
+    plugin.start();
+    away();
+    plugin.stop();
+});
+
+test("a channel is gone whatever kind it is, and a category with nothing left to show in it too", async () => {
+    const { list, own, plugin, discord } = await open();
+    assert.deepEqual(list.now, WHOLE_LIST);
+    const hide = id => own.hideChannel({ id, name: id, guild_id: "1" });
+
+    hide("12");
+    assert.deepEqual(list.now, ["11", "Clips 21 22 23", "Nothing yet (empty)"], "a voice channel");
+    const back = [hide("21"), hide("22")];
+    assert.deepEqual(list.now, ["11", "Clips 23", "Nothing yet (empty)"]);
+    hide("23");
+    assert.deepEqual(list.now, ["11", "Nothing yet (empty)"], "with its name. One that never had any stays");
+    back[1]();
+    assert.deepEqual(list.now, ["11", "Clips 22", "Nothing yet (empty)"]);
+
+    // collapsed, its name stays for as long as there is something in it to open it for
+    const collapsed = more => ({ type: "CHANNEL_UPDATES", server: { ...SERVERS[0], channels: CHANNELS.map(one => one.parent === "20" ? { ...one, level: 3, ...more?.(one.id) } : one) } });
+    discord.dispatch(collapsed());
+    assert.deepEqual(list.now, ["11", "Clips (empty)", "Nothing yet (empty)"]);
+    hide("22");
+    assert.deepEqual(list.now, ["11", "Nothing yet (empty)"]);
+    own.showChannel("22");
+    discord.dispatch(collapsed(id => id === "22" ? { level: 2 } : {}));
+    assert.deepEqual(list.now, ["11", "Nothing yet (empty)"], "a muted one that does not show either");
+
+    // Discord made a new list each time. The one it has now is the one to put right
+    plugin.stop();
+    assert.deepEqual(list.now, ["11 12", "Clips (empty)", "Nothing yet (empty)"]);
+});
+
+test("voice channels kept apart go too, with the name above them", async () => {
+    const apart = level => [channel("12", 2, 1, undefined, { level }), { id: "20", type: 4, name: "Clips", position: 2, level }, channel("23", 2, 0, "20", { level })];
+    const server = level => ({ id: "1", apart: apart(level) });
+    const { list, own, discord } = await open({ servers: [server(4)] });
+
+    assert.deepEqual(list.now, ["12 20 23"]);
+    own.hideChannel({ id: "23", name: "23", guild_id: "1" });
+    assert.deepEqual(list.now, ["12"]);
+
+    discord.dispatch({ type: "CHANNEL_UPDATES", server: server(3) });
+    assert.deepEqual(list.now, ["(empty)"], "closed, with one behind it");
+    own.hideChannel({ id: "12", name: "12", guild_id: "1" });
+    assert.deepEqual(list.now, []);
+});
+
+test("Discord draws once for a change, and not at all for nothing", async () => {
+    const { bar, list, own, plugin, SortedGuildStore, ChannelListStore } = await open({ hidden: ["2"], channels: ["11"] });
+    const before = [bar.times, list.times];
+    const again = () => { SortedGuildStore.emitChange(); ChannelListStore.emitChange(); };
+
+    for (let i = 0; i < 5; i++) again();
+    assert.deepEqual([bar.times, list.times], before);
+    assert.equal(SortedGuildStore.getGuildsTree(), SortedGuildStore.getGuildsTree());
+
+    own.hideServer("4");
+    assert.equal(bar.times, before[0] + 1);
+    again();
+    assert.equal(bar.times, before[0] + 1);
+
+    SortedGuildStore.tree.add({ type: "guild", id: "5", children: [] });
+    again();
+    assert.deepEqual(bar.now, ["1", ["Work", "3"], "5"], "what Discord changes in place is drawn");
+    plugin.stop();
+});
+
+test("what is hidden is never drawn once first while Discord loads", async () => {
+    const { bar, list, SortedGuildStore } = await open({
+        hidden: ["2"], channels: ["11"],
+        // Discord draws as soon as it has something to draw, before Vencord says it is ready
+        before: ({ stores }) => assert.deepEqual([stores.SortedGuildStore.getGuildsTree().size, stores.ChannelListStore.getGuild("1").guildChannels.getRows()[0]], [4, [undefined, "12"]])
+    });
+    assert.deepEqual(bar.all.filter(one => JSON.stringify(one).includes('"2"')), []);
+    assert.deepEqual(list.all.filter(one => one[0] !== "12"), []);
+    assert.equal(SortedGuildStore.tree.size, 5);
+});
+
+test("hidden as soon as its lists are read, however long that takes", async () => {
+    const slow = gate();
+    const disk = fakeDisk();
+    disk.gate = slow.promise;
+    const { bar, plugin, disk: { data } } = await open({ disk, hidden: ["1"] });
+    assert.deepEqual(bar.now, WHOLE_BAR);
+
+    // off and on again meanwhile
+    plugin.stop();
+    plugin.start();
+    slow.open();
+    await wait(5);
+    assert.deepEqual(bar.now, WHOLE_BAR.slice(1));
+    assert.deepEqual(data.get("HideServers_Hidden"), [["1", "Saved 1"]]);
+    plugin.stop();
+    assert.deepEqual(bar.now, WHOLE_BAR);
 });
 
 test("a server you join is never hidden by itself, and one a share hid before comes back", async () => {
     const disk = fakeDisk({ HideServers_Known: ["1"], HideServers_Known_Lent: ["3"] });
-    const { discord, page, plugin, saved } = await open({ disk, hidden: ["1", "3"] });
-    await plugin.start();
-    page.draw(["1", "2", "3"]);
+    const { discord, bar, saved } = await open({ disk, hidden: ["1", "3"] });
     discord.connect();
-    discord.dispatch({ type: "GUILD_CREATE", guild: { id: "2" } });
+    discord.dispatch({ type: "STREAMER_MODE_UPDATE", key: "enabled", value: true });
+    discord.dispatch({ type: "GUILD_CREATE", guild: { id: "5" } });
     await wait(5);
 
-    assert.equal(page.seen("3"), true);
-    assert.equal(page.seen("2"), true);
+    assert.deepEqual(bar.now, [["Work", "2", "3"], "4", "5"]);
     assert.deepEqual(saved(), ["1"]);
     assert.deepEqual([...disk.data.keys()], ["HideServers_Hidden"]);
-    plugin.stop();
 });
 
 test("a sync puts other lists in place, without anything showing in between", async () => {
-    const { disk, page, plugin } = await open({ hidden: ["1"], channels: ["55"] });
-    await plugin.start();
-    page.draw(["1", "2", "3"]);
+    const { disk, bar, list, plugin } = await open({ hidden: ["1"], channels: ["11"] });
 
-    disk.data.set("HideServers_Hidden", { 1: "a", 2: "b" });
+    disk.data.set("HideServers_Hidden", { 1: "a", 4: "b" });
     disk.data.delete("HideServers_Channels");
     plugin.dataChanged();
-    assert.equal(page.seen("1"), false);
+    assert.deepEqual([bar.now, list.now[0]], [WHOLE_BAR.slice(1), "12"]);
     await wait(5);
-    assert.deepEqual([page.seen("1"), page.seen("2"), page.seen("3")], [false, false, true]);
-    assert.doesNotMatch(page.rules(), /channels___55/);
-    plugin.stop();
+    assert.deepEqual([bar.now, list.now[0]], [[["Work", "2", "3"]], "11 12"]);
+    assert.deepEqual(plugin.hubSummary(), "2 servers hidden");
+    assert.deepEqual(disk.data.get("HideServers_Hidden"), { 1: "a", 4: "b" }, "and what came is not written over");
 });
 
-test("switched off and on while its lists are still being read, it ends up on once", async () => {
-    const { page, plugin } = await open({ hidden: ["1"] });
-    const first = plugin.start();
-    plugin.stop();
-    const second = plugin.start();
-    await Promise.all([first, second]);
-    assert.equal(page.seen("1"), false);
-    plugin.stop();
-    assert.equal(page.rules(), "", "one of each to take away");
+test("undoing brings back exactly what it was", async () => {
+    const { bar, own, saved } = await open({ hidden: ["4"] });
+
+    const undoHide = own.hideServer("1");
+    const undoShow = own.showServer("4");
+    assert.deepEqual(bar.now, WHOLE_BAR.slice(1));
+    undoHide();
+    assert.deepEqual(bar.now, WHOLE_BAR);
+    undoShow();
+    assert.deepEqual(bar.now, WHOLE_BAR.slice(0, 2));
+    await wait(5);
+    assert.deepEqual(saved(), ["4"]);
+
+    own.hideAll("1");
+    assert.deepEqual(bar.now, ["1"], "all but the one you are in");
+    own.showAll();
+    assert.deepEqual(bar.now, WHOLE_BAR);
+});
+
+test("the list in its settings still knows one you left, and says when one is gone", async () => {
+    const { own, discord } = await open({ hidden: ["1", "4"], channels: ["11", "99"] });
+    discord.stores.SortedGuildStore.tree.remove(discord.stores.SortedGuildStore.tree.getNode("4"));
+    discord.stores.ChannelStore.servers["11"] = { id: "11", name: "general", guild_id: "1" };
+
+    assert.deepEqual(own.serverInfo("1"), { name: "Server 1", image: null, detail: undefined });
+    assert.deepEqual(own.serverInfo("4"), { name: "Saved 4", image: null, detail: "You are not in this server" });
+    assert.deepEqual(own.channelInfo("11"), { name: "#general", detail: "Server 1" });
+    assert.deepEqual(own.channelInfo("99"), { name: "#saved-99", detail: "Server 1 · Deleted" });
 });
 
 test("the quick switcher loses hidden servers, and headings left with nothing", async () => {
-    const { plugin, store } = await open({ hidden: ["1"] });
+    const { plugin, store } = await open({ hidden: ["1"], start: false });
 
     const heading = text => ({ type: "HEADER", record: { text } });
     const guild = id => ({ type: "GUILD", record: { id } });
@@ -181,8 +285,11 @@ test("the quick switcher loses hidden servers, and headings left with nothing", 
     };
 
     assert.deepEqual(run(), all(), "nothing while it is off");
-    await plugin.start();
+    plugin.start();
     assert.deepEqual(run(), [heading("b"), guild("2"), channel("20", "2")]);
+    plugin.hubShow(true);
+    assert.deepEqual(run(), all());
+    plugin.hubShow(false);
 
     const untouched = [heading("empty"), heading("x"), guild("2")];
     plugin.leaveOutHidden(untouched);

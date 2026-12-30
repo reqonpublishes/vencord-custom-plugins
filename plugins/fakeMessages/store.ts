@@ -5,7 +5,7 @@
  */
 
 import { Logger } from "@utils/Logger";
-import { ChannelStore, Flux, FluxDispatcher, MessageCache, UserStore } from "@webpack/common";
+import { ChannelStore, FluxDispatcher, MessageCache, UserStore } from "@webpack/common";
 
 import { attachmentsFor, PickedFile } from "../_shared/files";
 import { guarded, noteFake } from "../_shared/guard";
@@ -13,6 +13,7 @@ import { placeIn } from "../_shared/placeIn";
 import { saved } from "../_shared/saved";
 import { searchStarted } from "../_shared/searchWatch";
 import { idAt } from "../_shared/snowflake";
+import { batched } from "../_shared/stores";
 import { settings } from "./settings";
 
 const logger = new Logger("FakeMessages");
@@ -168,19 +169,6 @@ export const asRecord = (): Record<string, FakeMessage[]> => Object.fromEntries(
 export function replaceAll(next: Record<string, FakeMessage[]>) {
     added = new Map(Object.entries(next ?? {}));
     save();
-}
-
-/**
- * Do several things to the client and let it redraw once at the end.
- *
- * Every dispatch makes Discord's stores tell React to draw again. Hiding fifty of something
- * one at a time is fifty redraws of the same list, which is where switching this on and off
- * used to spend its time. Held back until the last one, it is a single redraw.
- */
-function batched(run: () => void) {
-    const emitter = (Flux as any)?.Emitter;
-    if (typeof emitter?.batched === "function") emitter.batched(run);
-    else run();
 }
 
 // ---------------------------------------------------------------- adding and removing

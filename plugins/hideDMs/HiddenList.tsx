@@ -10,8 +10,8 @@ import { PrivateChannelSortStore, useStateFromStores } from "@webpack/common";
 import { askFirst } from "../_shared/ask";
 import { EyeIcon, EyeOffIcon, GroupIcon } from "../_shared/icons";
 import { Empty, IconButton, Panel, Row, Rows } from "../_shared/ui";
-import { done } from "../_shared/undo";
-import { hideAll, hideChat, infoOf, listed, showAll, showChat } from "./store";
+import { remember } from "../_shared/undo";
+import { hideAll, infoOf, listed, showAll, showChat } from "./store";
 
 /** The DMs that are hidden right now, each with a way back */
 export function HiddenList() {
@@ -24,7 +24,7 @@ export function HiddenList() {
             count={ids.length}
             actions={
                 <>
-                    <IconButton icon={EyeOffIcon} variant="secondary" onClick={hideAll}>
+                    <IconButton icon={EyeOffIcon} variant="secondary" onClick={() => remember("Hide All", hideAll())}>
                         Hide All
                     </IconButton>
                     {!!ids.length && (
@@ -65,11 +65,7 @@ export function HiddenList() {
                                 name={info.name}
                                 detail={info.detail}
                             >
-                                <Button
-                                    size="small"
-                                    variant="secondary"
-                                    onClick={() => done("Unhide DM", () => showChat(id), () => hideChat(id))}
-                                >
+                                <Button size="small" variant="secondary" onClick={() => remember("Unhide DM", showChat(id))}>
                                     Unhide
                                 </Button>
                             </Row>

@@ -8,7 +8,7 @@ import { del, get, set } from "@api/DataStore";
 import { updateMessage } from "@api/MessageUpdater";
 import { Logger } from "@utils/Logger";
 import { Message } from "@vencord/discord-types";
-import { findCssClassesLazy } from "@webpack";
+import { filters, find, mapMangledCssClasses } from "@webpack";
 import { ChannelStore, MessageStore, moment, UserStore } from "@webpack/common";
 
 import { attachmentsFor, PickedFile } from "../_shared/files";
@@ -224,8 +224,18 @@ type Highlight = "on" | "off";
  * all themeable, and a hand-picked colour is obvious next to a genuine mention. Adding the
  * class Discord itself adds means the row is styled by Discord's stylesheet, so it looks
  * identical and follows whatever theme is in use.
+ *
+ * Looked for each time until it is there: Discord loads it with its chats, after this starts.
  */
-const MessageClasses = findCssClassesLazy("mentioned", "message");
+let messageClasses: Record<"mentioned" | "message", string> | null = null;
+
+function findClasses() {
+    if (!messageClasses) {
+        const found = find(filters.byClassNames("mentioned", "message"), { isIndirect: true, topLevelOnly: true });
+        if (found) messageClasses = mapMangledCssClasses(found, ["mentioned", "message"]);
+    }
+    return messageClasses;
+}
 
 const highlights = new Map<string, Highlight>();
 /** rows we've added the class to, so it can be taken off again */
@@ -235,22 +245,12 @@ let styleEl: HTMLStyleElement | null = null;
 let observer: MutationObserver | null = null;
 let passScheduled = false;
 
-function messageClasses() {
-    try {
-        const classes: any = MessageClasses;
-        return classes?.mentioned ? classes : null;
-    } catch {
-        // not on this build; suppression still works, painting a ping doesn't
-        return null;
-    }
-}
-
 const tokensOf = (value: unknown) => String(value ?? "").split(" ").filter(Boolean);
 
 const rowFor = (key: string) => document.getElementById(`chat-messages-${key.replace(":", "-")}`);
 
 /** The element Discord itself puts the mentioned class on: the message inside the row */
-function targetIn(row: HTMLElement, classes: any): HTMLElement {
+function targetIn(row: HTMLElement, classes: { message: string; }): HTMLElement {
     const first = tokensOf(classes.message)[0];
     const inner = first ? row.querySelector<HTMLElement>(`.${first}`) : null;
 
@@ -278,12 +278,12 @@ function rebuildSuppression() {
 /** Put Discord's class on the rows that should read as pings, and take it off the rest */
 function applyHighlights() {
     passScheduled = false;
+    if (!highlights.size && !marked.size) return;
 
-    const classes = messageClasses();
+    const classes = findClasses();
     if (!classes) return;
 
     const tokens = tokensOf(classes.mentioned);
-    if (!tokens.length) return;
 
     for (const key of [...marked]) {
         if (highlights.get(key) === "on") continue;

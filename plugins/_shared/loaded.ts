@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { waitFor } from "@webpack";
+import { listen } from "./events";
 
 /**
  * Whether Discord has sent everything it sends on connecting.
@@ -20,17 +20,15 @@ const tell = () => {
     for (const run of [...listeners]) run();
 };
 
-waitFor(["dispatch", "subscribe"], (dispatcher: any) => {
-    dispatcher.subscribe("CONNECTION_OPEN_SUPPLEMENTAL", () => {
-        whole = true;
-        tell();
-    });
+listen("CONNECTION_OPEN_SUPPLEMENTAL", () => {
+    whole = true;
+    tell();
+});
 
-    // Signed out, or on the way to another account: its lists are not these
-    dispatcher.subscribe("LOGOUT", () => {
-        whole = false;
-        tell();
-    });
+// Signed out, or on the way to another account: its lists are not these
+listen("LOGOUT", () => {
+    whole = false;
+    tell();
 });
 
 export const isLoaded = () => whole;

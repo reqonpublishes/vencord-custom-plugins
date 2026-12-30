@@ -8,9 +8,8 @@ import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
 import { menuChips } from "../_shared/ui";
-import { forgetSavedChannels, keepSavedChannels } from "./channels";
 import { HiddenList } from "./HiddenList";
-import { forgetSaved, keepSaved } from "./store";
+import { keep } from "./store";
 
 export const settings = definePluginSettings({
     menus: {
@@ -41,15 +40,7 @@ export const settings = definePluginSettings({
         description: "Hidden servers and channels stay hidden after a restart.",
         default: true,
         // switching it off should not leave the old list sitting on disk
-        onChange: (value: boolean) => {
-            if (value) {
-                keepSaved();
-                keepSavedChannels();
-            } else {
-                forgetSaved();
-                forgetSavedChannels();
-            }
-        }
+        onChange: (next: boolean) => keep(next)
     },
     hidden: {
         type: OptionType.COMPONENT,

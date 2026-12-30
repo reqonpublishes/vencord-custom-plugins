@@ -6,7 +6,8 @@
 
 import { UserStore } from "@webpack/common";
 
-import { answersFor, leavingOut, reworked, storeNamed, truly } from "../answers";
+import { answersFor, leavingOut, reworked, truly } from "../answers";
+import { storeNamed } from "../stores";
 
 /**
  * Who shows as a friend, a request, blocked, or nobody at all.

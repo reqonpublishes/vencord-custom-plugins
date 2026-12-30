@@ -19,21 +19,26 @@ const DMS = [
 async function open({ hidden = [], dms = DMS, path, disk = fakeDisk(), start = true, others = [], options = {}, plugins = {} } = {}) {
     if (hidden.length) disk.data.set("HideDMs_Hidden", hidden.map(id => [id, `saved ${id}`]));
 
-    const discord = fakeDiscord({ dms, path });
+    const discord = fakeDiscord({ dms, path, loading: true });
     const store = { persist: true, channelMenu: true, userMenu: true, ...options };
+    const early = [];
     const [{ default: plugin }, share, opened, ...rest] = await loadTogether(
         ["hideDMs/index.tsx", "_shared/share.ts", "_shared/opened.ts", ...others],
         {
-            modules: { ...discord.modules, "@api/DataStore": disk, "@api/Settings": { definePluginSettings: () => ({ store }), migratePluginSettings() { } } },
-            globals: { location: discord.location, Vencord: { Plugins: { plugins } } }
+            modules: { ...discord.modules, "@webpack/common": discord.common(early), "@api/PluginManager": { plugins }, "@api/DataStore": disk, "@api/Settings": { definePluginSettings: () => ({ store }), migratePluginSettings() { } } },
+            globals: { location: discord.location }
         }
     );
 
-    await wait(0); // it reads its list while Discord is still loading
-    await wait(0);
-    discord.dispatch({ type: "CONNECTION_OPEN" });
-    if (start) await plugin.start();
-    discord.dispatch({ type: "CONNECTION_OPEN_SUPPLEMENTAL" });
+    // Whatever Discord draws, from its first list on
+    const drawn = [];
+    discord.stores.PrivateChannelSortStore.addChangeListener(() => drawn.push([...discord.list()]));
+
+    if (start) void plugin.start();
+    if (!disk.gate) await wait(5); // it reads its list while Discord is still loading
+    assert.deepEqual(early, [], "nothing is asked of Discord meanwhile");
+    discord.load();
+    discord.connect();
     await wait(0);
 
     /** Nothing Discord could take for something that happened. Only told to add up its own numbers again */
@@ -44,7 +49,7 @@ async function open({ hidden = [], dms = DMS, path, disk = fakeDisk(), start = t
         return { odd: said.filter(({ type }) => !real.has(type) && !opened.some(one => one.type === type)).map(one => one.type), channels: opened.length };
     };
 
-    return { discord, disk, plugin, share, opened, others: rest, store, nothingMadeUp, saved: () => (disk.data.get("HideDMs_Hidden") ?? []).map(([id]) => id) };
+    return { discord, disk, drawn, plugin, share, opened, others: rest, store, nothingMadeUp, saved: () => (disk.data.get("HideDMs_Hidden") ?? []).map(([id]) => id) };
 }
 
 /** The entry a right-click menu gets, or nothing */
@@ -71,18 +76,9 @@ test("a hidden DM is off the list, and Discord is told nothing happened", async 
 });
 
 test("a hidden DM never shows for a moment while Discord starts", async () => {
-    const disk = fakeDisk();
-    const drawn = [];
-    const { discord } = await (async () => {
-        const all = await open({ hidden: ["102"], disk, start: false });
-        all.discord.stores.PrivateChannelSortStore.addChangeListener(() => drawn.push(all.discord.list().includes("102")));
-        // the start is not waited for: what is drawn straight after it is what matters
-        void all.plugin.start();
-        return all;
-    })();
-
+    const { discord, drawn } = await open({ hidden: ["102"] });
     assert.ok(!discord.list().includes("102"));
-    assert.ok(drawn.length && !drawn.includes(true));
+    assert.ok(drawn.length && !drawn.some(list => list.includes("102")));
 });
 
 test("Discord sending its DMs again does not bring a hidden one back", async () => {
@@ -307,6 +303,37 @@ test("while you share: new DMs wait until it is over, and nothing is written dow
     assert.equal(disk.writes, writes);
 });
 
+test("while you share: undoing an unhide of a new DM hides it for the share again, not for good", async () => {
+    const { discord, share, others: [own], saved } = await open({ others: ["hideDMs/store.ts"] });
+    share.askOfShare({ hideNew: true });
+    discord.message("201", "21", { with: "21" });
+
+    const undo = own.showChat("201");
+    assert.ok(discord.list().includes("201"));
+    undo();
+    assert.ok(!discord.list().includes("201"));
+    await wait(0);
+    assert.deepEqual(saved(), []);
+    share.askOfShare({ hideNew: false });
+    assert.ok(discord.list().includes("201"));
+});
+
+test("undoing a hide or an unhide brings back exactly what it was", async () => {
+    const { discord, others: [own], saved } = await open({ hidden: ["102"], others: ["hideDMs/store.ts"] });
+
+    const all = own.hideAll();
+    assert.deepEqual(discord.list(), []);
+    all();
+    assert.deepEqual(discord.list(), ["101", "103", "104"], "but for the one that was hidden before");
+    const none = own.showAll();
+    assert.deepEqual(discord.list(), ["101", "102", "103", "104"]);
+    none();
+    assert.deepEqual(discord.list(), ["101", "103", "104"]);
+    await wait(0);
+    assert.deepEqual(saved(), ["102"]);
+    assert.equal(own.infoOf("102").name, "user2");
+});
+
 test("while you share: a new DM you open, or write in from your phone, is not hidden", async () => {
     const { discord, share } = await open();
     share.askOfShare({ hideNew: true });
@@ -366,6 +393,28 @@ test("nothing is saved or drawn again when nothing changed", async () => {
     assert.ok(selects <= 200 * 2, `only what Discord itself redraws for a new page: ${selects}`);
     assert.equal(discord.said.filter(one => one.type === "RECOMPUTE_READ_STATES").length, 0);
     plugin.stop();
+});
+
+test("switched on and off while Discord is running, the list is drawn again each time", async () => {
+    const { plugin, drawn } = await open({ hidden: ["102"] });
+    plugin.stop();
+    assert.deepEqual(drawn.at(-1), ["101", "102", "103", "104"]);
+    void plugin.start();
+    assert.deepEqual(drawn.at(-1), ["101", "103", "104"]);
+});
+
+test("Discord closed on a hidden DM starts on Friends, however long the list takes to read", async () => {
+    const disk = fakeDisk({ HideDMs_Hidden: [["102", "saved"]] });
+    const { promise, open: let_go } = gate();
+    disk.gate = promise;
+
+    const { discord, saved } = await open({ disk, path: "/channels/@me/102" });
+    await wait(5);
+    let_go();
+    await wait(5);
+    assert.equal(discord.location.pathname, "/channels/@me");
+    assert.deepEqual(discord.list(), ["101", "103", "104"]);
+    assert.deepEqual(saved(), ["102"]);
 });
 
 test("hidden before the list was read is hidden after it", async () => {

@@ -2,8 +2,10 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
 
 import { fakeDiscord } from "./discord.mjs";
+import { fakeDisk, gate } from "./disk.mjs";
 import { loadPlugin, loadTogether } from "./load.mjs";
 
 const DMS = [{ id: "101", with: "1", last: 3 }, { id: "102", with: "2", last: 2 }, { id: "103", with: "3", last: 1 }];
@@ -81,20 +83,14 @@ test("Answers: something another plugin put there stays, whichever of them goes 
 });
 
 test("Answers: a store Discord makes later is changed then, unless the plugin is off by then", async () => {
-    const waiting = [];
-    const { discord, answersFor } = await answers({ "@webpack": { filters: { byStoreName: name => name }, waitFor: (name, found) => void waiting.push([name, found]) } });
-    class Late { getThing() { return 1; } }
-
+    const { discord, answersFor } = await answers();
     const [on, off] = [answersFor("On"), answersFor("Off")];
     on.change("LateStore", "getThing", n => n + 1);
     off.change("LateStore", "getThing", n => n + 10);
     off.giveBack();
 
-    const late = new Late();
-    for (const [name, found] of waiting) if (name === "LateStore") found(late);
-    assert.equal(late.getThing(), 2);
+    assert.equal(discord.make("LateStore", { getThing: () => 1 }).getThing(), 2);
     assert.equal(on.problem(), "");
-    assert.ok(discord);
 });
 
 test("Answers: something Discord no longer has is said, and forgotten once it is off", async () => {
@@ -104,6 +100,185 @@ test("Answers: something Discord no longer has is said, and forgotten once it is
     assert.match(one.problem(), /Discord changed something/);
     one.giveBack();
     assert.equal(one.problem(), "");
+});
+
+test("Answers: one that could not be changed is said too, and Discord gets its own", async () => {
+    const { discord, answersFor, remade } = await answers();
+    const one = answersFor("One");
+    one.change("PrivateChannelSortStore", "getPrivateChannelIds", remade(() => 1, list => list.notThereAnyMore.length));
+    assert.equal(one.problem(), "", "not before it was asked");
+    assert.deepEqual(discord.list(), ["101", "102", "103"]);
+    assert.match(one.problem(), /Discord changed something/);
+    one.giveBack();
+    assert.equal(one.problem(), "");
+});
+
+test("Stores: each is there as soon as Discord has made it, and drawn again only once it has started", async () => {
+    const discord = fakeDiscord({ dms: DMS, loading: true });
+    const early = [];
+    const { redraw, storeNamed, whenStore } = await loadPlugin("_shared/stores.ts", { modules: { ...discord.modules, "@webpack/common": discord.common(early) } });
+    const sort = discord.stores.PrivateChannelSortStore;
+    const got = [];
+    let drawn = 0;
+    sort.addChangeListener(() => drawn++);
+
+    assert.equal(storeNamed("PrivateChannelSortStore"), null);
+    for (const name of ["PrivateChannelSortStore", "PrivateChannelSortStore", "LateStore"]) whenStore(name, store => got.push(store.getName()));
+    redraw("PrivateChannelSortStore");
+    assert.deepEqual([got, early, drawn], [[], [], 0]);
+
+    discord.load();
+    assert.deepEqual(got.splice(0), ["PrivateChannelSortStore", "PrivateChannelSortStore"]);
+    assert.equal(storeNamed("PrivateChannelSortStore"), sort);
+    whenStore("PrivateChannelSortStore", store => got.push(store.getName()));
+    assert.deepEqual(got.splice(0), ["PrivateChannelSortStore"], "one that is there already");
+    redraw("PrivateChannelSortStore");
+    assert.equal(drawn, 0);
+
+    discord.connect();
+    await wait(0);
+    drawn = 0;
+    const draws = discord.draws();
+    redraw("PrivateChannelSortStore", "NeverStore", "ReadStateStore");
+    assert.equal(drawn, 1);
+    assert.equal(discord.draws(), draws + 1, "all of them at once");
+
+    const late = discord.make("LateStore");
+    discord.make("LateStore");
+    assert.deepEqual(got, ["LateStore"], "one that is only made later, once");
+    assert.equal(storeNamed("NeverStore"), null);
+    assert.equal(storeNamed("LateStore"), late, "the first of that name");
+    assert.equal(discord.modules["@webpack"].moduleListeners.size, 0, "and nothing is looked for any more");
+});
+
+test("Events: heard from the first one on, until stopped", async () => {
+    const discord = fakeDiscord({ dms: DMS, loading: true });
+    const { listen } = await loadPlugin("_shared/events.ts", { modules: discord.modules });
+    const heard = [];
+    const stops = ["kept", "stopped", "stopped early"].map(name => listen("CONNECTION_OPEN", () => heard.push(name)));
+
+    stops[2]();
+    discord.load();
+    discord.connect();
+    assert.deepEqual(heard.splice(0), ["kept", "stopped"]);
+
+    stops[1]();
+    const late = listen("CONNECTION_OPEN", () => heard.push("late"));
+    discord.connect();
+    assert.deepEqual(heard.splice(0), ["kept", "late"]);
+    late();
+    discord.connect();
+    assert.deepEqual(heard, ["kept"]);
+});
+
+/** A list of what was hidden, on this disk */
+async function hiddenOn(disk, more = {}) {
+    const told = [];
+    const set = { keeps: true };
+    const { hiddenList } = await loadPlugin("_shared/hidden.ts", { modules: { "@api/DataStore": disk } });
+    const list = hiddenList({ key: "Key", logger: { error() { } }, keeps: () => set.keeps, changed: ids => void told.push(ids ?? "all"), ...more });
+    return { list, told, set };
+}
+
+test("What you hid: what is hidden or shown before the saved ones are read counts too", async () => {
+    const slow = gate();
+    const disk = fakeDisk({ Key: [["1", "one"], ["2", "two"]] });
+    disk.gate = slow.promise;
+    const { list, told } = await hiddenOn(disk);
+
+    const read = list.load();
+    list.add(["3"], () => "three");
+    list.remove(["2"]);
+    list.add(["2"], () => "newer");
+    list.remove(["1"]);
+    assert.deepEqual([list.has("1"), list.has("2"), list.has("3")], [false, true, true]);
+    slow.open();
+    await read;
+    assert.deepEqual(list.ids().sort(), ["2", "3"]);
+    assert.equal(list.get("2"), "newer");
+    assert.equal(told.at(-1), "all");
+    await wait(5);
+    assert.deepEqual(disk.data.get("Key").sort(), [["2", "newer"], ["3", "three"]]);
+});
+
+test("What you hid: undo brings back exactly what was there, whatever was hidden since", async () => {
+    const disk = fakeDisk({ Key: { 1: "one" } });
+    const { list, told } = await hiddenOn(disk);
+    await list.load();
+
+    const undoAdd = list.add(["1", "2"], id => "new " + id);
+    list.add(["5"], () => "five");
+    undoAdd();
+    assert.deepEqual(list.ids().map(id => [id, list.get(id)]), [["1", "one"], ["5", "five"]]);
+    list.remove(["1", "5"])();
+    assert.deepEqual(list.ids().sort(), ["1", "5"]);
+
+    const before = told.length;
+    list.add([], () => "x")();
+    list.remove([])();
+    assert.equal(told.length, before, "nothing hidden is nothing to tell");
+    assert.equal(list.has(null), false);
+    assert.equal(list.has(undefined), false);
+});
+
+test("What you hid: a sync, read again without anything showing, and only what it brought after", async () => {
+    const disk = fakeDisk({ Key: [["1", "one"], ["2", "two"]] });
+    const { list } = await hiddenOn(disk);
+    await list.load();
+
+    const slow = gate();
+    disk.gate = slow.promise;
+    disk.data.set("Key", [["2", "two"], ["3", "three"]]);
+    list.reload();
+    assert.equal(list.has("1"), true, "still out of sight while it is read");
+    list.remove(["2"]);
+    assert.equal(list.has("2"), false);
+    slow.open();
+    await wait(5);
+    assert.deepEqual(list.ids(), ["3"]);
+    assert.equal(list.has("1"), false);
+    assert.deepEqual(disk.data.get("Key"), [["3", "three"]]);
+
+    // the next one hides again what was shown here before it
+    disk.data.set("Key", [["2", "two"]]);
+    list.reload();
+    await wait(5);
+    assert.deepEqual(list.ids(), ["2"]);
+});
+
+test("What you hid: not on disk while that is off, and there again once it is on", async () => {
+    const disk = fakeDisk({ Key: [["1", "one"]] });
+    const { list, set } = await hiddenOn(disk);
+    await list.load();
+
+    set.keeps = false;
+    list.keep(false);
+    list.add(["2"], () => "two");
+    await wait(5);
+    assert.equal(disk.data.has("Key"), false);
+    assert.deepEqual(list.ids(), ["1", "2"], "hidden until Discord is closed");
+
+    set.keeps = true;
+    list.keep(true);
+    await wait(5);
+    assert.deepEqual(disk.data.get("Key"), [["1", "one"], ["2", "two"]]);
+});
+
+test("What you hid: a failed read is said, and never saved over", async () => {
+    const disk = fakeDisk({ Key: [["1", "one"]] });
+    disk.failReads = 1;
+    const { list } = await hiddenOn(disk);
+
+    const read = list.load();
+    await wait(5);
+    assert.match(list.problem(), /could not be read/);
+    list.add(["2"], () => "two");
+    await wait(5);
+    assert.deepEqual(disk.data.get("Key"), [["1", "one"]]);
+    await read;
+    assert.equal(list.problem(), "");
+    await wait(5);
+    assert.deepEqual(disk.data.get("Key"), [["1", "one"], ["2", "two"]]);
 });
 
 test("Leaving things out: the same list while nothing changed, and never a changed one of Discord's", async () => {

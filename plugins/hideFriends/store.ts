@@ -8,7 +8,7 @@ import { get } from "@api/DataStore";
 import { Logger } from "@utils/Logger";
 import { FluxDispatcher } from "@webpack/common";
 
-import { storeNamed, truly } from "../_shared/answers";
+import { truly } from "../_shared/answers";
 import { guardButtons } from "../_shared/friends/buttons";
 import { HIDE_KEY, moveFakes, Was } from "../_shared/friends/move";
 import { FRIEND, INCOMING, infoOf as personOf, nameOf, NONE, Part, problem as friendsProblem, realType, switchPart, takePart } from "../_shared/friends/people";
@@ -16,6 +16,7 @@ import { changed } from "../_shared/friends/refresh";
 import { clearOldShare } from "../_shared/oldShare";
 import { saved } from "../_shared/saved";
 import { hidesNew, newWhileSharing } from "../_shared/share";
+import { storeNamed } from "../_shared/stores";
 import { settings } from "./settings";
 
 /**

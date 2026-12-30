@@ -17,6 +17,7 @@ function flux() {
         if (held || paused || sending) return;
         sending = true;
         while (changed.size) {
+            Store.draws++;
             const now = [...changed];
             changed.clear();
             for (const store of now) for (const run of [...store.listeners]) run();
@@ -26,6 +27,8 @@ function flux() {
 
     class Store {
         static getAll = () => stores;
+        /** How many times Discord drew something again */
+        static draws = 0;
         listeners = new Set();
         on = {};
 
@@ -204,15 +207,164 @@ function friendStores(Store) {
     new Profiles("UserProfileStore");
 }
 
+const CATEGORY = 4, VOICE = 2;
+
+/** Your servers and folders, kept as a tree that counts its changes */
+class Tree {
+    root = { type: "root", children: [] };
+    nodes = {};
+    version = 0;
+
+    add(node, to = this.root) {
+        to.children = [...to.children, node];
+        node.parentId = to.id;
+        this.nodes[node.id] = node;
+        this.version++;
+        return node;
+    }
+    remove(node) {
+        const from = this.nodes[node.parentId] ?? this.root;
+        from.children = from.children.filter(one => one !== node);
+        delete this.nodes[node.id];
+        this.version++;
+    }
+    getNode(id) { return this.nodes[id]; }
+    getRoots() { return this.root.children; }
+    get size() { return Object.keys(this.nodes).length; }
+    sortedGuildNodes() {
+        const all = node => node.type === "guild" ? [node] : node.children.flatMap(all);
+        return all(this.root);
+    }
+}
+
+/**
+ * What a server's channel list is drawn from. Made anew for each small Discord, as in the real one a
+ * plugin changes what a whole kind of category answers.
+ */
+function channelLists() {
+    /** Some of a server's channels, and which of them show. Their `level` is 4 when they do, 3 once they are opened, 2 muted */
+    class Category {
+        shown = null;
+        constructor(record, channels) {
+            this.id = record?.id;
+            this.record = record;
+            this.channels = Object.fromEntries(channels.map(({ level = 4, ...one }) => [one.id, { id: one.id, record: one, renderLevel: level }]));
+        }
+        invalidate() { this.shown = null; }
+        getShownChannelIds() {
+            const place = ({ record }) => record.position + (record.type === VOICE ? 1e4 : 0);
+            return this.shown ??= Object.values(this.channels).filter(one => one.renderLevel === 4).sort((a, b) => place(a) - place(b)).map(one => one.id);
+        }
+        shouldShowEmptyCategory() { return Object.values(this.channels).some(one => one.renderLevel >= 3); }
+        getRows() {
+            const ids = this.getShownChannelIds();
+            return !ids.length && this.shouldShowEmptyCategory() ? ["(empty)"] : ids;
+        }
+    }
+
+    /** One with a name over it. Somebody who can add channels to it sees it with none in it too */
+    class NamedCategory extends Category {
+        shouldShowEmptyCategory() { return super.shouldShowEmptyCategory() || !Object.keys(this.channels).length; }
+    }
+
+    /** The voice channels that are not on your channel list, each category's under its name */
+    class VoiceChannels extends Category {
+        others = null;
+        invalidate() {
+            super.invalidate();
+            this.others = null;
+        }
+        getHiddenChannelIds() { return this.others ??= Object.values(this.channels).filter(one => one.renderLevel === 3).map(one => one.id); }
+        getShownChannelIds() { return this.shown ??= Object.values(this.channels).filter(one => one.renderLevel === 4).map(one => one.id); }
+        getRows() {
+            const ids = this.getShownChannelIds();
+            return !ids.length && this.getHiddenChannelIds().length ? ["(empty)"] : ids;
+        }
+    }
+
+    /** One server's. Works its rows out once, until it is told not to go by them */
+    class ChannelList {
+        rows = null;
+        version = 0;
+        constructor({ id, channels = [], apart = [] }) {
+            this.id = id;
+            const names = channels.filter(one => one.type === CATEGORY);
+            this.noParentCategory = new Category(null, channels.filter(one => one.type !== CATEGORY && !one.parent));
+            this.categories = Object.fromEntries(names.map(one => [one.id, new NamedCategory(one, channels.filter(({ parent }) => parent === one.id))]));
+            this.voiceChannelsCategory = new VoiceChannels(null, apart);
+            this.all = [this.noParentCategory, ...Object.values(this.categories), this.voiceChannelsCategory];
+        }
+        invalidate() {
+            this.rows = null;
+            this.version++;
+            for (const one of this.all) one.invalidate();
+        }
+        /** As sections, each its name and the ids under it */
+        getRows() { return this.rows ??= this.all.map(one => [one.record?.name, ...one.getRows()]); }
+    }
+
+    return ChannelList;
+}
+
+/** The server bar and the channel lists. Each server is { id, folder: name, channels: [...] } */
+function serverStores(Store, servers) {
+    const ChannelList = channelLists();
+
+    class Bar extends Store {
+        tree = new Tree();
+        kept = {};
+        /** The same one until the tree changes */
+        once(what, make) {
+            if (this.kept[what]?.version !== this.tree.version) this.kept[what] = { version: this.tree.version, made: make(this.tree) };
+            return this.kept[what].made;
+        }
+        join({ id, folder }) {
+            const box = folder && (this.tree.nodes[folder] ?? this.tree.add({ type: "folder", id: folder, name: folder, children: [] }));
+            this.tree.add({ type: "guild", id, children: [] }, box || undefined);
+        }
+        getGuildsTree() { return this.tree; }
+        getGuildFolders() {
+            return this.once("folders", tree => tree.getRoots().map(node => node.type === "folder"
+                ? { folderId: node.id, folderName: node.name, guildIds: node.children.map(one => one.id) }
+                : { folderId: undefined, guildIds: [node.id] }));
+        }
+        getCompatibleGuildFolders() { return this.getGuildFolders(); }
+        getFlattenedGuildIds() { return this.once("flat", tree => tree.sortedGuildNodes().map(one => one.id)); }
+    }
+    const SortedGuildStore = new Bar("SortedGuildStore");
+    for (const one of servers) SortedGuildStore.join(one);
+    SortedGuildStore.on.GUILD_CREATE = function ({ guild }) { this.join(guild); };
+
+    class Lists extends Store {
+        lists = new Map(servers.map(one => [one.id, new ChannelList(one)]));
+        getGuild(id) {
+            const list = this.lists.get(id);
+            return { guildChannelsVersion: list.version, guildChannels: list };
+        }
+        getGuildWithoutChangingGuildActionRows(id) { return this.getGuild(id); }
+    }
+    const ChannelListStore = new Lists("ChannelListStore");
+    // A new or changed channel, as Discord does it: the list is made anew
+    ChannelListStore.on.CHANNEL_UPDATES = function ({ server }) { this.lists.set(server.id, new ChannelList(server)); };
+
+    class Guilds extends Store {
+        getGuild(id) { return SortedGuildStore.tree.nodes[id] && { id, name: `Server ${id}` }; }
+    }
+    new Guilds("GuildStore");
+}
+
 /**
  * Discord with these DMs. Each is { id, with: userId } or { id, group: name, with: [userIds] },
  * and `last` says when the newest message in it was sent.
  *
- * `relationships` are your friends, requests and blocks, as { id, type, nickname, since, ... }. With
- * `loading` it is not there yet: a plugin that waits for any of it gets it on `load()`.
+ * `relationships` are your friends, requests and blocks, as { id, type, nickname, since, ... }, and
+ * `servers` those you are in - see serverStores(). With `loading` it is not there yet: a plugin that
+ * waits for any of it gets it on `load()`. None of the stores is handed out by any of its code, as
+ * some of Discord's are not, so they are only found on Discord's own list of them.
  */
-export function fakeDiscord({ dms = [], relationships = [], me = "me", path = "/channels/@me", loading = false } = {}) {
+export function fakeDiscord({ dms = [], relationships = [], servers = [], me = "me", path = "/channels/@me", loading = false } = {}) {
     const { Store, Emitter, dispatcher, stores, said } = flux();
+    const Flux = { Store, Emitter, connectStores() { } };
     const location = { pathname: path };
 
     const record = ({ id, with: who, group, last = 0 }) => ({ id, type: group ? 3 : 1, name: group ?? "", recipients: [who].flat(), last });
@@ -221,13 +373,15 @@ export function fakeDiscord({ dms = [], relationships = [], me = "me", path = "/
     const server = new Map(dms.map(dm => [dm.id, record(dm)]));
 
     friendStores(Store);
+    serverStores(Store, servers);
     /** What Discord's server was asked to do about somebody */
     const sent = [];
     const ask = way => (...asked) => void sent.push([way, ...asked.filter(one => typeof one !== "function")]);
     const actions = { addRelationship: ask("add"), removeRelationship: ask("remove"), updateRelationship: ask("rename") };
 
-    /** Whoever waits for something that is not there yet */
+    /** Whoever waits for something that is not there yet, and whoever is told as more of it is */
     const waiting = [];
+    const moduleListeners = new Set();
     let connected;
     const onceReady = new Promise(done => connected = done);
 
@@ -399,15 +553,38 @@ export function fakeDiscord({ dms = [], relationships = [], me = "me", path = "/
         notified,
         location,
         isPaused: Emitter.isPaused,
+        draws: () => Store.draws,
 
         /** More of Discord's code is there. Whoever waited for something in it has it now */
         load() {
             loading = false;
             for (const run of waiting.splice(0)) run();
+            for (const run of moduleListeners) run();
+        },
+        /** A store that is only made once what it is for is first opened, with what it can be asked */
+        make(name, answers = {}) {
+            class Late extends Store { }
+            Object.assign(Late.prototype, answers);
+            const store = new Late(name);
+            for (const run of moduleListeners) run();
+            return store;
         },
         dispatch: dispatcher.dispatch,
         go,
 
+        /**
+         * What a plugin imports from "@webpack/common", noting in `early` whatever is asked of it before
+         * load(). Nothing of Discord's is there yet then, so that would be an error in the real one.
+         */
+        common(early) {
+            const all = discord.modules["@webpack/common"];
+            return Object.fromEntries(Object.entries(all).map(([name, one]) => [name, new Proxy(one, {
+                get(_, what) {
+                    if (loading) early.push(`${name}.${String(what)}`);
+                    return one[what];
+                }
+            })]));
+        },
         /** Everything on connecting, in the two parts it comes in */
         connect(as = relationships) {
             dispatcher.dispatch({ type: "CONNECTION_OPEN", relationships: as });
@@ -443,8 +620,8 @@ export function fakeDiscord({ dms = [], relationships = [], me = "me", path = "/
     draw();
 
     function waitFor(filter, found) {
-        const all = loading ? [] : Array.isArray(filter) ? [dispatcher, discord.actions].filter(one => filter.every(name => typeof one[name] === "function")) : [discord.stores[filter]];
-        if (all[0]) found(all[0]);
+        const one = loading ? null : [dispatcher, discord.actions, Flux].find(one => filter.every(name => typeof one[name] === "function"));
+        if (one) found(one);
         else waiting.push(() => waitFor(filter, found));
     }
 
@@ -452,13 +629,13 @@ export function fakeDiscord({ dms = [], relationships = [], me = "me", path = "/
     discord.modules = {
         "@webpack": {
             waitFor,
-            filters: { byStoreName: name => name },
+            moduleListeners,
             // Only for those that begin while it is loading. The rest begin once it has connected
             ...loading && { onceReady }
         },
         "@webpack/common": {
             ...discord.stores,
-            Flux: { Store, Emitter },
+            Flux,
             FluxDispatcher: dispatcher,
             NavigationRouter: { transitionTo: go }
         }

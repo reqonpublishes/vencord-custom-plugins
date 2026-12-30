@@ -4,65 +4,52 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { useForceUpdater } from "@utils/react";
-import { SelectedGuildStore } from "@webpack/common";
+import { SelectedGuildStore, SortedGuildStore, useStateFromStores } from "@webpack/common";
 
 import { askFirst } from "../_shared/ask";
 import { EyeIcon, EyeOffIcon, HashIcon } from "../_shared/icons";
 import { cl, Empty, IconButton, Panel, RoundButton, Row, Rows } from "../_shared/ui";
-import { done } from "../_shared/undo";
-import { channelCount, channelInfo, hiddenChannels, hideChannel, showAllChannels, showChannel } from "./channels";
-import { count, hideAll, hideServer, infoOf, names, showAll, showServer } from "./store";
+import { remember } from "../_shared/undo";
+import { channelInfo, channels, hideAll, serverInfo, servers, showAll, showChannel, showServer } from "./store";
 
-/**
- * The servers currently hidden, and the way back.
- *
- * The list is the way back because the usual one is gone: a hidden server is not on the bar
- * to be right-clicked.
- */
+/** The servers and channels that are hidden, each with a way back */
 export function HiddenList() {
-    const update = useForceUpdater();
-    const held = names();
-    const channels = hiddenChannels();
+    // Told of every change there, also of one made from a menu
+    const [serverIds, channelIds] = useStateFromStores(
+        [SortedGuildStore],
+        () => [servers.ids(), channels.ids()],
+        [],
+        (a, b) => a.join("|") === b.join("|")
+    );
+    const count = serverIds.length + channelIds.length;
 
     return (
         <Panel
             title="Hidden"
-            count={count() + channelCount()}
+            count={count}
             actions={
                 <>
-                    <IconButton
-                        icon={EyeOffIcon}
-                        variant="secondary"
-                        onClick={() => {
-                            // Not the one you are in. Hiding the server on screen leaves you
-                            // standing in something that is no longer on the bar to leave by.
-                            hideAll(SelectedGuildStore.getGuildId());
-                            update();
-                        }}
-                    >
-                        Hide All
+                    <IconButton icon={EyeOffIcon} variant="secondary" onClick={() => remember("Hide All Servers", hideAll(SelectedGuildStore.getGuildId()))}>
+                        Hide All Servers
                     </IconButton>
-                    {!!(count() + channelCount()) && (<IconButton
-                        icon={EyeIcon}
-                        variant="secondary"
-                        onClick={() => askFirst({
-                            title: "Unhide every server and channel?",
-                            text: "They all come back, and the list of which were hidden is gone for good.",
-                            confirm: "Unhide All",
-                            run: () => {
-                                showAll();
-                                showAllChannels();
-                                update();
-                            }
-                        })}
-                    >
-                        Unhide All
-                    </IconButton>)}
+                    {!!count && (
+                        <IconButton
+                            icon={EyeIcon}
+                            variant="secondary"
+                            onClick={() => askFirst({
+                                title: "Unhide every server and channel?",
+                                text: "They all come back, and the list of which were hidden is gone for good.",
+                                confirm: "Unhide All",
+                                run: showAll
+                            })}
+                        >
+                            Unhide All
+                        </IconButton>
+                    )}
                 </>
             }
         >
-            {!held.length && !channels.length && (
+            {!count && (
                 <Empty
                     icon={EyeOffIcon}
                     title="Nothing hidden"
@@ -70,28 +57,25 @@ export function HiddenList() {
                 />
             )}
 
-            {!!(held.length || channels.length) && (
+            {!!count && (
                 <div className={cl("rows")}>
-                    {!!held.length && <div className={cl("group-title")}>Servers &mdash; {held.length}</div>}
-                    <Rows>{held.map(([guildId]) => {
-                        const info = infoOf(guildId);
-
-                        return (
-                            <Row key={guildId} round={false} image={info.image} name={info.name} detail={info.detail}>
-                                <RoundButton icon={EyeIcon} label="Unhide" onClick={() => { done("Unhide Server", () => showServer(guildId), () => hideServer(guildId)); update(); }} />
+                    {!!serverIds.length && <div className={cl("group-title")}>Servers &mdash; {serverIds.length}</div>}
+                    <Rows>
+                        {serverIds.map(id => (
+                            <Row key={id} round={false} {...serverInfo(id)}>
+                                <RoundButton icon={EyeIcon} label="Unhide" onClick={() => remember("Unhide Server", showServer(id))} />
                             </Row>
-                        );
-                    })}</Rows>
-                    {!!channels.length && <div className={cl("group-title")}>Channels &mdash; {channels.length}</div>}
-                    <Rows>{channels.map(([channelId]) => {
-                        const info = channelInfo(channelId);
+                        ))}
+                    </Rows>
 
-                        return (
-                            <Row key={channelId} icon={HashIcon} round={false} name={info.name} detail={info.detail}>
-                                <RoundButton icon={EyeIcon} label="Unhide" onClick={() => { done("Unhide Channel", () => showChannel(channelId), () => hideChannel(channelId)); update(); }} />
+                    {!!channelIds.length && <div className={cl("group-title")}>Channels &mdash; {channelIds.length}</div>}
+                    <Rows>
+                        {channelIds.map(id => (
+                            <Row key={id} round={false} icon={HashIcon} {...channelInfo(id)}>
+                                <RoundButton icon={EyeIcon} label="Unhide" onClick={() => remember("Unhide Channel", showChannel(id))} />
                             </Row>
-                        );
-                    })}</Rows>
+                        ))}
+                    </Rows>
                 </div>
             )}
         </Panel>

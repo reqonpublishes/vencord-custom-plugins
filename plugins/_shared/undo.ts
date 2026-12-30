@@ -36,13 +36,6 @@ export function remember(label: string, undo: () => void) {
     listen();
 }
 
-/** Run something and remember it in one go, when the way back is known before it happens */
-export function done<T>(label: string, run: () => T, undo: () => void): T {
-    const result = run();
-    remember(label, undo);
-    return result;
-}
-
 function ownedByTyping(el: Element | null): boolean {
     if (!el) return false;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return true;

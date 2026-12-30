@@ -9,7 +9,7 @@ import { OptionType } from "@utils/types";
 
 import { menuChips } from "../_shared/ui";
 import { HiddenList } from "./HiddenList";
-import { forgetSaved, keepSaved } from "./store";
+import { keep } from "./store";
 
 export const settings = definePluginSettings({
     menus: {
@@ -36,7 +36,7 @@ export const settings = definePluginSettings({
         description: "Hidden DMs stay hidden after a restart.",
         default: true,
         // switching it off should not leave the old list sitting on disk
-        onChange: (value: boolean) => value ? keepSaved() : forgetSaved()
+        onChange: (next: boolean) => keep(next)
     },
     hidden: {
         type: OptionType.COMPONENT,

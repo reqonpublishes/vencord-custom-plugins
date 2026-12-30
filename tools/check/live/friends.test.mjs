@@ -1,0 +1,237 @@
+// Hide Friends and Fake Friends in the real app
+import assert from "node:assert/strict";
+
+import { becomes, DM, ENTRY, live, PERSON, stays, WINDOW } from "./app.mjs";
+import { dmOf, person, world } from "./world.mjs";
+
+const ALL = ["Ada", "Benny", "Cleo", "Dan"];
+const without = (...names) => ALL.filter(name => !names.includes(name));
+
+const user = (n, name) => ({ id: person(n), username: name.toLowerCase() + "_x", global_name: name, discriminator: "0", avatar: null, public_flags: 0 });
+const relationship = (n, type, name) => ({ id: person(n), type, nickname: null, ...name && { user: user(n, name), since: "2026-12-30T10:00:00Z", should_notify: true } });
+
+live("Friends", {
+    async "somebody hidden is gone everywhere, and still is after a reload"(open) {
+        const app = await open();
+        await app.tab("All");
+        await becomes(app.friends, ALL);
+        await app.choose(PERSON, "Dan", "Hide Options", "Hide Friend");
+        await becomes(app.friends, without("Dan"));
+
+        await app.tab("Pending");
+        await becomes(app.friends, ["Eve", "Finn"]);
+        await app.choose(PERSON, "Eve", "Hide Options", "Hide Friend Request");
+        await becomes(app.friends, ["Finn"]);
+        assert.ok((await app.tabs()).includes("Pending"), "no number on the tab");
+        await becomes(app.title, "• Discord | Friends");
+
+        await app.load();
+        await app.tab("All");
+        await stays(app.friends, without("Dan"));
+        await app.tab("Pending");
+        await stays(app.friends, ["Finn"]);
+        assert.deepEqual((await app.seen()).filter(row => /^(Dan|Eve)\w+_x/.test(row)), [], "never on screen while loading");
+
+        await app.showHidden();
+        await becomes(app.friends, ["Eve", "Finn"]);
+        await becomes(app.title, "(1) Discord | Friends");
+        await app.hideAgain();
+        await becomes(app.friends, ["Finn"]);
+        await becomes(app.title, "• Discord | Friends");
+        assert.deepEqual(app.sent(), []);
+    },
+
+    async "fakes look like the real thing, and Discord is told nothing"(open) {
+        const app = await open();
+        await app.tab("All");
+        await app.choose(DM, "Hana", "Fake Options", "Fake Friend");
+        await becomes(app.friends, [...ALL, "Hana"]);
+
+        await app.tab("Pending");
+        await app.choose(DM, "Hana", "Fake Options", "Remove Fake Friend");
+        await app.choose(DM, "Hana", "Fake Options", "Fake Incoming Request");
+        await becomes(async () => (await app.friends()).sort(), ["Eve", "Finn", "Hana"]);
+        await becomes(app.title, "(2) Discord | Friends");
+
+        await app.choose(DM, "Hana", "Fake Options", "Remove Fake Request");
+        await app.choose(DM, "Hana", "Fake Options", "Fake Outgoing Request");
+        await becomes(async () => (await app.friends()).sort(), ["Eve", "Finn", "Hana"]);
+        await becomes(app.title, "(1) Discord | Friends");
+        assert.deepEqual(app.sent(), []);
+    },
+
+    async "a fake block folds away what they said, and Unblock ends it"(open) {
+        const app = await open({ path: "/channels/@me/" + dmOf(0) });
+        await becomes(async () => (await app.messages()).length, 6);
+        const before = await app.messages();
+        await app.choose(DM, "Ada", "Fake Options", "Fake Block");
+        // yours stay
+        await becomes(app.messages, ["yes, after six", "found it"]);
+        await app.choose(DM, "Ada", "Unblock");
+        await becomes(app.messages, before);
+        assert.equal(await app.ask("RelationshipStore", "getRelationshipType", person(0)), 1);
+        assert.deepEqual(app.sent(), []);
+    },
+
+    async "the buttons on a fake work, here only"(open) {
+        const app = await open();
+        await app.tab("Pending");
+
+        await app.choose(DM, "Hana", "Fake Options", "Fake Incoming Request");
+        await app.click('[aria-label="Accept friend request from Hana"]');
+        await becomes(app.friends, ["Eve", "Finn"]);
+        await app.tab("All");
+        await becomes(app.friends, [...ALL, "Hana"]);
+
+        await app.choose(DM, "Hana", "Remove Friend");
+        await app.click(WINDOW + " button", "Remove Friend");
+        await becomes(app.friends, ALL);
+
+        await app.tab("Pending");
+        await app.choose(DM, "Hana", "Fake Options", "Fake Incoming Request");
+        await app.click('[aria-label="Ignore friend request from Hana"]');
+        await becomes(app.friends, ["Eve", "Finn"]);
+        await app.choose(DM, "Hana", "Fake Options", "Fake Outgoing Request");
+        await app.click('[aria-label="Cancel friend request to Hana"]');
+        await becomes(app.friends, ["Eve", "Finn"]);
+        assert.deepEqual(app.sent(), []);
+    },
+
+    async "the same buttons on real people go to Discord"(open) {
+        const app = await open();
+        const sent = () => app.sent().map(line => line.replace(/ \{.*/, ""));
+        await app.tab("Pending");
+        await app.click('[aria-label="Accept friend request from Eve"]');
+        await becomes(sent, [`PUT /users/@me/relationships/${person(4)}`]);
+        await app.click('[aria-label="Cancel friend request to Finn"]');
+        await becomes(sent, [`PUT /users/@me/relationships/${person(4)}`, `DELETE /users/@me/relationships/${person(5)}`]);
+        await app.choose(DM, "Gus", "Unblock");
+        await becomes(() => sent().slice(2), [`DELETE /users/@me/relationships/${person(6)}`]);
+
+        // a fake friend can really be blocked
+        await app.choose(DM, "Hana", "Fake Options", "Fake Friend");
+        await app.choose(DM, "Hana", "Block");
+        await app.click(WINDOW + " button", "Block");
+        await becomes(() => sent().slice(3), [`PUT /users/@me/relationships/${person(7)}`]);
+    },
+
+    async "somebody faked by user ID is there after a reload"(open) {
+        const zoe = { ...user(77, "Zoe"), id: "200000000000000077" };
+        const app = await open({ api: ({ method }, url) => method === "GET" && url.pathname.endsWith("/users/" + zoe.id) ? zoe : undefined });
+        await app.run(() => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings("vencord_additional_settings_panel"));
+        await app.click('[aria-label="Fake Friends settings"]');
+        for (const [id, kind, said] of [[zoe.id, "Friend", "Zoe is now your friend."], [person(8), "Incoming request", "Ivy sent you a friend request."]]) {
+            await app.click(WINDOW + ' [role="radio"]', kind);
+            await app.click(WINDOW + ' input[placeholder="User ID"]');
+            await app.type(id);
+            await app.key("Enter");
+            await app.wanted(WINDOW + " div", said);
+        }
+        await app.load();
+        await app.tab("All");
+        await becomes(app.friends, [...ALL, "Zoe"]);
+        await app.tab("Pending");
+        await becomes(async () => (await app.friends()).sort(), ["Eve", "Finn", "Ivy"]);
+        assert.deepEqual(app.sent(), []);
+    },
+
+    async "what really happens ends a fake, and hiding somebody who is no friend any more"(open) {
+        const app = await open();
+        const says = plugin => app.run(name => window.Vencord.Plugins.plugins[name].hubSummary(), plugin);
+        await app.tab("All");
+        await app.choose(PERSON, "Dan", "Hide Options", "Hide Friend");
+        await becomes(app.friends, without("Dan"));
+        await app.real("RELATIONSHIP_REMOVE", relationship(3, 1));
+        await becomes(() => says("HideFriends"), "");
+        await app.real("RELATIONSHIP_ADD", relationship(3, 1, "Dan"));
+        await becomes(app.friends, ALL, "friends again is a new friend, who was never hidden");
+
+        await app.tab("Pending");
+        await app.choose(DM, "Hana", "Fake Options", "Fake Incoming Request");
+        await becomes(async () => (await app.friends()).sort(), ["Eve", "Finn", "Hana"]);
+        await app.real("RELATIONSHIP_ADD", relationship(7, 3, "Hana"));
+        await becomes(() => says("FakeFriends"), "");
+        await becomes(async () => (await app.friends()).sort(), ["Eve", "Finn", "Hana"]);
+        await app.real("RELATIONSHIP_REMOVE", relationship(7, 3));
+        await becomes(async () => (await app.friends()).sort(), ["Eve", "Finn"]);
+    },
+
+    async "switched off, the list is Discord's own again"(open) {
+        const app = await open();
+        const own = () => app.run(() => Object.getOwnPropertyNames(window.Vencord.Webpack.Common.RelationshipStore).filter(name => /^(get|is)[A-Z]/.test(name)));
+        await app.tab("All");
+        await app.choose(PERSON, "Dan", "Hide Options", "Hide Friend");
+        await app.choose(DM, "Hana", "Fake Options", "Fake Friend");
+        await becomes(app.friends, [...without("Dan"), "Hana"]);
+        await app.plugin("HideFriends", false);
+        await becomes(app.friends, [...ALL, "Hana"]);
+        await app.plugin("FakeFriends", false);
+        await becomes(app.friends, ALL);
+        await app.plugin("FakeNotifications", false);
+        assert.deepEqual(await own(), [], "every answer is Discord's own");
+        await app.plugin("HideFriends", true);
+        await becomes(app.friends, without("Dan"));
+        await app.plugin("FakeFriends", true);
+        await becomes(app.friends, [...without("Dan"), "Hana"]);
+    },
+
+    async "a request that comes in during a share waits until it is over, if you want that"(open) {
+        const app = await open({ plugins: { PluginHub: { off: [], hideNewWhileSharing: true } } });
+        await app.tab("Pending");
+        await becomes(app.friends, ["Eve", "Finn"]);
+        await app.share(true);
+        await stays(app.friends, ["Eve", "Finn"], "the ones from before stay");
+        await app.real("RELATIONSHIP_ADD", relationship(8, 3, "Ivy"));
+        await stays(app.friends, ["Eve", "Finn"]);
+        await app.share(false);
+        await becomes(async () => (await app.friends()).sort(), ["Eve", "Finn", "Ivy"]);
+    },
+
+    async "a request that comes in during a share is there"(open) {
+        const app = await open();
+        await app.tab("Pending");
+        await app.share(true);
+        await app.real("RELATIONSHIP_ADD", relationship(8, 3, "Ivy"));
+        await becomes(async () => (await app.friends()).sort(), ["Eve", "Finn", "Ivy"]);
+    },
+
+    async "Vencord's own friends plugins do not notice anything"(open) {
+        const account = world();
+        account.ready.consents.personalization.consented = true;
+        const close = [7, 8, 3].map((n, i) => ({
+            other_user_id: person(n), is_friend: false, communication_rank: i + 1, communication_probability: .5, dm_probability: .5, dm_rank: i, vc_probability: .1, vc_rank: i, server_message_probability: .1, server_message_rank: i
+        }));
+        const app = await open({
+            account,
+            api: (_, url) => url.pathname.endsWith("/affinities/v2/users") ? { user_affinities: close } : undefined,
+            plugins: { ImplicitRelationships: true, RelationshipNotifier: { notices: true, friends: true, friendRequestCancels: true, offlineRemovals: true } }
+        });
+        const told = () => app.run(() => [...document.querySelectorAll('[class*="notice"],[class*="vc-notification"]')].map(one => one.textContent).filter(text => /friend/i.test(text)));
+
+        await app.tab("All");
+        await app.choose(PERSON, "Dan", "Hide Options", "Hide Friend");
+        await app.choose(DM, "Hana", "Fake Options", "Fake Friend");
+        await becomes(app.friends, [...without("Dan"), "Hana"]);
+        assert.ok(!(await app.tabs()).includes("Implicit"), "its tab would list somebody hidden");
+        await app.showHidden();
+        await becomes(async () => (await app.tabs()).includes("Implicit"), true);
+        await app.hideAgain();
+
+        // it looks for people who left while you were away a few seconds after loading
+        await app.load();
+        await stays(told, [], "nobody is gone", 7000);
+        await app.real("RELATIONSHIP_REMOVE", relationship(2, 1));
+        await becomes(async () => (await told()).some(text => /Cleo|cleo/.test(text)), true, "somebody who really left is still told");
+    },
+
+    async "the menu for somebody hidden offers to show them"(open) {
+        const app = await open();
+        await app.choose(DM, "Dan", "Hide Options", "Hide Friend");
+        await app.rightClick(DM, "Dan");
+        assert.ok((await app.menu()).includes("Add Friend"), "Discord's own menu has nothing about them being a friend");
+        await app.openEntry("Hide Options", "Unhide Friend");
+        await app.click(ENTRY, "Unhide Friend");
+        await app.tab("All");
+        await becomes(app.friends, ALL);
+    }
+});
