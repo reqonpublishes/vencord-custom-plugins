@@ -6,8 +6,10 @@
 
 import { MessageCache, MessageStore } from "@webpack/common";
 
-/** Ids are numbers too long for a plain number: longer is newer, then the digits decide */
-const newer = (a: string, b: string) => a.length !== b.length ? a.length > b.length : a > b;
+import { chatOf } from "./messages";
+import { compareIds } from "./snowflake";
+
+const newer = (a: string, b: string) => compareIds(a, b) > 0;
 
 /**
  * The record Discord keeps for a raw message, made by Discord's own code: an empty copy of the
@@ -74,7 +76,7 @@ function asShown(raw: any) {
  * Where nothing is held there is nothing to do: the interceptor adds them as the pages arrive.
  */
 export function placeIn<T extends { id: string; }>(channelId: string, list: T[], toRaw: (one: T) => any): boolean {
-    const cache: any = (MessageCache as any).get?.(channelId);
+    const cache = chatOf(channelId);
     if (!cache?.ready) return false;
 
     const held = (id: string) => !!(cache._map?.[id] || cache._before?.has(id) || cache._after?.has(id));

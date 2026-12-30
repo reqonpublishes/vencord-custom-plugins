@@ -12,8 +12,9 @@ import { DateField } from "../_shared/DateField";
 import { ChatIcon, CloseIcon, ForumIcon, LockIcon } from "../_shared/icons";
 import { placeOf } from "../_shared/places";
 import { remember } from "../_shared/undo";
-import { cleanWord, setWords, Span, Words, wordsOf } from "./store";
+import { setWords, wordsOf } from "./hidden";
 import { cl } from "./styles";
+import { cleanWord, Rule, Span } from "./words";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -60,23 +61,26 @@ export function spanText(span?: Span | null) {
     return "";
 }
 
-interface Frame {
+/** A list of words as it is being set, with the one time frame all of them get */
+interface List {
+    words: string[];
     between: boolean;
     from: number;
     to: number;
 }
 
-/**
- * A list's time frame as saved: words are kept each with their own, and a list set here gives
- * them all the same one, so the first one found stands for the list.
- */
-function frameOf(words: Words, which: "here" | "all"): Frame {
-    const span = Object.entries(words.spans ?? {}).find(([key]) => key.startsWith(which + "|"))?.[1];
+/** Each word is kept with a time frame of its own. The first one found stands for the list */
+function listOf(rules: Rule[]): List {
+    const span = rules.find(rule => rule.span)?.span;
     const now = Date.now();
-    return span
-        ? { between: true, from: span[0] ?? now - WEEK, to: span[1] ?? now }
-        : { between: false, from: now - WEEK, to: now };
+    return { words: rules.map(({ word }) => word), between: !!span, from: span?.[0] ?? now - WEEK, to: span?.[1] ?? now };
 }
+
+/** The list as it is kept, the two dates in order whichever was set first */
+const rulesOf = ({ words, between, from, to }: List): Rule[] =>
+    words.map(word => between ? { word, span: [Math.min(from, to), Math.max(from, to)] } : { word });
+
+const withWord = (list: List, word: string): List => !word || list.words.includes(word) ? list : { ...list, words: [...list.words, word] };
 
 /** One word, its time frame if it has one, and the way to take it off the list */
 export function WordChip({ word, span, onRemove }: { word: string; span?: Span | null; onRemove(): void; }) {
@@ -107,65 +111,36 @@ function When({ label, value, onChange }: { label: string; value: number; onChan
     );
 }
 
-/**
- * The words that hide a message in one conversation, and the ones that hide it everywhere.
- *
- * Nothing changes until Apply, so a word typed by mistake can be taken off again for free,
- * and Ctrl+Z afterwards puts back the lists exactly as they were.
- */
+/** The words that hide a message in one chat, and the ones that hide it in every chat. Nothing changes until Apply */
 function WordsModal({ rootProps, channelId }: { rootProps: RenderModalProps; channelId: string; }) {
-    const [start] = useState(() => wordsOf(channelId));
-    const [draft, setDraft] = useState<Words>(start);
+    const [start] = useState(() => {
+        const { here, everywhere, allowed } = wordsOf(channelId);
+        return { here: listOf(here), everywhere: listOf(everywhere), allowed };
+    });
+    const [lists, setLists] = useState({ here: start.here, everywhere: start.everywhere });
+    const [allowed, setAllowed] = useState(start.allowed);
+    const [scope, setScope] = useState<"here" | "everywhere">("here");
     const [text, setText] = useState("");
-    const [everywhere, setEverywhere] = useState(false);
-    // one time frame per list - this chat's words, every chat's words - read off what is saved
-    const [frames, setFrames] = useState(() => ({ here: frameOf(start, "here"), all: frameOf(start, "all") }));
+
     const place = placeOf(channelId);
-
-    const scope = everywhere ? "all" : "here";
-    const frame = frames[scope];
-    const setFrame = (change: Partial<Frame>) => setFrames({ ...frames, [scope]: { ...frame, ...change } });
-
-    /** The list's time frame as it is kept, ends in order whichever was set first, or none */
-    const spanFor = (which: "here" | "all"): Span | undefined => {
-        const { between, from, to } = frames[which];
-        return between ? [Math.min(from, to), Math.max(from, to)] : undefined;
-    };
-
-    /** The draft with every word given its list's time frame, as it will be saved */
-    const finished = (base: Words): Words => {
-        const spans: Record<string, Span> = {};
-        const here = spanFor("here"), all = spanFor("all");
-        if (here) for (const word of base.here) spans["here|" + word] = here;
-        if (all) for (const word of base.everywhere) spans["all|" + word] = all;
-        return { ...base, spans };
-    };
-
-    const withWord = (base: Words, word: string): Words => {
-        const key = everywhere ? "everywhere" : "here";
-        return base[key].includes(word) ? base : { ...base, [key]: [...base[key], word] };
-    };
+    const everywhere = scope === "everywhere";
+    const list = lists[scope];
+    const change = (next: Partial<List>) => setLists({ ...lists, [scope]: { ...list, ...next } });
 
     const add = () => {
-        const word = cleanWord(text);
-        if (!word) return;
-
-        setDraft(withWord(draft, word));
+        change(withWord(list, cleanWord(text)));
         setText("");
     };
 
-    const drop = (key: "here" | "everywhere", word: string) =>
-        setDraft({ ...draft, [key]: draft[key].filter(one => one !== word) });
-
     const apply = () => {
-        // a word typed but not added yet is what Apply was pressed for
-        const typed = cleanWord(text);
-        const next = finished(typed ? withWord(draft, typed) : draft);
+        // A word typed but not added yet is what Apply was pressed for
+        const next = { ...lists, [scope]: withWord(list, cleanWord(text)) };
+        // A list nothing was done to stays as it is, also when its words have different time frames
+        const set = (which: "here" | "everywhere") => JSON.stringify(next[which]) === JSON.stringify(start[which]) ? undefined : rulesOf(next[which]);
+        const here = set("here");
+        const all = set("everywhere");
 
-        if (JSON.stringify(next) !== JSON.stringify(start)) {
-            setWords(channelId, next);
-            remember("Hide Words", () => setWords(channelId, start));
-        }
+        if (here || all || allowed !== start.allowed) remember("Hide Words", setWords(channelId, { here, everywhere: all, allowed }));
         rootProps.onClose();
     };
 
@@ -174,26 +149,25 @@ function WordsModal({ rootProps, channelId }: { rootProps: RenderModalProps; cha
         { text: "Cancel", variant: "secondary", onClick: rootProps.onClose }
     ];
 
-    const list = everywhere ? draft.everywhere : draft.here;
-    const words = (n: number) => n ? `${n} word${n === 1 ? "" : "s"}` : "No words";
+    const count = ({ words: { length } }: List) => length ? `${length} word${length === 1 ? "" : "s"}` : "No words";
 
     return (
         <Modal {...rootProps} size="md" title="Hide Words" actions={actions}>
             <section className={cl("section")}>
                 <h3 className={cl("label")}>Hide in</h3>
                 <div className={cl("choices")}>
-                    <button className={cl("choice", everywhere ? "" : "choice-on")} onClick={() => setEverywhere(false)}>
+                    <button className={cl("choice", everywhere ? "" : "choice-on")} onClick={() => setScope("here")}>
                         {place.image ? <img src={place.image} alt="" /> : <div className={cl("choice-blank")}><ChatIcon height={16} width={16} /></div>}
                         <div className={cl("choice-text")}>
                             <div className={cl("choice-name")}>{place.name}</div>
-                            <div className={cl("choice-detail")}>{words(draft.here.length)}</div>
+                            <div className={cl("choice-detail")}>{count(lists.here)}</div>
                         </div>
                     </button>
-                    <button className={cl("choice", everywhere ? "choice-on" : "")} onClick={() => setEverywhere(true)}>
+                    <button className={cl("choice", everywhere ? "choice-on" : "")} onClick={() => setScope("everywhere")}>
                         <div className={cl("choice-blank")}><ForumIcon height={16} width={16} /></div>
                         <div className={cl("choice-text")}>
                             <div className={cl("choice-name")}>Every chat</div>
-                            <div className={cl("choice-detail")}>{words(draft.everywhere.length)}</div>
+                            <div className={cl("choice-detail")}>{count(lists.everywhere)}</div>
                         </div>
                     </button>
                 </div>
@@ -218,10 +192,10 @@ function WordsModal({ rootProps, channelId }: { rootProps: RenderModalProps; cha
                     />
                     <button className={cl("chip", "add")} disabled={!cleanWord(text)} onClick={add}>Add</button>
                 </div>
-                {list.length > 0
+                {list.words.length > 0
                     ? (
                         <div className={cl("chips", "word-list")}>
-                            {list.map(word => <WordChip key={word} word={word} onRemove={() => drop(everywhere ? "everywhere" : "here", word)} />)}
+                            {list.words.map(word => <WordChip key={word} word={word} onRemove={() => change({ words: list.words.filter(one => one !== word) })} />)}
                         </div>
                     )
                     : <div className={cl("hint")}>Any message with one of these is hidden, in any case, even inside a longer word.</div>}
@@ -234,19 +208,19 @@ function WordsModal({ rootProps, channelId }: { rootProps: RenderModalProps; cha
                         className={cl("switch")}
                         title="Only between two dates"
                         description="Messages sent outside the dates stay visible"
-                        value={frame.between}
-                        onChange={(between: boolean) => setFrame({ between })}
+                        value={list.between}
+                        onChange={(between: boolean) => change({ between })}
                         hideBorder
                     />
-                    {everywhere && (draft.everywhere.length > 0 || draft.allowed) && (
+                    {everywhere && (list.words.length > 0 || allowed) && (
                         <>
                             <div className={cl("divider")} />
                             <FormSwitch
                                 className={cl("switch")}
                                 title="Show them in this chat"
                                 description={`${place.name} only hides its own words`}
-                                value={draft.allowed}
-                                onChange={(allowed: boolean) => setDraft({ ...draft, allowed })}
+                                value={allowed}
+                                onChange={setAllowed}
                                 hideBorder
                             />
                         </>
@@ -254,8 +228,8 @@ function WordsModal({ rootProps, channelId }: { rootProps: RenderModalProps; cha
                 </div>
             </section>
 
-            {frame.between && <When label="From" value={frame.from} onChange={from => setFrame({ from })} />}
-            {frame.between && <When label="To" value={frame.to} onChange={to => setFrame({ to })} />}
+            {list.between && <When label="From" value={list.from} onChange={from => change({ from })} />}
+            {list.between && <When label="To" value={list.to} onChange={to => change({ to })} />}
 
             <section className={cl("section", "section-last")}>
                 <div className={cl("footnote", "footnote-flush")}>

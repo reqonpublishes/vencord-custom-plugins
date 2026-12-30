@@ -1,6 +1,8 @@
 // A small Discord for the tests: the stores the Hide plugins work on, keeping and telling things
 // the way Discord's own do. None of Discord's code is in here or run.
 
+import { chatStores } from "./chats.mjs";
+
 /** Stores and the dispatcher, with everything that is ever dispatched kept in `said` */
 function flux() {
     const stores = [];
@@ -8,6 +10,7 @@ function flux() {
     const said = [];
     const changed = new Set();
     const queue = [];
+    const interceptors = [];
     let dispatching = false;
     let held = false;
     let paused = false;
@@ -47,6 +50,8 @@ function flux() {
 
     const dispatcher = {
         isDispatching: () => dispatching,
+        // Shown everything first, and there for good. One that says true and it was never said
+        addInterceptor: look => void interceptors.push(look),
         subscribe: (type, run) => void (subscriptions[type] ??= new Set()).add(run),
         unsubscribe: (type, run) => void subscriptions[type]?.delete(run),
         // One started inside another waits its turn, and what changed is told once, at the end
@@ -58,6 +63,7 @@ function flux() {
             try {
                 while (queue.length) {
                     const next = queue.shift();
+                    if (interceptors.some(look => look(next))) continue;
                     said.push(next);
                     for (const store of stores) if (store.on[next.type] && store.on[next.type].call(store, next) !== false) changed.add(store);
                     for (const run of [...subscriptions[next.type] ?? []]) run(next);
@@ -357,23 +363,27 @@ function serverStores(Store, servers) {
  * Discord with these DMs. Each is { id, with: userId } or { id, group: name, with: [userIds] },
  * and `last` says when the newest message in it was sent.
  *
- * `relationships` are your friends, requests and blocks, as { id, type, nickname, since, ... }, and
- * `servers` those you are in - see serverStores(). With `loading` it is not there yet: a plugin that
+ * `relationships` are your friends, requests and blocks, as { id, type, nickname, since, ... },
+ * `servers` those you are in - see serverStores(), and `chats` what was written in each, by its id -
+ * see chatStores(). With `loading` it is not there yet: a plugin that
  * waits for any of it gets it on `load()`. None of the stores is handed out by any of its code, as
  * some of Discord's are not, so they are only found on Discord's own list of them.
  */
-export function fakeDiscord({ dms = [], relationships = [], servers = [], me = "me", path = "/channels/@me", loading = false } = {}) {
+export function fakeDiscord({ dms = [], relationships = [], servers = [], chats = {}, me = "me", path = "/channels/@me", loading = false } = {}) {
     const { Store, Emitter, dispatcher, stores, said } = flux();
     const Flux = { Store, Emitter, connectStores() { } };
     const location = { pathname: path };
 
-    const record = ({ id, with: who, group, last = 0 }) => ({ id, type: group ? 3 : 1, name: group ?? "", recipients: [who].flat(), last });
+    const newest = id => chats[id]?.at(-1)?.id ?? null;
+    const record = ({ id, with: who, group, last = 0 }) =>
+        ({ id, type: group ? 3 : 1, name: group ?? "", recipients: [who].flat(), last, lastMessageId: newest(id), isPrivate: () => true });
 
     // What the server has: closing a DM takes it off, a message puts it back
     const server = new Map(dms.map(dm => [dm.id, record(dm)]));
 
     friendStores(Store);
     serverStores(Store, servers);
+    const written = chatStores({ Store, dispatcher, chats, me, toLoad: load => discord.toLoad(load), ask: (id, query) => discord.ask(id, query) });
     /** What Discord's server was asked to do about somebody */
     const sent = [];
     const ask = way => (...asked) => void sent.push([way, ...asked.filter(one => typeof one !== "function")]);
@@ -417,7 +427,7 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], me = "
         },
         MESSAGE_CREATE({ channelId, message }) {
             if (!this.private[channelId]) return false;
-            this.private[channelId].last = message.at;
+            Object.assign(this.private[channelId], { last: message.at, lastMessageId: message.id });
         }
     };
 
@@ -436,6 +446,7 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], me = "
     class Selected extends Store {
         now = undefined;
         call = undefined;
+        getChannelId() { return this.now; }
         getCurrentlySelectedChannelId() { return this.now; }
         getVoiceChannelId() { return this.call; }
     }
@@ -448,12 +459,15 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], me = "
     // ---- unread
     class Reads extends Store {
         counts = new Map();
+        last = new Map();
+        lastMessageId(id) { return this.last.get(id) ?? newest(id); }
         getMentionCount(id) { return this.counts.get(id) ?? 0; }
         getMentionChannelIds() { return [...this.counts].filter(([, n]) => n > 0).map(([id]) => id); }
     }
     const ReadStateStore = new Reads("ReadStateStore");
     ReadStateStore.on = {
         MESSAGE_CREATE({ channelId, message }) {
+            this.last.set(channelId, message.id);
             if (message.author.id === me || SelectedChannelStore.now === channelId || !isPrivate(ChannelStore.getChannel(channelId))) return false;
             this.counts.set(channelId, (this.counts.get(channelId) ?? 0) + 1);
         },
@@ -547,6 +561,10 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], me = "
 
     const discord = {
         stores: Object.fromEntries(stores.map(store => [store.name, store])),
+        chats: written,
+        /** What the server is asked for is what Discord asks, unless a plugin has something to say about it */
+        toLoad: load => load,
+        ask: (id, query) => query,
         said,
         sent,
         actions,
@@ -566,6 +584,7 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], me = "
             class Late extends Store { }
             Object.assign(Late.prototype, answers);
             const store = new Late(name);
+            discord.stores[name] ??= store;
             for (const run of moduleListeners) run();
             return store;
         },
@@ -620,7 +639,8 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], me = "
     draw();
 
     function waitFor(filter, found) {
-        const one = loading ? null : [dispatcher, discord.actions, Flux].find(one => filter.every(name => typeof one[name] === "function"));
+        const matches = one => typeof filter === "function" ? filter(one) : filter.every(name => typeof one[name] === "function");
+        const one = loading ? null : [dispatcher, discord.actions, Flux].find(matches);
         if (one) found(one);
         else waiting.push(() => waitFor(filter, found));
     }
@@ -630,6 +650,7 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], me = "
         "@webpack": {
             waitFor,
             moduleListeners,
+            findByPropsLazy: (...names) => names.every(name => name in written.loader) ? written.loader : {},
             // Only for those that begin while it is loading. The rest begin once it has connected
             ...loading && { onceReady }
         },
@@ -637,6 +658,7 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], me = "
             ...discord.stores,
             Flux,
             FluxDispatcher: dispatcher,
+            MessageCache: written.MessageCache,
             NavigationRouter: { transitionTo: go }
         }
     };

@@ -8,6 +8,7 @@ import { Logger } from "@utils/Logger";
 import { FluxDispatcher, UserStore } from "@webpack/common";
 
 import { guarded, noteFake } from "../_shared/guard";
+import { freeId, makes, tellMade } from "../_shared/made";
 import { placeIn } from "../_shared/placeIn";
 import { saved } from "../_shared/saved";
 import { idAt } from "../_shared/snowflake";
@@ -44,6 +45,8 @@ export const isLive = (channelId: string, messageId: string) =>
 
 export const isFake = (channelId: string, messageId: string) =>
     !!added.get(channelId)?.some(one => one.id === messageId);
+
+makes(isFake);
 
 /** Whether the plugin is on. The interceptor outlives a stop, so it has to ask */
 let running = false;
@@ -101,20 +104,17 @@ export const forgetSaved = disk.forget;
 // ---------------------------------------------------------------- adding and removing
 
 export function addCall(call: Omit<FakeCall, "id">): FakeCall {
-    const one: FakeCall = { ...call, id: idAt(call.startedAt) };
+    // Two started at the same second, or one and a fake message, would share an id otherwise
+    const one: FakeCall = { ...call, id: freeId(call.channelId, idAt(call.startedAt)) };
+
     const list = added.get(one.channelId) ?? [];
-
-    // Two started in the same second would share an id, and a channel cannot hold one twice.
-    while (list.some(held => held.id === one.id)) {
-        one.id = String(BigInt(one.id) + 1n);
-    }
-
     list.push(one);
     list.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
     added.set(one.channelId, list);
 
     save();
     show(one.channelId, [one]);
+    tellMade(one.channelId, one.id);
 
     return one;
 }
@@ -272,6 +272,9 @@ export function interceptor(action: any) {
 
         const mine = list.filter(one => {
             if (ids.has(one.id)) return false;
+            // More of a chat that is already open, going back or forward from what it has
+            if (action.isBefore && BigInt(one.id) >= BigInt(action.before)) return false;
+            if (action.isAfter && BigInt(one.id) <= BigInt(action.after)) return false;
             if (action.hasMoreBefore && oldest !== null && BigInt(one.id) < BigInt(oldest)) return false;
             if (action.hasMoreAfter && newest !== null && BigInt(one.id) > BigInt(newest)) return false;
             return true;

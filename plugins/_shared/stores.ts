@@ -19,45 +19,72 @@ import { FluxDispatcher } from "@webpack/common";
 let flux: any = null;
 waitFor(["connectStores", "Store"], (found: any) => void (flux = found));
 
-const known = new Map<string, any>();
-const waiting = new Map<string, ((store: any) => void)[]>();
+/** All of each name, as Discord uses a few names for more than one */
+const known = new Map<string, any[]>();
+
+interface Wanted {
+    name: string;
+    method?: string;
+    run(store: any): void;
+}
+const waiting = new Set<Wanted>();
 let looked = 0;
+
+const canAnswer = (store: any, method?: string) => !method || typeof store[method] === "function";
 
 /** Take in what was made since the last look, and hand it to whoever waits for it */
 function look() {
     for (const all: any[] = flux?.Store.getAll() ?? []; looked < all.length;) {
         const store = all[looked++];
         const name = store.getName();
-        if (known.has(name)) continue;
+        known.set(name, [...known.get(name) ?? [], store]);
 
-        known.set(name, store);
-        const others = waiting.get(name) ?? [];
-        waiting.delete(name);
-        for (const run of others) run(store);
+        for (const one of [...waiting]) {
+            if (one.name !== name || !canAnswer(store, one.method)) continue;
+            waiting.delete(one);
+            one.run(store);
+        }
     }
 
     if (!waiting.size) moduleListeners.delete(look);
 }
 
-/** One of Discord's stores. Null until it is made, and when Discord has none of that name */
-export function storeNamed(name: string): any {
-    if (!known.has(name)) look();
-    return known.get(name) ?? null;
+/**
+ * One of Discord's stores: the first of that name, or the first that can be asked `method`.
+ * Null until it is made, and when Discord has none like it.
+ */
+export function storeNamed(name: string, method?: string): any {
+    const find = () => known.get(name)?.find(store => canAnswer(store, method));
+    const store = find();
+    if (store) return store;
+
+    look();
+    return find() ?? null;
 }
 
-/** Do something with one of Discord's stores: now, or as soon as it is made */
-export function whenStore(name: string, run: (store: any) => void) {
-    const store = storeNamed(name);
-    if (store) return run(store);
+/** Do something with one of Discord's stores: now, or as soon as it is made. Hand back what this gives to stop waiting */
+export function whenStore(name: string, run: (store: any) => void, method?: string): () => void {
+    const one: Wanted = { name, method, run };
+    const store = storeNamed(name, method);
 
-    waiting.set(name, [...waiting.get(name) ?? [], run]);
-    // Called each time another piece of Discord's code has run
-    moduleListeners.add(look);
+    if (store) run(store);
+    else {
+        waiting.add(one);
+        // Called each time another piece of Discord's code has run
+        moduleListeners.add(look);
+    }
+
+    return () => void waiting.delete(one);
 }
 
 /** Whether Discord has started. It asks its stores for everything as it does */
 let started = false;
 void Promise.resolve(onceReady).then(() => void (started = true));
+
+export const hasStarted = () => started;
+
+/** Do something once Discord has started, and Vencord every one of its plugins */
+export const onceStarted = (run: () => void) => void Promise.resolve(onceReady).then(() => setTimeout(run, 0));
 
 /** Do several things and let Discord draw once at the end, rather than after each */
 export function batched(run: () => void) {
@@ -73,7 +100,8 @@ export function redraw(...stores: string[]) {
     // Nothing is drawn yet, and it asks for all of it once it is
     if (!started) return;
 
+    look();
     batched(() => {
-        for (const name of stores) storeNamed(name)?.emitChange?.();
+        for (const name of stores) for (const store of known.get(name) ?? []) store.emitChange?.();
     });
 }

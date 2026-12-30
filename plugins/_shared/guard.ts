@@ -5,7 +5,10 @@
  */
 
 import { Logger } from "@utils/Logger";
-import { MessageStore, RestAPI } from "@webpack/common";
+import { RestAPI } from "@webpack/common";
+
+import { loadedIn } from "./messages";
+import { compareIds } from "./snowflake";
 
 const logger = new Logger("FakeGuard");
 
@@ -24,25 +27,22 @@ const ids = new Map<string, () => void>();
 
 let installed = false;
 
-const isFake = (id: unknown): id is string => typeof id === "string" && ids.has(id);
-
-/** Longer is newer, then the digits decide: these are numbers too long for a plain number */
-const compare = (a: string, b: string) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+/** Whether this is the id of something made up, that has been on screen */
+export const isMadeUp = (id: unknown): id is string => typeof id === "string" && ids.has(id);
 
 /** The nearest real message to a made up one, among those loaded, on one side of it */
 function realBeside(channelId: string, id: string, side: "older" | "newer"): string | undefined {
-    const loaded: any[] = (MessageStore.getMessages(channelId) as any)?._array ?? [];
-    const real = loaded
+    const real = loadedIn(channelId)
         .map(message => String(message?.id))
-        .filter(one => /^\d+$/.test(one) && !isFake(one) && (side === "older" ? compare(one, id) < 0 : compare(one, id) > 0))
-        .sort(compare);
+        .filter(one => /^\d+$/.test(one) && !isMadeUp(one) && (side === "older" ? compareIds(one, id) < 0 : compareIds(one, id) > 0))
+        .sort(compareIds);
 
     return side === "older" ? real[real.length - 1] : real[0];
 }
 
 /** Whether a made up id is anywhere in what is being sent. What somebody typed is not looked at */
 function mentions(value: any, depth = 0): boolean {
-    if (isFake(value)) return true;
+    if (isMadeUp(value)) return true;
     if (!value || typeof value !== "object" || depth > 6) return false;
 
     return Array.isArray(value)
@@ -73,7 +73,7 @@ export function judge(method: Method, request: any): Verdict {
     // Marking a chat as read, or unread, names the newest message. Without the made up one
     // that would have been the real one before it, so that is the one named.
     const ack = /^(.*\/channels\/(\d+)\/messages\/)(\d+)(\/ack)$/.exec(path);
-    if (method === "post" && ack && isFake(ack[3])) {
+    if (method === "post" && ack && isMadeUp(ack[3])) {
         const real = realBeside(ack[2], ack[3], "older");
         // the token is handed back, as Discord keeps whichever it was last given
         return real ? { send: { ...opts, url: url.replace(path, ack[1] + real + ack[4]) } } : done({ token: opts.body?.token ?? null });
@@ -81,15 +81,15 @@ export function judge(method: Method, request: any): Verdict {
 
     if (method === "post" && path.endsWith("/read-states/ack-bulk") && Array.isArray(opts.body?.read_states)) {
         const all: any[] = opts.body.read_states;
-        if (!all.some(one => isFake(one?.message_id))) return { send: request };
+        if (!all.some(one => isMadeUp(one?.message_id))) return { send: request };
 
         const states = all
-            .map(one => isFake(one?.message_id) ? { ...one, message_id: realBeside(one.channel_id, one.message_id, "older") } : one)
+            .map(one => isMadeUp(one?.message_id) ? { ...one, message_id: realBeside(one.channel_id, one.message_id, "older") } : one)
             .filter(one => one.message_id !== undefined);
         return states.length ? { send: { ...opts, body: { ...opts.body, read_states: states } } } : done();
     }
 
-    if (url.split(/[/?&=]/).some(isFake)) {
+    if (url.split(/[/?&=]/).some(isMadeUp)) {
         const deleted = method === "del" && /\/channels\/\d+\/messages\/(\d+)$/.exec(path);
         if (deleted) ids.get(deleted[1])?.();
 
@@ -105,11 +105,11 @@ export function judge(method: Method, request: any): Verdict {
         const channelId = /\/channels\/(\d+)\/messages$/.exec(path)?.[1];
         const { before, after, around } = opts.query;
 
-        if (channelId && [before, after, around].some(isFake)) {
+        if (channelId && [before, after, around].some(isMadeUp)) {
             const query = { ...opts.query };
-            if (isFake(before)) query.before = realBeside(channelId, before, "newer");
-            if (isFake(after)) query.after = realBeside(channelId, after, "older");
-            if (isFake(around)) query.around = realBeside(channelId, around, "older") ?? realBeside(channelId, around, "newer");
+            if (isMadeUp(before)) query.before = realBeside(channelId, before, "newer");
+            if (isMadeUp(after)) query.after = realBeside(channelId, after, "older");
+            if (isMadeUp(around)) query.around = realBeside(channelId, around, "older") ?? realBeside(channelId, around, "newer");
             for (const key of ["before", "after", "around"]) if (query[key] === undefined) delete query[key];
 
             return { send: { ...opts, query } };

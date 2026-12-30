@@ -1,0 +1,53 @@
+// Reqord Settings in the real app: its switches, and Screen Share Protection
+import assert from "node:assert/strict";
+
+import { becomes, DM, live, PERSON, stays } from "./app.mjs";
+
+const HOME = "vencord_additional_settings_panel";
+const openPage = app => app.run(page => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings(page), HOME);
+/** Flip a plugin's switch on the page */
+const flip = (app, label) => app.click(`[aria-label="${label} settings"] input`);
+
+live("Reqord Settings", {
+    async "a plugin switched off there does nothing while Discord loads either"(open) {
+        const app = await open();
+        await app.choose(DM, "Hana", "Fake Options", "Fake Incoming Request");
+        await becomes(app.title, "(2) Discord | Friends");
+
+        await openPage(app);
+        await flip(app, "Fake Friends");
+        await app.key("Escape");
+        await becomes(app.title, "(1) Discord | Friends");
+
+        await app.load();
+        await stays(app.title, "(1) Discord | Friends");
+        assert.deepEqual((await app.seen()).filter(line => line.startsWith("(2)")), [], "not for a moment");
+
+        // and it is there as soon as it is switched on again, with no reload
+        await openPage(app);
+        await flip(app, "Fake Friends");
+        await app.key("Escape");
+        await becomes(app.title, "(2) Discord | Friends");
+    },
+
+    async "with Streamer Mode on, what is hidden is out of sight from the start"(open) {
+        const app = await open();
+        await app.choose(DM, "Hana", "Hide Options", "Hide DM");
+        await app.tab("All");
+        await app.choose(PERSON, "Dan", "Hide Options", "Hide Friend");
+        await openPage(app);
+        for (const label of ["Hide DMs", "Hide Friends"]) await flip(app, label);
+        await app.key("Escape");
+        await becomes(async () => (await app.dms()).includes("Hana"), true);
+        await app.share(true);
+        await becomes(async () => (await app.dms()).includes("Hana"), false);
+        await becomes(async () => (await app.friends()).includes("Dan"), false);
+        await app.wait(1500); // Discord takes a moment to save that it is on
+
+        await app.load();
+        await stays(async () => (await app.dms()).includes("Hana"), false);
+        assert.deepEqual((await app.seen()).filter(line => /Hana/.test(line)), [], "not for a moment");
+        await app.share(false);
+        await becomes(async () => (await app.dms()).includes("Hana"), true);
+    }
+});

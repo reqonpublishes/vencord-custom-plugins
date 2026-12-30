@@ -6,16 +6,15 @@
 
 import { Settings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
-import { findStoreLazy } from "@webpack";
 
+import { offList } from "../_shared/atLoad";
+import { lookAt } from "../_shared/events";
 import { askOfShare } from "../_shared/share";
+import { hasStarted, onceStarted, storeNamed, whenStore } from "../_shared/stores";
 import { force, isOn, isView, setOn, usable } from "./hub";
 import { lookingPlain, lookNormal, lookPlain } from "./plain";
 
 const logger = new Logger("PluginHub");
-
-const ApplicationStreamingStore: any = findStoreLazy("ApplicationStreamingStore");
-const StreamerModeStore: any = findStoreLazy("StreamerModeStore");
 
 /** The protection settings, read fresh each time */
 const opt = (): any => Settings.plugins.PluginHub ?? {};
@@ -55,17 +54,8 @@ export const raisedForShare = (): string[] => raised ?? [];
  * Streamer Mode, which Discord switches on by itself when it sees OBS or another recorder
  * running - so recording outside Discord is caught the same way Discord catches it.
  */
-function beingWatched(): boolean {
-    try {
-        if (ApplicationStreamingStore.getCurrentUserActiveStream?.()) return true;
-    } catch { /* not on this build: the other check still stands */ }
-
-    try {
-        if (opt().streamerMode !== false && StreamerModeStore.enabled) return true;
-    } catch { /* same */ }
-
-    return false;
-}
+const beingWatched = () => !!storeNamed("ApplicationStreamingStore")?.getCurrentUserActiveStream?.()
+    || (opt().streamerMode !== false && !!storeNamed("StreamerModeStore")?.enabled);
 
 /**
  * Hold every plugin on while the screen is shown, and let go when it stops.
@@ -94,11 +84,11 @@ export function check() {
         // you chose stays exactly as you left it.
         const skip: string[] = opt().shareSkip ?? [];
         skipped = [...skip];
-        raised = usable().filter(entry => isView(entry) && !isOn(entry.plugin) && !skip.includes(entry.plugin)).map(entry => entry.plugin);
+        raised = usable().filter(({ plugin }) => offList().includes(plugin) && !skip.includes(plugin)).filter(isView).map(entry => entry.plugin);
 
         askHideNew();
         spread(raised, true);
-        if (opt().sharePlain) setTimeout(() => isProtecting() && lookPlain(), 0);
+        if (opt().sharePlain) onceStarted(() => isProtecting() && lookPlain());
     } else {
         const mine = raised ?? [];
         raised = null;
@@ -107,10 +97,7 @@ export function check() {
 
         // Only the ones still meant to be off. Anything switched on by hand during the
         // share was a decision, and is left alone.
-        const off: string[] = opt().off ?? [];
-        const still = mine.filter(name => off.includes(name));
-
-        release(still);
+        release(mine.filter(name => offList().includes(name)));
     }
 
     mark();
@@ -156,6 +143,8 @@ const FIRST = ["HideDMs", "HideFriends", "HideServers", "FakeNotifications", "Hi
  * All at once is everything each of them does on starting, back to back, with nothing able
  * to draw until the last has finished. One at a time is the same work and the window stays
  * alive through it. A share takes far longer than this to reach anybody's screen.
+ *
+ * Not while Discord is still loading: nothing is on screen yet, and the first of it has to be right.
  */
 function spread(names: string[], on: boolean) {
     const mine = ++turn;
@@ -176,10 +165,12 @@ function spread(names: string[], on: boolean) {
             logger.error("Screen share protection could not switch " + name, e);
         }
 
-        setTimeout(next, 0);
+        if (hasStarted()) setTimeout(next, 0);
+        else next();
     };
 
-    setTimeout(next, 0);
+    if (hasStarted()) setTimeout(next, 0);
+    else next();
 }
 
 /** Ask the hide plugins to keep what turns up out of sight until the share is over, or not to */
@@ -240,15 +231,19 @@ function mark() {
     askOfShare({ hideButtons: isProtecting() && opt().shareHideMenus !== false });
 }
 
+/** What says that somebody else can see this screen */
+const WATCHED = ["ApplicationStreamingStore", "StreamerModeStore"];
+
+let stops: (() => void)[] = [];
+
 export function startProtection() {
     watching = true;
 
-    try {
-        ApplicationStreamingStore.addChangeListener(check);
-        StreamerModeStore.addChangeListener(check);
-    } catch (e) {
-        logger.error("Could not watch for screen sharing", e);
-    }
+    stops = [
+        ...WATCHED.map(name => whenStore(name, store => store.addChangeListener(check))),
+        // Streamer Mode can be on from the last time. Looked at right before Discord draws anything
+        lookAt(action => void (action.type === "CONNECTION_OPEN" && check()))
+    ];
 
     check();
 }
@@ -256,10 +251,9 @@ export function startProtection() {
 export function stopProtection() {
     watching = false;
 
-    try {
-        ApplicationStreamingStore.removeChangeListener(check);
-        StreamerModeStore.removeChangeListener(check);
-    } catch { /* never attached */ }
+    for (const stop of stops) stop();
+    stops = [];
+    for (const name of WATCHED) storeNamed(name)?.removeChangeListener(check);
 
     // Whatever a share's start has still to switch on is called off, so nothing is started
     // after this plugin has gone.
@@ -274,8 +268,7 @@ export function stopProtection() {
 
         askHideNew();
 
-        const off: string[] = opt().off ?? [];
-        release(mine.filter(name => off.includes(name)), true);
+        release(mine.filter(name => offList().includes(name)), true);
     }
 
     mark();

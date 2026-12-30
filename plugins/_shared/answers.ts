@@ -108,13 +108,13 @@ function hold(on: any, method: string): Held | null {
 
 /** What a store answers with nothing on it changed */
 export function truly(store: string, method: string, ...asked: any[]): any {
-    const on = storeNamed(store);
+    const on = storeNamed(store, method);
     const here = on && held.get(on);
-    if (!here) return on?.[method]?.(...asked);
+    if (!here) return on?.[method](...asked);
 
     here.honest++;
     try {
-        return on[method]?.(...asked);
+        return on[method](...asked);
     } finally {
         here.honest--;
     }
@@ -122,7 +122,7 @@ export function truly(store: string, method: string, ...asked: any[]): any {
 
 /** What a store works out itself, from everything else on it as that is changed */
 export function reworked(store: string, method: string, ...asked: any[]): any {
-    const on = storeNamed(store);
+    const on = storeNamed(store, method);
     return (held.get(on)?.all.get(method)?.real ?? on[method]).apply(on, asked);
 }
 
@@ -166,15 +166,15 @@ export function answersFor(plugin: string) {
 
     let taken: (() => void)[] = [];
     let made: One[] = [];
-    let missing: string[] = [];
-
-    /** Goes up when everything is given back, so a store that turns up after that is left alone */
-    let round = 0;
+    /** Whether something to change was not there on what there was to hold */
+    let missing = false;
+    /** The answers of Discord's stores that are to be changed, by store and method */
+    let wanted: [store: string, method: string][] = [];
 
     /** Change an answer of anything there is to hold: a store, or another plugin */
     function changeOn(on: any, method: string, run: Change) {
         const entry = hold(on, method);
-        if (!entry) return void missing.push(method);
+        if (!entry) return void (missing = true);
 
         const one: One = { run, logger, failed: false };
         entry.changes.push(one);
@@ -187,22 +187,25 @@ export function answersFor(plugin: string) {
     }
 
     /** Do something with one of Discord's stores: now, or as soon as Discord makes it */
-    function when(store: string, run: (on: any) => void) {
-        const mine = round;
-        whenStore(store, on => void (mine === round && run(on)));
-    }
+    const when = (store: string, run: (on: any) => void, method?: string) => void taken.push(whenStore(store, run, method));
 
     /** Change an answer of one of Discord's stores */
-    const change = (store: string, method: string, run: Change) => when(store, on => changeOn(on, method, run));
+    function change(store: string, method: string, run: Change) {
+        wanted.push([store, method]);
+        when(store, on => changeOn(on, method, run), method);
+    }
 
-    /** Everything back to the real answers */
+    /** Everything back to the real answers. A store that turns up after this is left alone */
     function giveBack() {
-        round++;
         for (const undo of taken) undo();
         taken = [];
         made = [];
-        missing = [];
+        missing = false;
+        wanted = [];
     }
+
+    /** Whether Discord has a store of that name, but none that can be asked this */
+    const isLost = ([store, method]: [string, string]) => !!storeNamed(store) && !storeNamed(store, method);
 
     return {
         when,
@@ -210,7 +213,7 @@ export function answersFor(plugin: string) {
         changeOn,
         giveBack,
         /** What is wrong, for Reqord Settings. Empty when nothing is */
-        problem: () => missing.length || made.some(one => one.failed)
+        problem: () => missing || made.some(one => one.failed) || wanted.some(isLost)
             ? "Discord changed something this needs. Parts of it may not work until it is updated."
             : ""
     };

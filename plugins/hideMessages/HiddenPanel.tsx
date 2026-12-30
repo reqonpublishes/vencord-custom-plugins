@@ -4,69 +4,20 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { closeAllModals } from "@utils/modal";
 import { useForceUpdater } from "@utils/react";
-import { ChannelStore, NavigationRouter, React, UserStore } from "@webpack/common";
+import { React, UserStore } from "@webpack/common";
+import type { ReactNode } from "react";
 
-import { ListOrLink } from "../_shared/chats";
-import { ChatIcon, ChevronDownIcon, EyeIcon, EyeOffIcon, StrikeIcon } from "../_shared/icons";
+import { ListOrLink, openChat } from "../_shared/chats";
+import { ChatIcon, ChevronDownIcon, EyeIcon, EyeOffIcon, IconComponent, StrikeIcon } from "../_shared/icons";
 import { placeOf } from "../_shared/places";
-import { timeOf } from "../_shared/snowflake";
+import { compareIds, timeOf } from "../_shared/snowflake";
 import { Empty, IconButton, Panel, RoundButton, Row, Rows } from "../_shared/ui";
 import { remember } from "../_shared/undo";
-import { clearAll, countHidden, detailsFor, everywhereSpans, everywhereWords, isOffSearch, perChat, previewOf, restoreChat, setOffSearch, setWords, showChannel, showMessage, showRange, showWhole, snapshotChat, Span, wordsOf } from "./store";
+import { Chat, chatIds, countHidden, everywhere, hiddenIn, onHides, previewOf, setEverywhere, setOffSearch, setWords, showAll, showChat, showMessage, showRange, showWhole } from "./hidden";
 import { cl } from "./styles";
+import { Rule } from "./words";
 import { WordChip } from "./WordsModal";
-
-/** Change one chat's hides so that Ctrl+Z puts it back */
-function undoable(channelId: string, label: string, run: () => void) {
-    const before = snapshotChat(channelId);
-    run();
-    remember(label, () => restoreChat(channelId, before));
-}
-
-/** Unhide everything, so that Ctrl+Z hides it all again */
-function unhideAll() {
-    const before = perChat().map(({ channelId }) => [channelId, snapshotChat(channelId)] as const);
-    const everywhere = everywhereWords();
-    const spans = everywhereSpans();
-    clearAll();
-    remember("Unhide All", () => {
-        before.forEach(([channelId, snap]) => restoreChat(channelId, snap));
-        if (everywhere.length) setEverywhere(everywhere, spans);
-    });
-}
-
-/** Change the words hidden in every chat, leaving each chat's own words as they are */
-function setEverywhere(words: string[], spans?: Record<string, Span>) {
-    setWords(null, { here: [], allowed: false, everywhere: words, spans: spans && Object.fromEntries(Object.entries(spans).map(([word, span]) => ["all|" + word, span])) });
-}
-
-/** Take one word off a list, so that Ctrl+Z puts it back */
-function unhideWord(channelId: string | null, word: string) {
-    if (channelId === null) {
-        const before = everywhereWords();
-        const spans = everywhereSpans();
-        setEverywhere(before.filter(one => one !== word));
-        remember("Unhide Word", () => setEverywhere(before, spans));
-        return;
-    }
-
-    const before = wordsOf(channelId);
-    setWords(channelId, { ...before, here: before.here.filter(one => one !== word) });
-    remember("Unhide Word", () => setWords(channelId, { ...wordsOf(channelId), here: before.here }));
-}
-
-/** Words on a list, each one taken off by clicking it */
-function WordList({ channelId, words, spans, onChange }: { channelId: string | null; words: string[]; spans: Record<string, Span>; onChange(): void; }) {
-    return (
-        <div className={cl("words")}>
-            {words.map(word => (
-                <WordChip key={word} word={word} span={spans[word]} onRemove={() => { unhideWord(channelId, word); onChange(); }} />
-            ))}
-        </div>
-    );
-}
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -80,13 +31,18 @@ function sentAt(id: string): string {
     }
 }
 
-function openChat(channelId: string) {
-    const channel = ChannelStore.getChannel(channelId);
-    closeAllModals();
-    NavigationRouter.transitionTo(`/channels/${channel?.guild_id ?? "@me"}/${channelId}`);
+/** The words on a list, each taken off by clicking it */
+function WordList({ rules, set }: { rules: Rule[]; set(rules: Rule[]): () => void; }) {
+    return (
+        <div className={cl("words")}>
+            {rules.map(({ word, span }) => (
+                <WordChip key={word} word={word} span={span} onRemove={() => remember("Unhide Word", set(rules.filter(one => one.word !== word)))} />
+            ))}
+        </div>
+    );
 }
 
-/** One hidden thing inside a conversation: a message, a stretch, or everything before a moment */
+/** One hidden thing in a chat: a message, a range, or everything before a moment */
 function Item({ image, name, time, text, unhide }: { image?: string | null; name: string; time?: string; text?: string; unhide(): void; }) {
     return (
         <div className={cl("item")}>
@@ -103,47 +59,90 @@ function Item({ image, name, time, text, unhide }: { image?: string | null; name
     );
 }
 
-/** What is hidden in one conversation, listed out */
-function Inside({ channelId, onChange }: { channelId: string; onChange(): void; }) {
-    const { messages, ranges, since } = detailsFor(channelId);
-    const { here, allowed, spans } = wordsOf(channelId);
-    const hereSpans = Object.fromEntries(Object.entries(spans ?? {}).filter(([key]) => key.startsWith("here|")).map(([key, span]) => [key.slice(5), span]));
-    const run = (action: () => void) => () => {
-        action();
-        onChange();
-    };
+function HiddenMessage({ channelId, id }: { channelId: string; id: string; }) {
+    const preview = previewOf(channelId, id);
+    const author: any = preview?.a ? UserStore.getUser(preview.a) : null;
+
+    return (
+        <Item
+            image={author?.getAvatarURL?.(undefined, 40)}
+            name={preview?.n || "Message"}
+            time={sentAt(id)}
+            text={preview ? preview.t || "No text" : "Not loaded - open the chat to load it"}
+            unhide={() => remember("Unhide Message", showMessage(channelId, id))}
+        />
+    );
+}
+
+/** Everything hidden in one chat, with a way back for each */
+function Inside({ channelId, chat }: { channelId: string; chat: Chat; }) {
+    const { messages, ranges, upTo, words, allowed, offSearch } = chat;
 
     return (
         <div className={cl("inside")}>
-            {here.length > 0 && <WordList channelId={channelId} words={here} spans={hereSpans} onChange={onChange} />}
+            {words.length > 0 && <WordList rules={words} set={here => setWords(channelId, { here })} />}
             {allowed && (
-                <Item name="Words for every chat" text="Shown here" unhide={run(() => undoable(channelId, "Hide Words", () => setWords(channelId, { ...wordsOf(channelId), allowed: false })))} />
+                <Item name="Words for every chat" text="Shown here" unhide={() => remember("Hide Words", setWords(channelId, { allowed: false }))} />
             )}
-            {isOffSearch(channelId) && (
-                <Item name="Out of search" text="Its messages still show in the chat" unhide={run(() => undoable(channelId, "Show In Search", () => setOffSearch(channelId, false)))} />
+            {offSearch && (
+                <Item name="Out of search" text="Its messages still show in the chat" unhide={() => remember("Show In Search", setOffSearch(channelId, false))} />
             )}
-            {since && (
-                <Item name="Everything before" time={sentAt(since)} text="New messages still show" unhide={run(() => undoable(channelId, "Unhide Messages", () => showWhole(channelId)))} />
+            {upTo && (
+                <Item name="Everything before" time={sentAt(upTo)} text="New messages still show" unhide={() => remember("Unhide Messages", showWhole(channelId))} />
             )}
-            {ranges.map(([from, to]) => (
-                <Item key={from + to} name="Messages" time={`${sentAt(from)} – ${sentAt(to)}`} unhide={run(() => undoable(channelId, "Unhide Messages", () => showRange(channelId, from, to)))} />
+            {ranges.map(range => (
+                <Item key={range.join()} name="Messages" time={range.map(sentAt).join(" – ")} unhide={() => remember("Unhide Messages", showRange(channelId, range))} />
             ))}
-            {messages.map(id => {
-                const preview = previewOf(channelId, id);
-                const author: any = preview?.a ? UserStore.getUser(preview.a) : null;
-
-                return (
-                    <Item
-                        key={id}
-                        image={author?.getAvatarURL?.(undefined, 40)}
-                        name={preview?.n || "Message"}
-                        time={sentAt(id)}
-                        text={preview ? preview.t || "No text" : "Not loaded - open the chat to load it"}
-                        unhide={run(() => undoable(channelId, "Unhide Message", () => showMessage(channelId, id)))}
-                    />
-                );
-            })}
+            {[...messages].sort(compareIds).map(id => <HiddenMessage key={id} channelId={channelId} id={id} />)}
         </div>
+    );
+}
+
+/** What is hidden in a chat, in a few words */
+function summaryOf({ messages, ranges, upTo, words, offSearch }: Chat) {
+    const all = [
+        upTo && "Everything before a date",
+        messages.length && plural(messages.length, "message"),
+        ranges.length && plural(ranges.length, "range"),
+        words.length && plural(words.length, "word"),
+        offSearch && "out of search"
+    ];
+
+    return all.filter(Boolean).join(", ").replace(/^./, first => first.toUpperCase());
+}
+
+/** A row that opens to what is in it */
+function Fold({ image, icon, name, detail, children, inside }: {
+    image?: string | null;
+    icon: IconComponent;
+    name: string;
+    detail: string;
+    /** Its buttons */
+    children: ReactNode;
+    inside(): ReactNode;
+}) {
+    const [open, setOpen] = React.useState(false);
+
+    return (
+        <div className={cl("chat", open ? "chat-open" : "")}>
+            <Row image={image} icon={icon} name={name} detail={detail} title={open ? "Close" : "Show what is hidden"} onClick={() => setOpen(!open)}>
+                {children}
+                <ChevronDownIcon className={cl("chevron")} height={18} width={18} />
+            </Row>
+            {open && inside()}
+        </div>
+    );
+}
+
+function HiddenChat({ channelId }: { channelId: string; }) {
+    const chat = hiddenIn(channelId);
+    const { image, name, detail } = placeOf(channelId);
+
+    return (
+        <Fold image={image} icon={EyeOffIcon} name={name} detail={[summaryOf(chat), detail].filter(Boolean).join(" · ")} inside={() => <Inside channelId={channelId} chat={chat} />}>
+            <RoundButton icon={ChatIcon} label="Open Chat" onClick={() => openChat(channelId)} />
+            <RoundButton icon={EyeIcon} label="Unhide All Here" onClick={() => remember("Unhide Messages", showChat(channelId))} />
+        </Fold>
     );
 }
 
@@ -156,70 +155,32 @@ export function HiddenSetting() {
     );
 }
 
-/**
- * Every conversation with something hidden in it.
- *
- * Each opens to what is hidden inside - who sent it, when, and what it said - with a way back
- * for each one, and for the whole conversation at once.
- */
+/** Every chat with something hidden in it, each opening to what that is */
 export function HiddenPanel() {
     const update = useForceUpdater();
-    const [open, setOpen] = React.useState<string | null>(null);
-    const places = perChat();
-    const everywhere = everywhereWords();
-    const count = places.length + (everywhere.length ? 1 : 0);
+    React.useEffect(() => onHides(update), []);
+
+    const chats = chatIds();
+    const words = everywhere();
+    const count = chats.length + (words.length ? 1 : 0);
 
     return (
         <Panel
             title="Hidden messages"
             count={count}
-            actions={count ? (
-                <IconButton icon={EyeIcon} variant="secondary" onClick={() => { unhideAll(); update(); }}>Unhide All</IconButton>
-            ) : undefined}
+            actions={count ? <IconButton icon={EyeIcon} variant="secondary" onClick={() => remember("Unhide All", showAll())}>Unhide All</IconButton> : undefined}
         >
-            {!count ? (
-                <Empty icon={EyeOffIcon} title="Nothing hidden" text="Right-click a message and choose Hide Message, or a conversation to hide all of it." />
-            ) : (
+            {!count && <Empty icon={EyeOffIcon} title="Nothing hidden" text="Right-click a message and choose Hide Message, or a conversation to hide all of it." />}
+            {!!count && (
                 <Rows>
                     {[
-                        ...everywhere.length ? [
-                            <div key="everywhere" className={cl("chat", open === "everywhere" ? "chat-open" : "")}>
-                                <Row
-                                    icon={StrikeIcon}
-                                    name="Every chat"
-                                    detail={plural(everywhere.length, "word")}
-                                    title={open === "everywhere" ? "Close" : "Show the words"}
-                                    onClick={() => setOpen(open === "everywhere" ? null : "everywhere")}
-                                >
-                                    <RoundButton icon={EyeIcon} label="Unhide All Words" onClick={() => { const before = everywhere, spans = everywhereSpans(); setEverywhere([]); remember("Unhide Words", () => setEverywhere(before, spans)); update(); }} />
-                                    <ChevronDownIcon className={cl("chevron")} height={18} width={18} />
-                                </Row>
-                                {open === "everywhere" && <div className={cl("inside")}><WordList channelId={null} words={everywhere} spans={everywhereSpans()} onChange={update} /></div>}
-                            </div>
-                        ] : [],
-                        ...places.map(({ channelId, messages, ranges, whole, words, search }) => {
-                        const place = placeOf(channelId);
-                        const what = [whole && "Everything before a date", messages && plural(messages, "message"), ranges && plural(ranges, "stretch"), words && plural(words, "word"), search && "out of search"].filter(Boolean).join(", ").replace(/^./, c => c.toUpperCase());
-                        const isOpen = open === channelId;
-
-                        return (
-                            <div key={channelId} className={cl("chat", isOpen ? "chat-open" : "")}>
-                                <Row
-                                    image={place.image}
-                                    icon={EyeOffIcon}
-                                    name={place.name}
-                                    detail={[what, place.detail].filter(Boolean).join(" · ")}
-                                    title={isOpen ? "Close" : "Show what is hidden"}
-                                    onClick={() => setOpen(isOpen ? null : channelId)}
-                                >
-                                    <RoundButton icon={ChatIcon} label="Open Chat" onClick={() => openChat(channelId)} />
-                                    <RoundButton icon={EyeIcon} label="Unhide All Here" onClick={() => { undoable(channelId, "Unhide Messages", () => showChannel(channelId)); update(); }} />
-                                    <ChevronDownIcon className={cl("chevron")} height={18} width={18} />
-                                </Row>
-                                {isOpen && <Inside channelId={channelId} onChange={update} />}
-                            </div>
-                        );
-                    })]}
+                        !!words.length && (
+                            <Fold key="words" icon={StrikeIcon} name="Every chat" detail={plural(words.length, "word")} inside={() => <div className={cl("inside")}><WordList rules={words} set={setEverywhere} /></div>}>
+                                <RoundButton icon={EyeIcon} label="Unhide All Words" onClick={() => remember("Unhide Words", setEverywhere([]))} />
+                            </Fold>
+                        ),
+                        ...chats.map(channelId => <HiddenChat key={channelId} channelId={channelId} />)
+                    ]}
                 </Rows>
             )}
         </Panel>

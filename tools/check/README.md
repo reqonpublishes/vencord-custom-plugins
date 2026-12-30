@@ -13,7 +13,7 @@ node tools/check/patches.mjs "$env:TEMP\discord-scripts"
 | Check | What it catches |
 | --- | --- |
 | `plugins.test.mjs` | Saved data being lost, and a sync erasing things. |
-| `dms.test.mjs`, `servers.test.mjs`, `friends.test.mjs` | Something hidden showing up, something not hidden going missing, Show Hidden not showing everything, and the buttons on fake friends reaching Discord. |
+| `dms.test.mjs`, `servers.test.mjs`, `friends.test.mjs`, `messages.test.mjs` | Something hidden showing up, something not hidden going missing, Show Hidden not showing everything, and the buttons on fake friends reaching Discord. |
 | `shared.test.mjs` | The parts every plugin uses: changing what Discord is told and giving it back. |
 | `patches.mjs` | A patch that no longer fits Discord, and a Discord change that would get round what keeps fakes from reaching it. Also anything the plugins ask of Discord that is no longer there. |
 | `live/` | What the others cannot see: whether it is right on screen, in the real app. Not run by GitHub. |
@@ -42,5 +42,5 @@ $env:DISCORD_SCRIPTS = "$env:TEMP\discord-scripts"
 node --test --test-concurrency=1 (Get-ChildItem tools\check\live\*.test.mjs).FullName
 ```
 
-This takes about two and a half minutes. When a test fails, a picture of the screen is kept in
+This takes about three minutes. When a test fails, a picture of the screen is kept in
 `%TEMP%\vencord-live-tests`.

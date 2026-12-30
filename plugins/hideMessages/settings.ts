@@ -8,8 +8,8 @@ import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
 import { hoverChoice, menuChips } from "../_shared/ui";
+import { keep } from "./hidden";
 import { HiddenSetting } from "./HiddenPanel";
-import { forgetSaved, keepSaved } from "./store";
 
 export const settings = definePluginSettings({
     // When the Hide button shows above a message. Drawn by the choice below, and only used
@@ -71,8 +71,7 @@ export const settings = definePluginSettings({
         displayName: "Keep after restart",
         description: "Hidden messages stay hidden after a restart.",
         default: true,
-        // switching it off should not leave the old list sitting on disk
-        onChange: (value: boolean) => value ? keepSaved() : forgetSaved()
+        onChange: (value: boolean) => keep(value)
     },
     clearAll: {
         type: OptionType.COMPONENT,

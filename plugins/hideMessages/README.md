@@ -1,74 +1,70 @@
 # Hide Messages
 
-Hide messages, or a whole chat's history, from your own Discord.
+Hide messages, or a whole chat, for you only.
 
 > [!NOTE]
-> Nothing is deleted. The messages stay in the channel, the other person still sees
-> everything, and bringing them back is instant because they were never actually removed.
+> Nothing is deleted. The other person still sees everything, and every message is back as soon as
+> you unhide it.
 
 ## Using it
 
-**One message** — hover it and click the eye button, or right-click it → **Hide Message**.
+| To do this | Do this |
+| --- | --- |
+| Hide a message | Right-click it and choose **Hide Message**, or hold <kbd>Ctrl</kbd> over it and click the eye |
+| Hide a range | Right-click the first message and choose **Hide From Here...**, then the last one and choose **Hide Up To Here** |
+| Hide a whole chat | Right-click the DM, channel or person and choose **Hide Messages**. New messages still show |
+| Hide words | Right-click a chat or a message and choose **Hide Words...** |
+| Leave a chat out of search | Right-click it and choose **Hide From Search** |
+| See them for a moment | Right-click your own account in the bottom left and choose **Show Hidden** |
+| Bring one back | While they show, right-click it and choose **Unhide Message** |
+| Bring a chat back | Right-click it and choose **Unhide Messages** |
 
-**A range** — right-click the first message → **Hide From Here...**, then right-click the
-last one → **Hide Up To Here**.
+The entries are under **Hide Options**. Everything hidden is also on a list in **Reqord Settings**,
+on the **Messages** page, with **Unhide** next to each.
 
-> [!TIP]
-> A range is remembered by its two ends, not by a list of messages. It keeps hiding
-> everything in between, including messages that hadn't even loaded yet when you set it.
+A hidden message is also gone from search, pins, the inbox and saved messages. A reply to it says the
+original message was deleted.
 
-**A whole chat** — right-click a DM, channel, person, or their profile → **Hide Messages**.
-The history goes blank, but the conversation carries on as normal.
+## Hiding words
 
-> [!TIP]
-> This hides everything sent *up to that moment*, and nothing after it. Anything that
-> arrives later shows up as usual, whether you were online when it was sent or not — so a
-> chat you hid last week isn't still swallowing messages today. Hide it again whenever you
-> want to clear it back down.
+- A word counts anywhere and in any case: "baby" also hides "Baby" and "babyyy".
+- **Every chat** hides the words everywhere. **Show them in this chat** leaves one chat out.
+- **Only between two dates** hides only messages sent in between.
+- A new message with a hidden word does not notify you.
+- Edited to have no hidden word in it, a message shows again.
 
-**Words** — right-click a DM, channel or message → **Hide Options** → **Hide Words...**, pick
-this chat or **Every chat** under **Hide in**, then add words. Any message with it is hidden: ones
-already there, new ones (no ping, no unread), and ones edited to include it. Editing it back
-out brings the message back.
+## Search
 
-Turn on **Only between two dates** under **When** to hide that list's words only in messages
-sent inside the dates. Each list - this chat's, every chat's - has its own dates.
+**Not In**, in search's **Filters** window, leaves DMs out of one search. It is there when you
+search all your DMs. To do that, search something, click the cog above the results and choose
+**Search all DMs**.
 
-> [!TIP]
-> A word matches anywhere and in any case, the same as on the phone: "baby" also hides
-> "Baby" and "babyyy". Words sync with the phone through Cloud Sync.
-
-**Not In** — search's **Filters** window has a **Not In** field under **In**. Pick DMs there
-and Apply Filters: the search leaves them out. Search "miss", put the chats you're not after
-in Not In, and what's left is what you're looking for. It lasts until you clear it or clear
-the search. Like In, it only shows when search looks through all your DMs: if your search box
-says "Search" and a person's name, search something, press the cog at the top of the results
-and pick **Search all DMs**.
-
-**Leave a chat out of every search** — right-click a DM, channel, person or a search result →
-**Hide Options** → **Hide From Search**. Its results stop showing in every search until you
-take it back with **Show In Search**; the chat itself stays as it is.
-
-**Search** leaves hidden results out, so a page can come up short. **Fill search pages** in the
-settings tops each page up from the results after it, with a count that adds up.
+Hidden results are left out, so a page can be short. **Fill search pages** in the plugin's settings
+fills it up.
 
 > [!IMPORTANT]
-> Filling pages sends Discord extra searches, sometimes dozens for one page. Nothing about what
-> you hide is in them, but they are more than its app would send, so it is off unless you turn
-> it on.
-
-**Undoing it** — the same menu now says **Unhide Messages**. There's also an **Unhide All**
-button in the plugin's settings.
-
-> [!TIP]
-> When the buttons show - always, while you hold **Ctrl**, or never - is up to you, on
-> **Reqord Settings** (Menu buttons and Hover buttons).
+> Filling pages sends Discord extra searches, sometimes dozens for one page. They say nothing about
+> what you hide. It is off unless you turn it on.
 
 ## Settings
 
-| Setting | Default | What it does |
-| --- | --- | --- |
-| Hover button on messages | Holding Ctrl | When the button above a message shows - only without Reqord Settings, which decides for every plugin |
-| Right-click menu entries | On | Which menus get an entry — message, channel, user, profile |
-| Keep after restart | On | Keeps your hides between restarts |
-| Unhide All | — | Unhides everything, everywhere |
+| Setting | What it does |
+| --- | --- |
+| **Hover button** | When the button above a message shows. Only here without **Reqord Settings** |
+| **Show in menus** | Which right-click menus have the entries |
+| **Fill search pages** | Off: pages with hidden results are short |
+| **Keep after restart** | Off: hidden messages come back the next time Discord starts |
+| **Hidden** | Everything hidden, with **Unhide** |
+
+## How it works
+
+Discord keeps every message exactly as it is. The plugin only changes what Discord's own chat is told
+when it asks which messages to show, so nothing is sent, nothing is deleted, and switching the plugin
+off shows everything again.
+
+A range is kept as its first and last message, so it also hides what was not loaded yet. Scrolling
+back skips a long hidden range instead of loading all of it.
+
+## Syncing
+
+Install **[Sync](../cloudSync)** and what you hide here can follow you to your phone, and back.

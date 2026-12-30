@@ -12,9 +12,10 @@ import { localStorage } from "@utils/localStorage";
 import { formatDuration } from "@utils/text";
 import definePlugin, { OptionType } from "@utils/types";
 import { findStoreLazy } from "@webpack";
-import { ChannelStore, FluxDispatcher, MessageStore, React, SelectedChannelStore, useStateFromStores } from "@webpack/common";
+import { ChannelStore, FluxDispatcher, React, SelectedChannelStore, useStateFromStores } from "@webpack/common";
 
 import { TimerIcon } from "../_shared/icons";
+import { loadedIn } from "../_shared/messages";
 import { timeOf } from "../_shared/snowflake";
 import { About, choiceChips } from "../_shared/ui";
 import panelFix from "./panelFix.css?managed";
@@ -76,8 +77,7 @@ function callStartedAt(channelId: string): number | null {
         if (messageId) return timeOf(messageId);
 
         // the "started a call" message, when the chat is loaded and the call has not ended
-        const loaded: any[] = (MessageStore.getMessages(channelId) as any)?._array ?? [];
-        const ongoing = loaded.findLast(message => message.type === 3 && message.call && !message.call.endedTimestamp && !message.call.ended_timestamp);
+        const ongoing = loadedIn(channelId).findLast(message => message.type === 3 && message.call && !message.call.endedTimestamp && !message.call.ended_timestamp);
         if (ongoing) return timeOf(ongoing.id);
 
         const last = asked.get(channelId);

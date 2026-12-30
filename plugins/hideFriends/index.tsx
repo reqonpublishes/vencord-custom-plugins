@@ -6,10 +6,11 @@
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
-import definePlugin, { StartAt } from "@utils/types";
+import definePlugin from "@utils/types";
 import { User } from "@vencord/discord-types";
 import { Menu, UserStore } from "@webpack/common";
 
+import { early } from "../_shared/atLoad";
 import { FRIEND, INCOMING, realType } from "../_shared/friends/people";
 import { searchPatch } from "../_shared/friends/search";
 import { EyeIcon, IconComponent, PersonOffIcon, PersonRemoveIcon } from "../_shared/icons";
@@ -60,7 +61,7 @@ export default definePlugin({
     enabledByDefault: true,
 
     // Before Discord connects, so nobody hidden is ever on screen for a moment first
-    startAt: StartAt.Init,
+    get startAt() { return early("HideFriends"); },
 
     settings,
 

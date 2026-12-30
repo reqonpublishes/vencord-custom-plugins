@@ -7,15 +7,16 @@
 import { definePluginSettings } from "@api/Settings";
 import SettingsPlugin from "@plugins/_core/settings";
 import { closeAllModals } from "@utils/modal";
-import definePlugin, { OptionType } from "@utils/types";
+import definePlugin, { OptionType, StartAt } from "@utils/types";
 import { SettingsRouter } from "@webpack/common";
 
 import { choices, When } from "../_shared/choices";
 import { ChatIcon, GearIcon, SyncIcon, TuneIcon, WrenchIcon } from "../_shared/icons";
+import { onceStarted } from "../_shared/stores";
 import { About, IconButton } from "../_shared/ui";
 import { applyOffList, FAKES, installed } from "./hub";
 import { lists, openOn, Pages } from "./HubPage";
-import { isProtecting, onProtectionChange, pageHidden, refresh, startProtection, stopProtection } from "./protect";
+import { isProtecting, onProtectionChange, pageHidden, raisedForShare, refresh, startProtection, stopProtection } from "./protect";
 import { ACCOUNT_MENU, endShowing, quickToggles } from "./quick";
 
 const KEY = "vencord_additional_settings";
@@ -213,14 +214,15 @@ function unlist() {
  */
 let unwatch: (() => void) | null = null;
 
-/** The wait before the off list is applied, kept so stopping first can call it off */
-let pending: ReturnType<typeof setTimeout> | null = null;
+let running = false;
 
 export default definePlugin({
     name: "PluginHub",
     description: "Every one of these plugins in one place, under Vencord.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
+    // Streamer Mode can be on as Discord starts, and what is hidden has to be then too
+    startAt: StartAt.Init,
 
     settings,
 
@@ -248,6 +250,7 @@ export default definePlugin({
     ),
 
     start() {
+        running = true;
         listed(true);
         // "shift" was the held key before Ctrl
         if ((settings.store.menuButtons as string) === "shift") settings.store.menuButtons = "ctrl";
@@ -257,21 +260,12 @@ export default definePlugin({
             if (isProtecting()) endShowing();
         });
 
-        // After this turn of the loop, by which time Vencord has started every plugin it is
-        // going to - including the ones that are meant to be off.
-        pending = setTimeout(() => {
-            pending = null;
-            applyOffList();
-            // After the off list, so a share already running when Discord loads is seen with
-            // the plugins in the state they are meant to be in.
-            startProtection();
-        }, 0);
+        startProtection();
+        onceStarted(() => running && applyOffList(raisedForShare()));
     },
 
     stop() {
-        // Stopped before it got going: nothing is to start watching for shares afterwards.
-        if (pending) clearTimeout(pending);
-        pending = null;
+        running = false;
 
         stopProtection();
         sayChoices(false);

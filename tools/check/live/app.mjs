@@ -41,7 +41,7 @@ export async function stays(read, expected, what, ms = 700) {
 }
 
 /** Requests the app makes by itself, which say nothing about what a plugin did */
-const BY_ITSELF = /\/(science|metrics|track|sessions|content-inventory|quests|promotions|billing|ack|settings-proto|attachments\/refresh-urls|migrate-command-scope)\b/;
+const BY_ITSELF = /\/(science|metrics|track|sessions|content-inventory|quests|promotions|billing|ack|typing|settings-proto|attachments\/refresh-urls|migrate-command-scope|messages\/search\/tabs)\b/;
 
 async function openApp(browser, { account = world(), plugins = {}, path, ...more } = {}) {
     // the fakes are off until they are asked for, which is what most of these are about

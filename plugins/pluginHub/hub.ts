@@ -6,12 +6,12 @@
 
 import { Settings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
-import { Flux } from "@webpack/common";
 
-import { onAtLoad } from "../_shared/atLoad";
+import { offList, onAtLoad } from "../_shared/atLoad";
 import {
     BellIcon, BoltIcon, BookmarkIcon, ChatAddIcon, ChatOffIcon, ClockIcon, CloudIcon, IconComponent, InspectIcon, MailOffIcon, MasksIcon, PersonAddIcon, PersonOffIcon, PhoneAddIcon, ServerIcon, ShieldIcon, SpeedIcon, TimerIcon
 } from "../_shared/icons";
+import { batched } from "../_shared/stores";
 
 const logger = new Logger("PluginHub");
 
@@ -144,12 +144,6 @@ export function needsRestart(name: string) {
     }
 }
 
-/** The plugins switched off from this page. Kept across restarts, which is the point of it */
-const offList = (): string[] => {
-    const held = Settings.plugins.PluginHub?.off;
-    return Array.isArray(held) ? held : [];
-};
-
 function remember(name: string, off: boolean) {
     const saved = Settings.plugins.PluginHub;
     if (!saved) return;
@@ -237,19 +231,19 @@ export function force(name: string, on: boolean): boolean {
 }
 
 /**
- * Stop everything this page has switched off.
+ * Stop everything this page has switched off, except for what a share needs on.
  *
- * Run once Discord has started its plugins: Vencord starts all the enabled ones, which
- * includes the ones only this page thinks are off.
+ * Run once Vencord has started its plugins. It starts all it has enabled, and only those that ask
+ * early() when to start know that they are off.
  */
-export function applyOffList() {
+export function applyOffList(except: string[] = []) {
     const manager = PM();
     if (!manager) return;
 
     batched(() => {
         for (const name of offList()) {
             const plugin = pluginOf(name);
-            if (!plugin?.started) continue;
+            if (!plugin?.started || except.includes(name)) continue;
 
             try {
                 manager.stopPlugin(plugin);
@@ -258,13 +252,6 @@ export function applyOffList() {
             }
         }
     });
-}
-
-/** Several plugins switched together are one redraw of Discord, not one each */
-function batched(run: () => void) {
-    const emitter = (Flux as any)?.Emitter;
-    if (typeof emitter?.batched === "function") emitter.batched(run);
-    else run();
 }
 
 /** The plugins that change what Discord shows and are doing so right now */

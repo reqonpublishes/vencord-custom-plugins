@@ -132,12 +132,17 @@ function modulesOf(text) {
     return out;
 }
 
-/** What can be asked of one of Discord's stores, given where its name is in a script */
-function methodsAt(text, named) {
-    const from = text.lastIndexOf("class", named);
-    // Only as far as any store goes. What comes after the class is read as nonsense and left out
-    const file = ts.createSourceFile("store.js", text.slice(from, named + 60_000), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
-    return new Set((file.statements[0]?.members ?? []).map(member => member.name?.text));
+/** What a class has, by name, given where something in it is in a script */
+function membersAt(text, inside) {
+    const from = text.lastIndexOf("class", inside);
+    // Only as far as any of them goes. What comes after the class is read as nonsense and left out
+    const file = ts.createSourceFile("class.js", text.slice(from, inside + 60_000), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+    return new Map((file.statements[0]?.members ?? []).map(member => [member.name?.text, file.text.slice(member.getStart(file), member.end)]));
+}
+
+/** Every place some text is */
+function* placesOf(text, what) {
+    for (let at = text.indexOf(what); at !== -1; at = text.indexOf(what, at + 1)) yield at;
 }
 
 const stores = new Map();
@@ -166,6 +171,17 @@ const SHAPES = [
 ];
 const shapes = new Set();
 
+// A chat's messages, and everything on that which goes through them. Hide Messages leaves hidden ones
+// out of each of these - see withoutHidden() in shown.ts. One it does not know would show them all.
+const CHAT = "toArray(){return[...this._array]}";
+const THROUGH = new Set([
+    "length", "toArray", "forEach", "reduce", "some", "filter", "map", "indexOf", "getByIndex", "getAfter",
+    "getManyAfter", "getManyBefore", "hasAnyAfter", "forAll", "findOldest", "findNewest",
+    // Left to the real ones: scrolling back goes on from the first and last, and the rest change a chat
+    "first", "last", "mutate", "insertInOrder", "addCachedMessages"
+]);
+let through = null;
+
 // Fake messages and calls are kept from Discord by wrapping the one object its requests go
 // through - see guarded() in guard.ts. That needs there to be one, with its methods looked up
 // on it each time, and for marking a chat as read to still look the way the guard knows it.
@@ -185,10 +201,16 @@ const count = await eachScript((name, text) => {
         if (new RegExp(`[{,]${from}(?::(?:\\w+|\\([\\w,]*\\))=>|\\([\\w,]*\\)\\{)[\\w$]+\\.${to}\\(`).test(text)) routes.add(from);
     }
 
-    for (const store of asked.keys()) {
-        const at = text.indexOf(`displayName="${store}"`);
-        if (at !== -1) stores.set(store, methodsAt(text, at));
+    // A few names are used by more than one store. The one that can be asked is the one that is asked
+    for (const store of asked.keys()) for (const at of placesOf(text, `displayName="${store}"`)) {
+        stores.set(store, new Set([...stores.get(store) ?? [], ...membersAt(text, at).keys()]));
     }
+
+    const chat = text.indexOf(CHAT);
+    if (chat !== -1) through = [...membersAt(text, chat)]
+        .filter(([, code]) => /this\._array\b(?!=)/.test(code) && !/this\.mutate\(|this\._array=/.test(code))
+        .map(([name]) => name);
+
     for (const event of events) {
         if (!seenEvents.has(event) && text.includes(`${event}:`)) seenEvents.add(event);
     }
@@ -254,6 +276,13 @@ if (kinds !== "del,patch,put") console.log(`         expected one put, one patch
 
 for (const [what] of SHAPES) console.log(`${shapes.has(what) ? "ok    " : "BROKEN"} ${what}`);
 
+const unknown = through?.filter(name => !THROUGH.has(name)) ?? [];
+const chatKnown = !!through && !unknown.length && [...THROUGH].every(name => through.includes(name));
+
+console.log(`${chatKnown ? "ok    " : "BROKEN"} HideMessages: it covers everything that goes through a chat's messages`);
+if (!through) console.log("         a chat's messages were not found");
+else if (!chatKnown) console.log(`         new: ${unknown.join(", ") || "nothing"}. Gone: ${[...THROUGH].filter(name => !through.includes(name)).join(", ") || "nothing"}`);
+
 const sendsGuarded = senderObjects.size === 1 && acks > 0 && !otherAcks;
 
 console.log(`${sendsGuarded ? "ok    " : "BROKEN"} FakeMessages, FakeCalls: their guard covers what Discord sends`);
@@ -272,4 +301,4 @@ if (quiet.length) console.log(`         no longer seen: ${quiet.join(", ")}`);
 
 console.log(`\n${patches.length - broken - extras} of ${patches.length} patches work, checked against ${count} scripts.`);
 if (extras) console.log(`${extras} that ${extras === 1 ? "does" : "do"} not ${extras === 1 ? "is an extra" : "are extras"} the plugins do without.`);
-process.exitCode = broken || !guarded || shapes.size < SHAPES.length || !sendsGuarded || gone.length || quiet.length || !patches.length ? 1 : 0;
+process.exitCode = broken || !guarded || shapes.size < SHAPES.length || !chatKnown || !sendsGuarded || gone.length || quiet.length || !patches.length ? 1 : 0;

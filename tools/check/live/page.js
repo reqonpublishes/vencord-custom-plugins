@@ -96,11 +96,12 @@
         said,
         /** As if Discord's server said this */
         event: (type, data) => current.event(type, data),
-        /** Every row and message that was on screen at any time since the page was loaded */
+        /** Every row and message that was on screen at any time since the page was loaded, and every title the window had */
         seen: new Set()
     };
 
     (function look() {
+        if (document.title) window.__live.seen.add(document.title);
         for (const one of document.querySelectorAll('[data-list-item-id^="private-channels"], [data-list-item-id^="guildsnav___"], [data-list-item-id^="people___"], [id^="message-content-"]')) {
             const row = one.matches('[data-list-item-id^="people___"]') ? one.parentElement : one;
             if (row.getClientRects().length) window.__live.seen.add(row.textContent.trim());

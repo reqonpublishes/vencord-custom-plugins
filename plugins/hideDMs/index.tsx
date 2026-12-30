@@ -6,10 +6,11 @@
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
-import definePlugin, { StartAt } from "@utils/types";
+import definePlugin from "@utils/types";
 import { Channel, User } from "@vencord/discord-types";
 import { ChannelStore, Menu } from "@webpack/common";
 
+import { early } from "../_shared/atLoad";
 import { EyeIcon, MailOffIcon } from "../_shared/icons";
 import { place } from "../_shared/menu";
 import { leaveOutResults, switcherPatch } from "../_shared/switcher";
@@ -45,7 +46,7 @@ const userCtx: NavContextMenuPatchCallback = (children, { channel, user }: { cha
 
 migratePluginSettings("HideDMs", "CustomPluginHideDMs");
 
-// Read while Discord is still loading, so what is hidden is never on screen for a moment first
+// Read while Discord is still loading, whether the plugin is on or not: the settings page lists them
 setTimeout(() => void load(), 0);
 
 export default definePlugin({
@@ -54,7 +55,7 @@ export default definePlugin({
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
     // Its lists have to be right before Discord draws them, not a moment after
-    startAt: StartAt.Init,
+    get startAt() { return early("HideDMs"); },
 
     settings,
 

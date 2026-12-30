@@ -6,10 +6,11 @@
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { isPluginEnabled } from "@api/PluginManager";
-import definePlugin, { StartAt } from "@utils/types";
+import definePlugin from "@utils/types";
 import { User } from "@vencord/discord-types";
 import { Menu, UserStore } from "@webpack/common";
 
+import { early } from "../_shared/atLoad";
 import { searchPatch } from "../_shared/friends/search";
 import { BlockIcon, IconComponent, MailIcon, PersonAddIcon, PersonRemoveIcon, SendIcon } from "../_shared/icons";
 import { place } from "../_shared/menu";
@@ -65,7 +66,7 @@ export default definePlugin({
     enabledByDefault: true,
 
     // Before Discord connects, so everybody faked is there from the start
-    startAt: StartAt.Init,
+    get startAt() { return early("FakeFriends"); },
 
     settings,
 

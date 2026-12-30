@@ -14,10 +14,23 @@ test("every plugin is on in a new install", async () => {
     }
 });
 
-test("what hides things from Discord's lists begins before Discord draws them", async () => {
-    for (const folder of ["hideDMs", "hideServers"]) {
-        const { default: plugin } = await loadPlugin(`${folder}/index.tsx`);
-        assert.equal(plugin.startAt, "Init", folder);
+test("what changes Discord's lists begins before Discord draws them, and not at all when it is switched off", async () => {
+    for (const folder of ["fakeFriends", "hideDMs", "hideFriends", "hideMessages", "hideServers"]) {
+        const hub = { off: [] };
+        const { default: plugin } = await loadPlugin(`${folder}/index.tsx`, {
+            modules: {
+                "@api/PluginManager": { isPluginEnabled: name => name === "PluginHub" && hub.enabled, plugins: {} },
+                "@api/Settings": { Settings: { plugins: { PluginHub: hub } }, migratePluginSettings() { }, definePluginSettings: () => ({ store: {}, use: () => ({}) }) }
+            }
+        });
+        const when = () => ["Init", "DOMContentLoaded", "WebpackReady"].includes(plugin.startAt ?? "WebpackReady") ? plugin.startAt : "never";
+
+        hub.enabled = true;
+        assert.equal(when(), "Init", folder);
+        hub.off = [plugin.name];
+        assert.equal(when(), "never", folder);
+        hub.enabled = false;
+        assert.equal(when(), "Init", `${folder}, with no Reqord Settings to have it switched off`);
     }
 });
 
@@ -314,40 +327,6 @@ test("Fake Notifications: a badge of 0 still leaves a way to real message reques
     assert.equal(plugin.waiting({ getMessageRequestsCount: () => 2 }), 2);
 });
 
-test("Hide Messages: everything saved comes back, and what was hidden meanwhile is added", async () => {
-    const before = {
-        messages: ["10:100"], ranges: [["10", [["1", "5"]]]], channels: [["20", "999"]],
-        keywords: [["10", ["word"]]], globalWords: ["everywhere"], allowedChats: ["30"],
-        wordTimes: [["*|everywhere", [1, null]]], searchOff: ["40"]
-    };
-    const disk = fakeDisk({ HideMessages_Hidden: before });
-    const { promise, open } = gate();
-    disk.gate = promise;
-
-    const store = await loadPlugin("hideMessages/store.ts", {
-        modules: { "@api/DataStore": disk, "@api/Settings": { definePluginSettings: () => ({ store: { persist: true } }) } },
-        globals: {
-            requestAnimationFrame() { },
-            MutationObserver: class { observe() { } disconnect() { } },
-            // a page with nothing on it: the catch-all stand-in never runs out of style rules
-            document: {
-                querySelector: () => null,
-                querySelectorAll: () => [],
-                createElement: () => ({ sheet: null, textContent: "", remove() { } }),
-                head: { appendChild() { } }
-            }
-        }
-    });
-    const starting = store.startStore();
-    store.setOffSearch("41", true);
-    open();
-    await starting;
-    await wait(5);
-
-    assert.deepEqual(disk.data.get("HideMessages_Hidden"), { ...before, searchOff: ["40", "41"] });
-    store.stopStore();
-});
-
 // ---------------------------------------------------------------- nothing made up reaches Discord
 
 /** The guard, with Discord's request object and one chat: real 100 and 300, made up 200 and 400 */
@@ -365,7 +344,7 @@ async function guard({ api, loaded = ["100", "200", "300", "400"], } = {}) {
     }
 
     const made = await loadPlugin("_shared/guard.ts", {
-        modules: { "@webpack/common": { RestAPI: api, MessageStore: { getMessages: () => ({ _array: loaded.map(id => ({ id })) }) } } }
+        modules: { "@webpack/common": { RestAPI: api, MessageCache: { get: () => ({ _array: loaded.map(id => ({ id })) }) } } }
     });
     const removed = [];
     for (const id of ["200", "400"]) made.noteFake(id, () => removed.push(id));
@@ -622,6 +601,57 @@ for (const [plugin, add, one] of [
         }
     });
 }
+
+test("Fake Messages and Fake Calls: no two in a chat ever share an id", async () => {
+    const [messages, calls, made] = await loadTogether(["fakeMessages/store.ts", "fakeCalls/store.ts", "_shared/made.ts"], {
+        modules: { "@api/DataStore": fakeDisk(), "@api/Settings": { definePluginSettings: () => ({ store: { persist: true } }) }, "@webpack/common": { MessageCache: { get: () => null } } }
+    });
+    const told = [];
+    const stop = made.onMade((channelId, id) => told.push(id));
+    const now = Date.UTC(2026, 0, 1);
+    const ids = [
+        messages.addMessage({ channelId: "10", authorId: "1", content: "a", sentAt: now }),
+        calls.addCall({ channelId: "10", authorId: "1", startedAt: now, endedAt: now, participants: [] }),
+        messages.addMessage({ channelId: "10", authorId: "1", content: "b", sentAt: now }),
+        calls.addCall({ channelId: "10", authorId: "1", startedAt: now, endedAt: now, participants: [] })
+    ].map(one => one.id);
+
+    assert.equal(new Set(ids).size, 4);
+    assert.deepEqual(told, ids, "and each is told as it is added");
+    assert.equal(calls.addCall({ channelId: "11", authorId: "1", startedAt: now, endedAt: now, participants: [] }).id, ids[0], "another chat has its own");
+    stop();
+    messages.addMessage({ channelId: "10", authorId: "1", content: "c", sentAt: now });
+    assert.equal(told.length, 5);
+});
+
+test("Fake Messages and Fake Calls: more of a chat only gets the ones that go in between", async () => {
+    for (const [file, add, one] of [
+        ["fakeMessages/store.ts", "addMessage", at => ({ channelId: "10", authorId: "1", content: "a", sentAt: at })],
+        ["fakeCalls/store.ts", "addCall", at => ({ channelId: "10", authorId: "1", startedAt: at, endedAt: at, participants: [] })]
+    ]) {
+        const store = await loadPlugin(file, {
+            modules: { "@api/DataStore": fakeDisk(), "@api/Settings": { definePluginSettings: () => ({ store: { persist: true } }) }, "@webpack/common": { MessageCache: { get: () => null }, RestAPI: Object.fromEntries(["get", "post", "put", "patch", "del"].map(name => [name, () => { }])) } }
+        });
+        const at = n => Date.UTC(2026, 0, 1) + n * 60_000;
+        const id = n => String(BigInt(at(n) - 1420070400000) << 22n);
+        store.setRunning(true);
+        const [early, middle, late] = [1.5, 10.5, 30.5].map(n => store[add](one(at(n))).id);
+
+        // after a jump to an old message, scrolling both ways from it
+        const page = more => {
+            const action = { type: "LOAD_MESSAGES_SUCCESS", channelId: "10", isBefore: false, isAfter: false, hasMoreBefore: true, hasMoreAfter: false, ...more };
+            store.interceptor(action);
+            return action.messages.map(message => message.id);
+        };
+        const messages = (...ns) => ns.map(n => ({ id: id(n) }));
+        assert.deepEqual(page({ isBefore: true, before: id(12), messages: messages(11, 10, 9) }), [id(11), middle, id(10), id(9)], file);
+        assert.deepEqual(page({ isBefore: true, before: id(9), messages: messages(8, 7) }), [id(8), id(7)], file);
+        assert.deepEqual(page({ isBefore: true, before: id(3), hasMoreBefore: false, messages: messages(2, 1) }), [id(2), early, id(1)], file);
+        assert.deepEqual(page({ isAfter: true, after: id(12), hasMoreBefore: false, hasMoreAfter: true, messages: messages(14, 13) }), [id(14), id(13)], file);
+        assert.deepEqual(page({ isAfter: true, after: id(14), hasMoreBefore: false, messages: messages(29, 28) }), [late, id(29), id(28)], file);
+        assert.deepEqual(page({ hasMoreAfter: false, messages: messages(29, 28) }), [late, id(29), id(28)], file);
+    }
+});
 
 test("Extra searches and leaving a call are off in a new install", async () => {
     for (const [file, name] of [["hideMessages/settings.ts", "fillSearch"], ["inspectProfiles/index.tsx", "leaveCall"]]) {

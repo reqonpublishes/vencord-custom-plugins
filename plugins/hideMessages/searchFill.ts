@@ -9,8 +9,9 @@ import { waitFor } from "@webpack";
 import { ChannelStore, RestAPI } from "@webpack/common";
 
 import { compareIds } from "../_shared/snowflake";
+import { hidesVersion } from "./hidden";
+import { cutFromSearch, hiddenInSearch, queryIsHidden, searchCuts, searchFiltering } from "./search";
 import { settings } from "./settings";
-import { cutFromSearch, hiddenInSearch, hidesVersion, queryIsHidden, searchCuts, searchFiltering } from "./store";
 
 /**
  * Full pages of search results, with the hidden ones left out.
@@ -23,11 +24,10 @@ import { cutFromSearch, hiddenInSearch, hidesVersion, queryIsHidden, searchCuts,
  * for from where this one really ended, not from where Discord thinks it did.
  *
  * Those are extra searches sent to Discord, sometimes dozens for one page, so this is off
- * unless it is asked for. Without it hidden results are still taken out, on the dispatch, and
- * a page can just be short.
+ * unless it is asked for. Without it hidden results are still left out, in search.ts, and a page
+ * can just be short.
  *
- * Done at the request, not on the dispatch: by the dispatch the page has already been fetched,
- * and there is no asking for more.
+ * Done at the request: once the results are in, there is no asking for more.
  *
  * Chats that are out of search as a block - left out of it, or hidden whole - are the case
  * that topping up alone can't keep up with: one busy chat can own thousands of results in a
@@ -659,7 +659,6 @@ function strip(res: any, shape: Shape) {
 }
 
 export function stopSearchFill() {
+    // The searches stay, so one being paged through carries on if this is switched on again
     running = false;
-    // sessions stay: Cloud Sync restarts the plugin to bring in the phone's hides, and a search
-    // being paged through should carry on where it was
 }

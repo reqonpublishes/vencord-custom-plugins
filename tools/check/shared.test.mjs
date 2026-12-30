@@ -151,6 +151,36 @@ test("Stores: each is there as soon as Discord has made it, and drawn again only
     assert.equal(discord.modules["@webpack"].moduleListeners.size, 0, "and nothing is looked for any more");
 });
 
+test("Stores: with two of one name, the one that can be asked", async () => {
+    const discord = fakeDiscord({ dms: DMS, loading: true });
+    const { answersFor, storeNamed, truly, whenStore, redraw } = Object.assign({}, ...await loadTogether(["_shared/answers.ts", "_shared/stores.ts"], { modules: discord.modules }));
+    discord.load();
+    discord.connect();
+    await wait(0);
+
+    const one = answersFor("One");
+    one.change("TwinStore", "getSecond", n => n + 1);
+    const found = [];
+    const stop = whenStore("TwinStore", () => found.push("stopped"), "getSecond");
+    whenStore("TwinStore", store => found.push(store), "getSecond");
+    stop();
+
+    const first = discord.make("TwinStore", { getFirst: () => 1 });
+    assert.match(one.problem(), /Discord changed something/, "none of them can be asked that");
+    assert.deepEqual([found, storeNamed("TwinStore"), storeNamed("TwinStore", "getSecond")], [[], first, null]);
+
+    const second = discord.make("TwinStore", { getSecond: () => 2 });
+    assert.equal(one.problem(), "");
+    assert.deepEqual(found, [second]);
+    assert.deepEqual([second.getSecond(), truly("TwinStore", "getSecond"), storeNamed("TwinStore")], [3, 2, first]);
+
+    const drawn = [];
+    first.addChangeListener(() => drawn.push("first"));
+    second.addChangeListener(() => drawn.push("second"));
+    redraw("TwinStore");
+    assert.deepEqual(drawn, ["first", "second"]);
+});
+
 test("Events: heard from the first one on, until stopped", async () => {
     const discord = fakeDiscord({ dms: DMS, loading: true });
     const { listen } = await loadPlugin("_shared/events.ts", { modules: discord.modules });
@@ -169,6 +199,31 @@ test("Events: heard from the first one on, until stopped", async () => {
     late();
     discord.connect();
     assert.deepEqual(heard, ["kept"]);
+});
+
+test("Events: looked at before Discord hears them, and one can be kept from it", async () => {
+    const discord = fakeDiscord({ dms: DMS, loading: true });
+    const errors = [];
+    const { listen, lookAt } = await loadPlugin("_shared/events.ts", {
+        modules: { ...discord.modules, "@utils/Logger": { Logger: class { error(...what) { errors.push(what); } } } }
+    });
+    const heard = [];
+    listen("PING", ({ n }) => heard.push(n));
+    const seen = [];
+    const stops = [
+        lookAt(({ type, n }) => type === "PING" && void seen.push(n)),
+        lookAt(({ n }) => n === 2),
+        lookAt(({ n }) => { if (n === 3) throw new Error("no"); })
+    ];
+
+    discord.load();
+    for (const n of [1, 2, 3]) discord.dispatch({ type: "PING", n });
+    assert.deepEqual([seen, heard], [[1, 2, 3], [1, 3]]);
+    assert.equal(errors.length, 1, "one that goes wrong keeps nothing from Discord");
+
+    for (const stop of stops) stop();
+    discord.dispatch({ type: "PING", n: 2 });
+    assert.deepEqual([seen, heard], [[1, 2, 3], [1, 3, 2]]);
 });
 
 /** A list of what was hidden, on this disk */

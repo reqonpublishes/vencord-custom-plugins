@@ -19,8 +19,9 @@
 
 import { del, get, set } from "@api/DataStore";
 import { Logger } from "@utils/Logger";
-import { FluxDispatcher, MessageStore } from "@webpack/common";
+import { FluxDispatcher } from "@webpack/common";
 
+import { loadedIn } from "../_shared/messages";
 import { saved } from "../_shared/saved";
 import { timeOf } from "../_shared/snowflake";
 import { reloadChat } from "./chat";
@@ -218,7 +219,7 @@ export function stop() {
 
 /** A chat that is loaded is loaded again, so what is on screen takes the change */
 function reloadIfOpen(channelId: string) {
-    if ((MessageStore.getMessages(channelId) as any)?._array?.length) reloadChat(channelId);
+    if (loadedIn(channelId).length) reloadChat(channelId);
 }
 
 // ---------------------------------------------------------------- changing them
@@ -254,11 +255,9 @@ export function resetAll() {
 
 // ---------------------------------------------------------------- reading real times
 
-const loaded = (channelId: string): any[] => (MessageStore.getMessages(channelId) as any)?._array ?? [];
-
 /** When one message was really sent: what is shown, less the move on it - or its id's own time */
 export function realTimeOf(channelId: string, messageId: string): number {
-    const shown = loaded(channelId).find(message => message.id === messageId);
+    const shown = loadedIn(channelId).find(message => message.id === messageId);
     if (shown?.timestamp) return new Date(shown.timestamp).getTime() - msFor(channelId, messageId);
 
     try {
@@ -275,7 +274,7 @@ export function realTimeOf(channelId: string, messageId: string): number {
  * message, which carries its own time.
  */
 export function latestReal(channelId: string, lastMessageId?: string | null): number {
-    const newest = loaded(channelId).at(-1);
+    const newest = loadedIn(channelId).at(-1);
     if (newest?.id) return realTimeOf(channelId, newest.id);
 
     try {
@@ -287,7 +286,7 @@ export function latestReal(channelId: string, lastMessageId?: string | null): nu
 
 /** The loaded messages a part covers, oldest first */
 export const messagesIn = (channelId: string, part: Pick<Move, "from" | "to">) =>
-    loaded(channelId).filter(message => covers({ ...part, ms: 0 }, message.id));
+    loadedIn(channelId).filter(message => covers({ ...part, ms: 0 }, message.id));
 
 /**
  * Whether a part, moved this far, would read out of order with the messages around it - later
@@ -295,7 +294,7 @@ export const messagesIn = (channelId: string, part: Pick<Move, "from" | "to">) =
  * were sent whatever their times say, so the times would contradict the order on screen.
  */
 export function outOfOrder(channelId: string, part: Pick<Move, "from" | "to">, ms: number): "before" | "after" | null {
-    const list = loaded(channelId);
+    const list = loadedIn(channelId);
     const inside = list.filter(message => covers({ ...part, ms: 0 }, message.id));
     if (!inside.length) return null;
 

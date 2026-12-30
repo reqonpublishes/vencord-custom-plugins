@@ -6,10 +6,11 @@
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
-import definePlugin, { StartAt } from "@utils/types";
+import definePlugin from "@utils/types";
 import { Channel, Guild } from "@vencord/discord-types";
 import { Menu } from "@webpack/common";
 
+import { early } from "../_shared/atLoad";
 import { EyeIcon, HashIcon, IconComponent, ServerIcon } from "../_shared/icons";
 import { place } from "../_shared/menu";
 import { leaveOutResults, switcherPatch } from "../_shared/switcher";
@@ -50,7 +51,7 @@ const channelCtx: NavContextMenuPatchCallback = (children, { channel }: { channe
 
 migratePluginSettings("HideServers", "CustomPluginHideServers");
 
-// Read while Discord is still loading, so what is hidden is never on screen for a moment first
+// Read while Discord is still loading, whether the plugin is on or not: the settings page lists them
 setTimeout(() => void load(), 0);
 
 const plural = (n: number, word: string) => n ? `${n} ${word}${n === 1 ? "" : "s"}` : "";
@@ -67,7 +68,7 @@ export default definePlugin({
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
     // Its lists have to be right before Discord draws them, not a moment after
-    startAt: StartAt.Init,
+    get startAt() { return early("HideServers"); },
 
     settings,
 

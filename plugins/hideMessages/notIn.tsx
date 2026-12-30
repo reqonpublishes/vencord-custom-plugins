@@ -6,10 +6,10 @@
 
 import ErrorBoundary from "@components/ErrorBoundary";
 import { findByCodeLazy } from "@webpack";
-import { ChannelStore, React, SelectedChannelStore, useEffect, useState } from "@webpack/common";
+import { ChannelStore, React, SelectedChannelStore, useEffect, UserStore, useState } from "@webpack/common";
 
-import { placeOf } from "../_shared/places";
-import { searchExcludedIds, setSearchExcluded } from "./store";
+import { chatsNotIn, setNotIn } from "./search";
+import { isOn } from "./shown";
 
 /**
  * Not In: a field in Discord's search Filters window, under In, that leaves DMs out of the
@@ -31,7 +31,7 @@ const same = (a: string[], b: string[]) => a.length === b.length && a.every(id =
 export function useNotIn() {
     const [, redraw] = useState(0);
     useState(() => {
-        draft = searchExcludedIds();
+        draft = chatsNotIn();
         return 0;
     });
 
@@ -46,7 +46,7 @@ export function useNotIn() {
 }
 
 /** Whether the field differs from the search as it is, which is reason enough to Apply */
-export const notInChanged = () => draft !== null && !same(draft, searchExcludedIds());
+export const notInChanged = () => draft !== null && !same(draft, chatsNotIn());
 
 /** Whether the field has anything in it, which is reason enough to Clear */
 export const notInSet = () => !!draft?.length;
@@ -59,11 +59,11 @@ export function clearNotIn() {
 
 /** Apply Filters: the search that follows leaves these out */
 export function applyNotIn() {
-    if (draft !== null) setSearchExcluded(draft);
+    if (draft !== null) setNotIn(draft);
 }
 
 /** Search was cleared: so is what it left out */
-export const resetNotIn = () => setSearchExcluded([]);
+export const resetNotIn = () => setNotIn([]);
 
 /**
  * Discord's own hook behind In: it asks the search box which DMs match what was typed and
@@ -89,14 +89,15 @@ const NotInField = ErrorBoundary.wrap(({ Field, searchContext }: { Field: React.
 
     if (draft === null) return null;
 
-    const current = SelectedChannelStore.getChannelId();
-    const example = current && ChannelStore.getChannel(current)?.isPrivate?.() ? placeOf(current).name : "zeronixq";
+    // The same as In gives: who the open DM is with
+    const [other] = ChannelStore.getChannel(SelectedChannelStore.getChannelId() ?? "")?.recipients ?? [];
+    const { username } = UserStore.getUser(other) ?? UserStore.getCurrentUser();
 
     return (
         <Field
             label="Not In"
             sublabel="Not sent in any of the selected DMs"
-            textPlaceholder={`ex. ${example}`}
+            textPlaceholder={`ex. ${username}`}
             value={query}
             onChange={(next: string[]) => {
                 setQuery(next);
@@ -117,4 +118,4 @@ const NotInField = ErrorBoundary.wrap(({ Field, searchContext }: { Field: React.
 
 /** The field, for a search of DMs; a server's search has channels, not DMs, and gets none */
 export const renderNotIn = (searchContext: any, Field: React.ComponentType<any>) =>
-    searchContext?.type === "DMS" ? <NotInField key="vc-chm-not-in" Field={Field} searchContext={searchContext} /> : null;
+    isOn() && searchContext?.type === "DMS" ? <NotInField key="vc-chm-not-in" Field={Field} searchContext={searchContext} /> : null;

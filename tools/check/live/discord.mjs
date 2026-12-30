@@ -104,6 +104,13 @@ export async function openDiscord(browser, { account, path = "/channels/@me", se
         await mouse("mouseMoved", at);
     }
 
+    /** Turn the mouse wheel over something, up with a number below zero */
+    async function wheel(selector, by) {
+        const at = await wanted(selector);
+        const box = await run(s => { const { x, y, width, height } = document.querySelector(s).getBoundingClientRect(); return { x: x + width / 2, top: Math.max(0, y), bottom: Math.min(innerHeight, y + height) }; }, selector);
+        await mouse("mouseWheel", box ? { x: box.x, y: (box.top + box.bottom) / 2 } : at, { deltaX: 0, deltaY: by });
+    }
+
     const type = text => page.send("Input.insertText", { text });
     async function key(name, { ctrl, shift, alt } = {}, code = name.length === 1 ? "Key" + name.toUpperCase() : name) {
         const vk = { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38, Backspace: 8 }[name] ?? name.toUpperCase().charCodeAt(0);
@@ -129,12 +136,13 @@ export async function openDiscord(browser, { account, path = "/channels/@me", se
     }
 
     /**
-     * Right-click something until its menu is there. One that is still closing takes the first click,
-     * and the first of its kind is only downloaded then, so each try waits longer than the last.
+     * Right-click something until its menu is there, or click a button that has one. One that is still
+     * closing takes the first click, and the first of its kind is only downloaded then, so each try
+     * waits longer than the last.
      */
-    async function openMenu(selector, text) {
+    async function openMenu(selector, text, how = rightClick) {
         for (const patience of [1000, 3000, 6000]) {
-            await rightClick(selector, text);
+            await how(selector, text);
             for (const end = Date.now() + patience; Date.now() < end; await wait(40)) if ((await entries()).length) return;
         }
         throw new Error(`No menu on ${selector} ${text ?? ""}`);
@@ -155,5 +163,5 @@ export async function openDiscord(browser, { account, path = "/channels/@me", se
         server.close();
     }
 
-    return { choose, openMenu, openEntry, find, wanted, click, rightClick, hover, type, key, menu, page, log, asked: server.asked, evaluate, run, until, goto, shot, wait, close };
+    return { choose, openMenu, openEntry, find, wanted, click, rightClick, hover, wheel, type, key, menu, page, log, asked: server.asked, evaluate, run, until, goto, shot, wait, close };
 }

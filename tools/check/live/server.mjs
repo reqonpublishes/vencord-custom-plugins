@@ -59,6 +59,14 @@ let html, vencord;
 /** Where page.js sends what is meant for another server */
 const AWAY = "/__live/away/";
 
+/** What a search finds in these chats, newest first */
+function found(account, chats, { content = "", offset = 0, limit = 25 }) {
+    const all = chats.flatMap(id => account.messages[id] ?? [])
+        .filter(one => one.content.toLowerCase().includes(content.toLowerCase()))
+        .sort((a, b) => BigInt(a.id) < BigInt(b.id) ? 1 : -1);
+    return { messages: all.slice(+offset, +offset + +limit).map(one => [{ ...one, hit: true }]), total_results: all.length, channels: [], threads: [], members: [] };
+}
+
 /** What a request is answered with unless a test says otherwise */
 function usual({ method, body }, url, account) {
     // asking for the DM with somebody
@@ -69,12 +77,26 @@ function usual({ method, body }, url, account) {
         const { recipient_ids, ...channel } = known ?? { id: "39" + who.slice(2), type: 1, last_message_id: null, flags: 0 };
         return { ...channel, recipients: ready.users.filter(one => one.id === who) };
     }
+    // a chat's messages, newest first
     const channel = method === "GET" && /\/channels\/(\d+)\/messages$/.exec(url.pathname)?.[1];
     if (channel) {
-        const { before, after, limit = 50 } = Object.fromEntries(url.searchParams);
+        const { before, after, around, limit = 50 } = Object.fromEntries(url.searchParams);
         const all = [...account.messages[channel] ?? []].reverse();
-        const from = before ? all.filter(one => BigInt(one.id) < BigInt(before)) : after ? all.filter(one => BigInt(one.id) > BigInt(after)).slice(-limit) : all;
-        return from.slice(0, Number(limit));
+        const older = id => all.filter(one => BigInt(one.id) < BigInt(id));
+        const newer = id => all.filter(one => BigInt(one.id) > BigInt(id));
+        if (around) return [...newer(around).slice(-Math.floor(limit / 2)), ...all.filter(one => one.id === around), ...older(around).slice(0, Math.floor(limit / 2))];
+        return (before ? older(before) : after ? newer(after).slice(-limit) : all).slice(0, limit);
+    }
+    const pinned = method === "GET" && /\/channels\/(\d+)\/messages\/pins$/.exec(url.pathname)?.[1];
+    if (pinned) return { items: (account.messages[pinned] ?? []).filter(one => one.pinned).reverse().map(message => ({ pinned_at: message.timestamp, message })), has_more: false };
+    // a search in one chat, and one in every DM, which has a tab for each kind of thing it finds
+    const searched = method === "GET" && /\/channels\/(\d+)\/messages\/search$/.exec(url.pathname)?.[1];
+    if (searched) return { analytics_id: "made-up", ...found(account, [searched], Object.fromEntries(url.searchParams)) };
+    if (method === "POST" && url.pathname.endsWith("/users/@me/messages/search/tabs")) {
+        const { tabs, ...all } = JSON.parse(body);
+        const chats = account.ready.private_channels.map(one => one.id);
+        const answer = ([name, tab]) => [name, { ...found(account, name === "messages" ? chats : [], { ...all, ...tab }), cursor: null }];
+        return { analytics_id: "made-up", tabs: Object.fromEntries(Object.entries(tabs).map(answer)) };
     }
     // a server's channel, asked for when the app opens in it. Without an answer Discord takes it for deleted
     const opened = method === "GET" && /\/channels\/(\d+)$/.exec(url.pathname)?.[1];
@@ -83,8 +105,8 @@ function usual({ method, body }, url, account) {
         return server && { ...server.channels.find(one => one.id === opened), guild_id: server.id };
     }
     if (method === "GET" && url.pathname.endsWith("/users/@me/affinities/guilds")) return { guild_affinities: [] };
-    // adding, answering, removing and blocking somebody
-    if (method !== "GET" && /\/relationships(\/\d+)?$/.test(url.pathname)) return {};
+    // adding, answering, removing and blocking somebody, reactions, and "somebody is typing"
+    if (method !== "GET" && /\/(relationships(\/\d+)?|reactions\/.+|typing)$/.test(url.pathname)) return {};
 }
 
 /**

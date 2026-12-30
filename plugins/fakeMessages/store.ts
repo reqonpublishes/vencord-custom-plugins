@@ -5,10 +5,12 @@
  */
 
 import { Logger } from "@utils/Logger";
-import { ChannelStore, FluxDispatcher, MessageCache, UserStore } from "@webpack/common";
+import { ChannelStore, FluxDispatcher, UserStore } from "@webpack/common";
 
 import { attachmentsFor, PickedFile } from "../_shared/files";
 import { guarded, noteFake } from "../_shared/guard";
+import { freeId, makes, tellMade } from "../_shared/made";
+import { chatOf } from "../_shared/messages";
 import { placeIn } from "../_shared/placeIn";
 import { saved } from "../_shared/saved";
 import { searchStarted } from "../_shared/searchWatch";
@@ -85,7 +87,7 @@ function idFor(channelId: string, sentAt: number): string {
     const natural = idAt(sentAt);
 
     try {
-        const cache: any = (MessageCache as any).get?.(channelId);
+        const cache = chatOf(channelId);
         if (!cache?.ready) return natural;
 
         const loaded: any[] = [...cache._before?._messages ?? [], ...cache._array ?? [], ...cache._after?._messages ?? []]
@@ -108,6 +110,8 @@ function idFor(channelId: string, sentAt: number): string {
 
 export const isFake = (channelId: string, messageId: string) =>
     !!added.get(channelId)?.some(one => one.id === messageId);
+
+makes(isFake);
 
 /** The stored one behind a message on screen, for when the record alone does not say enough */
 export const getFake = (channelId: string, messageId: string) =>
@@ -174,22 +178,17 @@ export function replaceAll(next: Record<string, FakeMessage[]>) {
 // ---------------------------------------------------------------- adding and removing
 
 export function addMessage(message: Omit<FakeMessage, "id">): FakeMessage {
-    const one: FakeMessage = { ...message, id: idFor(message.channelId, message.sentAt) };
+    // Two added at the same second, or one and a fake call, would share an id otherwise
+    const one: FakeMessage = { ...message, id: freeId(message.channelId, idFor(message.channelId, message.sentAt)) };
 
     const list = added.get(one.channelId) ?? [];
-
-    // Two invented in the same second would share an id, and a channel cannot hold the same
-    // id twice - the second would replace the first on screen and could not be removed.
-    while (list.some(held => held.id === one.id)) {
-        one.id = String(BigInt(one.id) + 1n);
-    }
-
     list.push(one);
     list.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
     added.set(one.channelId, list);
 
     save();
     show(one.channelId, [one]);
+    tellMade(one.channelId, one.id);
 
     return one;
 }
@@ -442,6 +441,9 @@ export function interceptor(action: any) {
 
         const mine = list.filter(one => {
             if (ids.has(one.id)) return false;
+            // More of a chat that is already open, going back or forward from what it has
+            if (action.isBefore && BigInt(one.id) >= BigInt(action.before)) return false;
+            if (action.isAfter && BigInt(one.id) <= BigInt(action.after)) return false;
             if (action.hasMoreBefore && oldest !== null && BigInt(one.id) < BigInt(oldest)) return false;
             if (action.hasMoreAfter && newest !== null && BigInt(one.id) > BigInt(newest)) return false;
             return true;
