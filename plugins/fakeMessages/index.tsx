@@ -4,23 +4,25 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
-import "./styles.css";
-
 import { findGroupChildrenByChildId, NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { Channel, Message } from "@vencord/discord-types";
 import { ChannelStore, FluxDispatcher, Menu, MessageStore, React } from "@webpack/common";
 
+import { choices } from "../_shared/choices";
+import { ctrlGated, startCtrlTracking, stopCtrlTracking } from "../_shared/ctrlGate";
+import { whenGuarded } from "../_shared/guard";
+import { ChatAddIcon, PencilIcon, ReplyIcon, TrashIcon } from "../_shared/icons";
+import { place } from "../_shared/menu";
+import { watchSearches } from "../_shared/searchWatch";
+import { hidesButtons } from "../_shared/share";
+import { About } from "../_shared/ui";
+import { remember } from "../_shared/undo";
+import { AddedPanel } from "./AddedPanel";
 import { openAddMessage } from "./AddMessageModal";
-import { ctrlGated, startCtrlTracking, stopCtrlTracking } from "./ctrlGate";
 import { editFake, startNative, stopNative } from "./discordActions";
 import { openForward } from "./ForwardModal";
-import { ChatAddIcon, PencilIcon, ReplyIcon, TrashIcon } from "./icons";
-import { isShared, place } from "./menu";
-import { whenGuarded } from "./guard";
-import { watchSearches } from "./searchWatch";
 import { settings } from "./settings";
 import {
     addMessage,
@@ -40,9 +42,6 @@ import {
     takeAllOffScreen,
     total
 } from "./store";
-import { AddedPanel } from "./AddedPanel";
-import { About } from "./ui";
-import { remember } from "./undo";
 
 let interceptorRegistered = false;
 
@@ -67,7 +66,7 @@ function addAfter(message: Message, reply = false) {
     });
 }
 
-const hoverMode = (): string => (window as any).vcHoverMode ?? settings.store.button ?? "ctrl";
+const hoverMode = (): string => choices.hover ?? settings.store.button ?? "ctrl";
 const CtrlChatAddIcon = ctrlGated(ChatAddIcon);
 
 const messageCtx: NavContextMenuPatchCallback = (children, { message }: { message: Message; }) => {
@@ -226,7 +225,6 @@ export default definePlugin({
 
     settingsAboutComponent: () => (
         <About
-            menus
             icon={ChatAddIcon}
             title="Add messages nobody sent"
             steps={[
@@ -255,7 +253,7 @@ export default definePlugin({
 
             return {
                 label: "Add Fake Message",
-                icon: mode === "ctrl" || isShared() ? CtrlChatAddIcon : ChatAddIcon,
+                icon: mode === "ctrl" || hidesButtons() ? CtrlChatAddIcon : ChatAddIcon,
                 message,
                 channel: ChannelStore.getChannel(message.channel_id),
                 onClick: () => addAfter(message)
@@ -268,7 +266,7 @@ export default definePlugin({
 
     async start() {
         watchSearches();
-        startCtrlTracking();
+        startCtrlTracking("FakeMessages");
 
         // Only the first start reads from disk. After that the list is already in memory,
         // and not waiting is what lets switching back on happen at once. A start that comes
@@ -300,7 +298,7 @@ export default definePlugin({
 
     stop() {
         alive = false;
-        stopCtrlTracking();
+        stopCtrlTracking("FakeMessages");
         // Off the screen, still on the list - stopping should leave the conversation as
         // Discord has it, and starting again should bring them back.
         setRunning(false);

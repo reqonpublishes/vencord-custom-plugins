@@ -8,13 +8,14 @@ import { closeAllModals } from "@utils/modal";
 import { useForceUpdater } from "@utils/react";
 import { ChannelStore, NavigationRouter, React, UserStore } from "@webpack/common";
 
-import { ListOrLink } from "./chats";
-import { ChatIcon, ChevronDownIcon, EyeIcon, EyeOffIcon, StrikeIcon } from "./icons";
-import { placeOf } from "./places";
-import { timeOf } from "./snowflake";
+import { ListOrLink } from "../_shared/chats";
+import { ChatIcon, ChevronDownIcon, EyeIcon, EyeOffIcon, StrikeIcon } from "../_shared/icons";
+import { placeOf } from "../_shared/places";
+import { timeOf } from "../_shared/snowflake";
+import { Empty, IconButton, Panel, RoundButton, Row, Rows } from "../_shared/ui";
+import { remember } from "../_shared/undo";
 import { clearAll, countHidden, detailsFor, everywhereSpans, everywhereWords, isOffSearch, perChat, previewOf, restoreChat, setOffSearch, setWords, showChannel, showMessage, showRange, showWhole, snapshotChat, Span, wordsOf } from "./store";
-import { cl,Empty, IconButton, Panel, RoundButton, Row, Rows } from "./ui";
-import { remember } from "./undo";
+import { cl } from "./styles";
 import { WordChip } from "./WordsModal";
 
 /** Change one chat's hides so that Ctrl+Z puts it back */
@@ -146,19 +147,21 @@ function Inside({ channelId, onChange }: { channelId: string; onChange(): void; 
     );
 }
 
+/** In the plugin's own window: a way to the list on Reqord Settings, or the list itself */
+export function HiddenSetting() {
+    return (
+        <ListOrLink plugin="HideMessages" label={countHidden() ? `${countHidden()} hidden` : "Nothing hidden"}>
+            <HiddenPanel />
+        </ListOrLink>
+    );
+}
+
 /**
  * Every conversation with something hidden in it.
  *
  * Each opens to what is hidden inside - who sent it, when, and what it said - with a way back
  * for each one, and for the whole conversation at once.
  */
-/** In the plugin's own window: a way to the list on Reqord Settings, or the list itself */
-export const HiddenSetting = () => (
-    <ListOrLink plugin="HideMessages" label={countHidden() ? `${countHidden()} hidden` : "Nothing hidden"}>
-        <HiddenPanel />
-    </ListOrLink>
-);
-
 export function HiddenPanel() {
     const update = useForceUpdater();
     const [open, setOpen] = React.useState<string | null>(null);

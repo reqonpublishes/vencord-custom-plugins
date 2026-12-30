@@ -7,9 +7,9 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
+import { forgetSaved, keepSaved } from "../_shared/friends";
+import { menuChips } from "../_shared/ui";
 import { FakeList } from "./FakeList";
-import { forgetSaved, keepSaved } from "./friends";
-import { menuChips } from "./ui";
 
 export const settings = definePluginSettings({
     menus: {

@@ -6,11 +6,11 @@
 
 import { useForceUpdater } from "@utils/react";
 
-import { askFirst } from "./ask";
-import { PhoneIcon, TrashIcon } from "./icons";
-import { placeOf } from "./places";
+import { askFirst } from "../_shared/ask";
+import { PhoneIcon, TrashIcon } from "../_shared/icons";
+import { placeOf } from "../_shared/places";
+import { Empty, IconButton, Panel, Row, Rows } from "../_shared/ui";
 import { clearAll, clearChannel, perChat, total } from "./store";
-import { Empty, IconButton, Panel, Row, Rows } from "./ui";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 

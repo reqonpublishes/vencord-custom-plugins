@@ -9,7 +9,7 @@ import { GuildStore, IconUtils, SortedGuildStore } from "@webpack/common";
 
 import { answersFor, leavingOut, redraw } from "../_shared/answers";
 import { clearOldShare } from "../_shared/oldShare";
-import { saved } from "./saved";
+import { saved } from "../_shared/saved";
 import { settings } from "./settings";
 
 const logger = new Logger("HideServers");

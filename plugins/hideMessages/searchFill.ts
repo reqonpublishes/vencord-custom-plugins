@@ -8,8 +8,8 @@ import { Logger } from "@utils/Logger";
 import { find } from "@webpack";
 import { ChannelStore, RestAPI } from "@webpack/common";
 
+import { compareIds } from "../_shared/snowflake";
 import { settings } from "./settings";
-import { compareIds } from "./snowflake";
 import { cutFromSearch, hiddenInSearch, hidesVersion, queryIsHidden, searchCuts, searchFiltering } from "./store";
 
 /**

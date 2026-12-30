@@ -32,13 +32,13 @@
     color: var(--green-330, #2dc770);
 }
 
-.vc-sync-field {
+.vc-sync-code-field {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
 }
 
-.vc-sync-input {
+.vc-sync-code-input {
     flex: 1 1 240px;
     min-width: 0;
     padding: 8px 11px;
@@ -51,17 +51,17 @@
     transition: background-color .15s ease, border-color .15s ease;
 }
 
-.vc-sync-input:hover {
+.vc-sync-code-input:hover {
     background: rgb(128 128 128 / 26%);
 }
 
-.vc-sync-input:focus {
+.vc-sync-code-input:focus {
     border-color: var(--border-strong, rgb(128 128 128 / 45%));
     outline: none;
 }
 
-.vc-sync-input-bad,
-.vc-sync-input-bad:focus {
+.vc-sync-code-input-bad,
+.vc-sync-code-input-bad:focus {
     border-color: var(--status-danger, #f23f43);
 }
 

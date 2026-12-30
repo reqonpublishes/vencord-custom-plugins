@@ -8,10 +8,10 @@ import { Logger } from "@utils/Logger";
 import { findStore } from "@webpack";
 import { UserStore } from "@webpack/common";
 
+import { timeOf } from "../_shared/snowflake";
 import { badgesFor, realKeys } from "./badges";
 import { isStored, urlOf } from "./images";
 import { realActivities, realOutbox, realStatus, realWidgets } from "./presence";
-import { timeOf } from "./snowflake";
 import { changes, Look, lookFor, NOTHING, presetCalled, switcherNames, wornPreset } from "./store";
 
 const logger = new Logger("InspectProfiles");

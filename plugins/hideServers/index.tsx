@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
@@ -12,14 +11,14 @@ import definePlugin from "@utils/types";
 import { Channel, Guild } from "@vencord/discord-types";
 import { Menu } from "@webpack/common";
 
+import { EyeIcon, HashIcon, ServerIcon } from "../_shared/icons";
+import { place } from "../_shared/menu";
 import { leaveOutResults, switcherPatch } from "../_shared/switcher";
+import { About } from "../_shared/ui";
+import { done } from "../_shared/undo";
 import { canHide, channelCount, channelsProblem, hideChannel, isChannelHidden, loadChannels, reloadChannels, showChannel, startChannels, stopChannels } from "./channels";
-import { EyeIcon, HashIcon, ServerIcon } from "./icons";
-import { place } from "./menu";
 import { settings } from "./settings";
 import { count, hideServer, isAway, isHidden, load, problem, reload, showServer, start, stop } from "./store";
-import { About } from "./ui";
-import { done } from "./undo";
 
 const guildCtx: NavContextMenuPatchCallback = (children, { guild }: { guild?: Guild; }) => {
     if (!guild?.id || !settings.store.guildMenu) return;
@@ -128,7 +127,6 @@ export default definePlugin({
 
     settingsAboutComponent: () => (
         <About
-            menus
             icon={ServerIcon}
             title="Hide servers and channels"
             steps={[

@@ -4,15 +4,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./forward.css";
-
 import { ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { ChannelStore, Modal, openModal, showToast, TextArea, UserStore, useState } from "@webpack/common";
 
-import { PickedFile } from "./files";
-import { ChatIcon, LockIcon } from "./icons";
+import { PickedFile } from "../_shared/files";
+import { ChatIcon, LockIcon } from "../_shared/icons";
 import { addMessage } from "./store";
-import { cl } from "./ui";
+import { cl } from "./styles";
 
 /** A conversation as the picker draws it */
 function describe(channel: any): { name: string; detail: string; image: string | null; } {

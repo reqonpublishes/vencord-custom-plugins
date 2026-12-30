@@ -8,11 +8,12 @@ import { Button } from "@components/Button";
 import { useForceUpdater } from "@utils/react";
 import { React, UserStore, UserUtils } from "@webpack/common";
 
-import { askFirst } from "./ask";
-import { clearAll, counts, Fake, fakeAs, fakeOf, infoOf, listed, unfake } from "./friends";
-import { CheckIcon, PersonAddIcon, UndoIcon } from "./icons";
-import { cl,Empty, IconButton, Panel, Row, Rows } from "./ui";
-import { remember } from "./undo";
+import { askFirst } from "../_shared/ask";
+import { clearAll, counts, Fake, fakeAs, fakeOf, infoOf, listed, unfake } from "../_shared/friends";
+import { CheckIcon, PersonAddIcon, UndoIcon } from "../_shared/icons";
+import { Empty, IconButton, Panel, Row, Rows } from "../_shared/ui";
+import { remember } from "../_shared/undo";
+import { cl } from "./styles";
 
 const CHOICES: { fake: Fake; label: string; done: string; }[] = [
     { fake: "friended", label: "Friend", done: "is now your friend" },

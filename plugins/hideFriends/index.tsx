@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
@@ -36,14 +35,14 @@ import {
     restoreRequest,
     searchPatch,
     showFriend
-} from "./friends";
-import { EyeIcon, IconComponent, PersonOffIcon, PersonRemoveIcon } from "./icons";
+} from "../_shared/friends";
+import { EyeIcon, IconComponent, PersonOffIcon, PersonRemoveIcon } from "../_shared/icons";
+import { place } from "../_shared/menu";
+import { About } from "../_shared/ui";
+import { done } from "../_shared/undo";
 import { knownList } from "./known";
-import { place } from "./menu";
 import { unwatchMutuals, watchMutuals } from "./mutuals";
 import { setRunning, settings } from "./settings";
-import { About } from "./ui";
-import { done } from "./undo";
 
 /** One entry, with its icon on both sides of the label the way Discord draws its own */
 const item = (id: string, label: string, Icon: IconComponent, action: () => void) => (
@@ -190,7 +189,6 @@ export default definePlugin({
 
     settingsAboutComponent: () => (
         <About
-            menus
             icon={PersonOffIcon}
             title="Hide friends and friend requests"
             steps={[

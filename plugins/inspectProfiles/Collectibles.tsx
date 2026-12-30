@@ -8,10 +8,10 @@ import { Settings } from "@api/Settings";
 import { findByCodeLazy, findStoreLazy } from "@webpack";
 import { ContextMenuApi, IconUtils, Menu, TextInput, useEffect, useMemo, useRef, useState } from "@webpack/common";
 
-import { CheckIcon, CloseIcon, StarIcon, UndoIcon } from "./icons";
+import { CheckIcon, CloseIcon, StarIcon, UndoIcon } from "../_shared/icons";
 import { keepList, keptList, loadPicture, pictureNow } from "./shopCache";
 import { Look, NOTHING } from "./store";
-import { cl } from "./ui";
+import { cl } from "./styles";
 
 /** Discord's shop catalogue, and the request the Shop makes to fill it */
 const CategoryStore = findStoreLazy("CollectiblesCategoryStore");

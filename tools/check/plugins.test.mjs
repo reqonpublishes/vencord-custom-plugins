@@ -5,12 +5,24 @@ import { setTimeout as wait } from "node:timers/promises";
 import { test } from "node:test";
 
 import { fakeDisk, gate } from "./disk.mjs";
-import { loadPlugin, pluginFolders } from "./load.mjs";
+import { loadPlugin, loadTogether, pluginFolders } from "./load.mjs";
 
 test("every plugin is on in a new install", async () => {
     for (const folder of pluginFolders()) {
         const { default: plugin } = await loadPlugin(`${folder}/index.tsx`);
         assert.equal(plugin.enabledByDefault, true, folder);
+    }
+});
+
+test("every part of every plugin's window is there, with all of them loaded together", async () => {
+    const all = await loadTogether(pluginFolders().map(folder => `${folder}/index.tsx`), {
+        modules: { "@api/Settings": { Settings: { plugins: {} }, migratePluginSettings() { }, definePluginSettings: def => ({ def, store: {}, use: () => ({}) }) } }
+    });
+
+    for (const { default: plugin } of all) {
+        for (const [name, one] of Object.entries(plugin.settings?.def ?? {})) {
+            if ("component" in one) assert.equal(typeof one.component, "function", `${plugin.name}: ${name}`);
+        }
     }
 });
 
@@ -21,6 +33,7 @@ async function newInstall(change = {}) {
     const started = {};
     const manager = {
         plugins: started,
+        isPluginEnabled: name => !!plugins[name]?.enabled,
         startPlugin: plugin => plugin.started = true,
         stopPlugin: plugin => !(plugin.started = false),
         startDependenciesRecursive: () => ({ restartNeeded: false, failures: [] })
@@ -124,7 +137,7 @@ test("Turn On brings back what was on, and never fakes nobody turned on", async 
 // ---------------------------------------------------------------- the shared storage helper
 
 async function list(disk, options = {}) {
-    const { saved } = await loadPlugin("bookmarks/saved.ts", { modules: { "@api/DataStore": disk } });
+    const { saved } = await loadPlugin("_shared/saved.ts", { modules: { "@api/DataStore": disk } });
     const box = { items: {}, keeps: true };
     const store = saved({
         key: "K",
@@ -402,7 +415,7 @@ test("Known lists: what a share hid is shown again after a reload in the middle 
 
 // ---------------------------------------------------------------- friends
 
-async function friends({ saved = {}, actions, file = "fakeFriends/friends.ts", globals = {}, disk = fakeDisk(saved), interceptors = [] } = {}) {
+async function friends({ saved = {}, actions, file = "_shared/friends.ts", globals = {}, disk = fakeDisk(saved), interceptors = [] } = {}) {
     const calls = [];
     actions ??= {
         addRelationship: (...args) => void calls.push(["add", ...args]),
@@ -430,7 +443,7 @@ test("Hide Friends: a hide is never announced as somebody removing you, and a re
     const told = [];
     const notifier = { started: true, removeFriend: id => void told.push(id) };
     const interceptors = [];
-    const { engine } = await friends({ file: "hideFriends/friends.ts", interceptors, globals: { Vencord: { Plugins: { plugins: { RelationshipNotifier: notifier } } } } });
+    const { engine } = await friends({ file: "_shared/friends.ts", interceptors, globals: { Vencord: { Plugins: { plugins: { RelationshipNotifier: notifier } } } } });
     await engine.load("hide");
     engine.attach("hide");
     assert.equal(interceptors.length, 1);
@@ -550,7 +563,7 @@ test("Fake Friends: clearing part way through a switch off still puts everybody 
 test("Friends: a failed move of old fakes is tried again, and loses none", async () => {
     const disk = fakeDisk({ HideFriends_State: { hidden: { 1: "a" }, blocked: { 2: "b" } } });
     disk.failWrites = 1;
-    const { engine } = await friends({ disk, file: "hideFriends/friends.ts" });
+    const { engine } = await friends({ disk, file: "_shared/friends.ts" });
 
     await engine.load("hide");
     engine.hideFriend("3");
@@ -562,14 +575,14 @@ test("Friends: a failed move of old fakes is tried again, and loses none", async
     assert.deepEqual(Object.keys(disk.data.get("HideFriends_State").hidden), ["1", "3"]);
 });
 
-test("Friends: both plugins' copies work on the same lists", async () => {
+test("Friends: both plugins work on the same lists", async () => {
     const globals = {};
     const disk = fakeDisk();
     const page = {};
     const shared = { set __vcFriends(v) { page.v = v; }, get __vcFriends() { return page.v; } };
     // the same window for both, the way Discord's is
     const a = await friends({ disk, globals: { ...globals, window: shared } });
-    const b = await friends({ disk, file: "hideFriends/friends.ts", globals: { ...globals, window: shared } });
+    const b = await friends({ disk, file: "_shared/friends.ts", globals: { ...globals, window: shared } });
 
     await a.engine.load("fake");
     a.engine.fakeAs("1", "friended");
@@ -580,7 +593,7 @@ test("Friends: both plugins' copies work on the same lists", async () => {
 // ---------------------------------------------------------------- nothing made up reaches Discord
 
 /** The guard, with Discord's request object and one chat: real 100 and 300, made up 200 and 400 */
-async function guard({ api, loaded = ["100", "200", "300", "400"], file = "fakeMessages/guard.ts", page = {} } = {}) {
+async function guard({ api, loaded = ["100", "200", "300", "400"], } = {}) {
     const sent = [];
     const real = {};
     if (!api) {
@@ -593,9 +606,8 @@ async function guard({ api, loaded = ["100", "200", "300", "400"], file = "fakeM
         }
     }
 
-    const made = await loadPlugin(file, {
-        modules: { "@webpack/common": { RestAPI: api, MessageStore: { getMessages: () => ({ _array: loaded.map(id => ({ id })) }) } } },
-        globals: { window: page }
+    const made = await loadPlugin("_shared/guard.ts", {
+        modules: { "@webpack/common": { RestAPI: api, MessageStore: { getMessages: () => ({ _array: loaded.map(id => ({ id })) }) } } }
     });
     const removed = [];
     for (const id of ["200", "400"]) made.noteFake(id, () => removed.push(id));
@@ -688,7 +700,7 @@ test("Guard: when it cannot check a request, only one with nothing made up in it
     assert.deepEqual(sent, []);
 });
 
-test("Guard: all of it goes in or none, and both plugins share one", async () => {
+test("Guard: all of it goes in or none, and only once", async () => {
     const methods = () => Object.fromEntries(["get", "post", "put", "patch", "del"].map(name => [name, () => { }]));
 
     const frozen = Object.freeze(methods());
@@ -701,13 +713,11 @@ test("Guard: all of it goes in or none, and both plugins share one", async () =>
     assert.equal((await guard({ api: half })).guarded(), false);
     assert.deepEqual({ ...half }, before, "what did go in is taken out");
 
-    const page = {};
-    const a = await guard({ page });
-    const b = await guard({ page, api: a.api, file: "fakeCalls/guard.ts" });
-    a.guarded();
-    const { post } = a.api;
-    assert.equal(b.guarded(), true);
-    assert.equal(a.api.post, post, "not put in twice");
+    const whole = await guard();
+    whole.guarded();
+    const { post } = whole.api;
+    assert.equal(whole.guarded(), true);
+    assert.equal(whole.api.post, post, "not put in twice");
 });
 
 test("Guard: when Discord is not ready, it is tried again quietly, and only while wanted", async () => {

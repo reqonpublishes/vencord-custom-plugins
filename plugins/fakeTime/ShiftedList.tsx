@@ -7,13 +7,13 @@
 import { closeAllModals } from "@utils/modal";
 import { ChannelStore, NavigationRouter, useEffect, useState } from "@webpack/common";
 
-import { askFirst } from "./ask";
-import { ChatIcon, ClockIcon, UndoIcon } from "./icons";
-import { placeOf } from "./places";
+import { askFirst } from "../_shared/ask";
+import { ChatIcon, ClockIcon, UndoIcon } from "../_shared/icons";
+import { placeOf } from "../_shared/places";
+import { Empty, IconButton, Panel, RoundButton, Row, Rows } from "../_shared/ui";
+import { remember } from "../_shared/undo";
 import { allMoves, describe, isWhole, Move, movesOf, onChange, removeMove, resetAll, setMoves } from "./store";
 import { openFakeTime } from "./TimeModal";
-import { Empty, IconButton, Panel, RoundButton, Row, Rows } from "./ui";
-import { remember } from "./undo";
 
 function openChat(channelId: string, messageId?: string) {
     const channel = ChannelStore.getChannel(channelId);

@@ -6,13 +6,14 @@
 
 import { React, UserStore, UserUtils } from "@webpack/common";
 
-import { askFirst } from "./ask";
-import { BookmarkIcon, PencilIcon, PersonIcon, UndoIcon } from "./icons";
+import { askFirst } from "../_shared/ask";
+import { BookmarkIcon, PencilIcon, PersonIcon, UndoIcon } from "../_shared/icons";
+import { Empty, IconButton, Panel, Row } from "../_shared/ui";
 import { openInspect } from "./InspectModal";
 import { PresetRows } from "./PresetRows";
 import { realUser } from "./rewrite";
 import { editedIds, load, lookFor, onChange, presetNames, revert, revertAll, summary } from "./store";
-import { cl, Empty, IconButton, Panel, Row } from "./ui";
+import { cl } from "./styles";
 
 /** Redraw whenever anything is saved, wherever it was saved from */
 function useChanges() {

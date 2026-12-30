@@ -7,11 +7,11 @@
 import { Button } from "@components/Button";
 import { useForceUpdater } from "@utils/react";
 
-import { askFirst } from "./ask";
-import { clearAll, counts, dismissRequest, hideAllFriends, hideFriend, infoOf, listed, restoreRequest, showAllFriends, showFriend } from "./friends";
-import { EyeIcon, EyeOffIcon, PersonOffIcon } from "./icons";
-import { cl,Empty, IconButton, Panel, Row, Rows } from "./ui";
-import { done } from "./undo";
+import { askFirst } from "../_shared/ask";
+import { clearAll, counts, dismissRequest, hideAllFriends, hideFriend, infoOf, listed, restoreRequest, showAllFriends, showFriend } from "../_shared/friends";
+import { EyeIcon, EyeOffIcon, PersonOffIcon } from "../_shared/icons";
+import { cl, Empty, IconButton, Panel, Row, Rows } from "../_shared/ui";
+import { done } from "../_shared/undo";
 
 function Group({ title, rows, run, onChange }: {
     title: string;

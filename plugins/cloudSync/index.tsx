@@ -4,18 +4,15 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
-import "./styles.css";
-
 import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 
-import { CloudIcon } from "./icons";
+import { CloudIcon } from "../_shared/icons";
+import { About } from "../_shared/ui";
 import { settings } from "./settings";
 import { codeOf } from "./shelf";
 import { bringDown, sendUp, syncNow } from "./sync";
 import { SyncPanel } from "./SyncPanel";
-import { About } from "./ui";
 
 migratePluginSettings("CloudSync", "CustomPluginSync");
 

@@ -10,13 +10,15 @@ import { relaunch } from "@utils/native";
 import { chooseFile, saveFile } from "@utils/web";
 import { React, showToast } from "@webpack/common";
 
-import { askFirst } from "./ask";
+import { askFirst } from "../_shared/ask";
+import { CheckIcon, CloudDownIcon, CloudUpIcon, CopyIcon, EyeIcon, EyeOffIcon, IconComponent, LinkIcon, RefreshIcon } from "../_shared/icons";
+import { hidesButtons } from "../_shared/share";
+import { IconButton, Panel } from "../_shared/ui";
 import { makeFile, useFile } from "./file";
-import { CheckIcon, CloudDownIcon, CloudUpIcon, CopyIcon, EyeIcon, EyeOffIcon, IconComponent, LinkIcon, RefreshIcon } from "./icons";
 import { Last, PARTS, settings } from "./settings";
 import { codeOf, isCode, makeCode } from "./shelf";
+import { cl } from "./styles";
 import { bringDown, sendUp, syncNow } from "./sync";
-import { cl, IconButton, Panel } from "./ui";
 
 const logger = new Logger("CloudSync");
 
@@ -158,7 +160,7 @@ export function SyncPanel() {
     // The code works like a password, so it is dots until asked for - and stays dots while the
     // screen is shared, whatever was asked.
     const [shown, setShown] = React.useState(false);
-    const shared = !!(window as any).vcScreenShared;
+    const shared = hidesButtons();
     const visible = shown && !shared;
 
     const copy = async () => {
@@ -189,12 +191,12 @@ export function SyncPanel() {
                     </div>
                 </div>
 
-                <div className={cl("field")}>
+                <div className={cl("code-field")}>
                     <input
                         type={visible || !held ? "text" : "password"}
                         spellCheck={false}
                         aria-label="Sync code"
-                        className={cl("input", bad ? "input-bad" : "")}
+                        className={cl("code-input", bad ? "code-input-bad" : "")}
                         value={held}
                         placeholder="Paste your code"
                         onChange={e => {
@@ -310,7 +312,7 @@ function FileButtons() {
             <div className={cl("file-note")}>
                 Includes your Vencord settings, profile presets, pictures and bookmarks. It can include private things, like API keys, so do not share it.
             </div>
-            <div className={cl("field")}>
+            <div className={cl("code-field")}>
                 <IconButton icon={CloudDownIcon} variant="secondary" disabled={busy} onClick={save}>Save to File</IconButton>
                 <IconButton icon={CloudUpIcon} variant="secondary" disabled={busy} onClick={load}>Load from File</IconButton>
             </div>

@@ -4,9 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
-import "./styles.css";
-
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { isPluginEnabled } from "@api/PluginManager";
 import definePlugin from "@utils/types";
@@ -34,12 +31,12 @@ import {
     release,
     searchPatch,
     unfake
-} from "./friends";
-import { BlockIcon, IconComponent, MailIcon, PersonAddIcon, PersonRemoveIcon, SendIcon } from "./icons";
-import { place } from "./menu";
+} from "../_shared/friends";
+import { BlockIcon, IconComponent, MailIcon, PersonAddIcon, PersonRemoveIcon, SendIcon } from "../_shared/icons";
+import { place } from "../_shared/menu";
+import { About } from "../_shared/ui";
+import { done } from "../_shared/undo";
 import { settings } from "./settings";
-import { About } from "./ui";
-import { done } from "./undo";
 
 /** Each kind of fake, what it is called, and where it sits in the menu */
 export const KINDS: { fake: Fake; add: string; remove: string; icon: IconComponent; rank: number; }[] = [
@@ -142,7 +139,6 @@ export default definePlugin({
 
     settingsAboutComponent: () => (
         <About
-            menus
             icon={PersonAddIcon}
             title="Fake friends, requests and blocks"
             steps={[

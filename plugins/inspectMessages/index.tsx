@@ -4,9 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
-import "./styles.css";
-
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
@@ -14,7 +11,14 @@ import definePlugin from "@utils/types";
 import { Message } from "@vencord/discord-types";
 import { ChannelStore, FluxDispatcher, Menu } from "@webpack/common";
 
-import { ctrlGated, GatedIcon, startCtrlTracking, stopCtrlTracking } from "./ctrlGate";
+import { choices } from "../_shared/choices";
+import { ctrlGated, GatedIcon, startCtrlTracking, stopCtrlTracking } from "../_shared/ctrlGate";
+import { InspectIcon as InspectGlyph } from "../_shared/icons";
+import { place } from "../_shared/menu";
+import { watchSearches } from "../_shared/searchWatch";
+import { hidesButtons } from "../_shared/share";
+import { About } from "../_shared/ui";
+import { EditedPanel } from "./EditedPanel";
 import {
     countEdits,
     hasEdits,
@@ -31,13 +35,8 @@ import {
     startStyles,
     stopStyles
 } from "./edits";
-import { InspectIcon as InspectGlyph } from "./icons";
 import { openInspectModal } from "./InspectModal";
-import { isShared, place } from "./menu";
-import { watchSearches } from "./searchWatch";
 import { settings } from "./settings";
-import { EditedPanel } from "./EditedPanel";
-import { About } from "./ui";
 
 const InspectIcon: GatedIcon = InspectGlyph;
 
@@ -97,7 +96,7 @@ function interceptor(action: any) {
  * When the hover button shows: Hover buttons on Reqord Settings, or this plugin's own
  * choice without it. Right-click entries follow Menu buttons there, in place().
  */
-const hoverMode = (): string => (window as any).vcHoverMode ?? settings.store.button ?? "ctrl";
+const hoverMode = (): string => choices.hover ?? settings.store.button ?? "ctrl";
 
 // Whether these show at all - always, with Ctrl, never - is Reqord Settings' choice, made in place().
 const messageCtx: NavContextMenuPatchCallback = (children, { message }: { message: Message; }) => {
@@ -144,7 +143,6 @@ export default definePlugin({
 
     settingsAboutComponent: () => (
         <About
-            menus
             icon={InspectGlyph}
             title="Change how a message looks to you"
             steps={[
@@ -182,7 +180,7 @@ export default definePlugin({
 
             return {
                 label: "Inspect",
-                icon: mode === "ctrl" || isShared() ? CtrlInspectIcon : InspectIcon,
+                icon: mode === "ctrl" || hidesButtons() ? CtrlInspectIcon : InspectIcon,
                 message,
                 channel: ChannelStore.getChannel(message.channel_id),
                 onClick: () => openInspectModal(message)
@@ -201,7 +199,7 @@ export default definePlugin({
         // Older choices that no longer exist: Shift became Ctrl, and "Same as right-click
         // buttons" is simply what happens now with Reqord Settings
         if (["shift", "menus"].includes(settings.store.button as string)) settings.store.button = "ctrl";
-        startCtrlTracking();
+        startCtrlTracking("InspectMessages");
         startStyles();
 
         await loadEdits();
@@ -225,7 +223,7 @@ export default definePlugin({
     stop() {
         runs++;
         enabled = false;
-        stopCtrlTracking();
+        stopCtrlTracking("InspectMessages");
         stopStyles();
         // put messages back as they really are, but keep the saved edits for when it's re-enabled
         restoreVisuals();

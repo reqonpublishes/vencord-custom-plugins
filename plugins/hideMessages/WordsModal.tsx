@@ -8,12 +8,12 @@ import { FormSwitch } from "@components/FormSwitch";
 import { ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { Modal, openModal, React, useState } from "@webpack/common";
 
-import { DateField } from "./DateField";
-import { ChatIcon, CloseIcon, ForumIcon, LockIcon } from "./icons";
-import { placeOf } from "./places";
+import { DateField } from "../_shared/DateField";
+import { ChatIcon, CloseIcon, ForumIcon, LockIcon } from "../_shared/icons";
+import { placeOf } from "../_shared/places";
+import { remember } from "../_shared/undo";
 import { cleanWord, setWords, Span, Words, wordsOf } from "./store";
-import { cl } from "./ui";
-import { remember } from "./undo";
+import { cl } from "./styles";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

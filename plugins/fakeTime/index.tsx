@@ -4,20 +4,17 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
-import "./styles.css";
-
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import definePlugin from "@utils/types";
 import { Channel, Message, User } from "@vencord/discord-types";
 import { ChannelStore, Menu } from "@webpack/common";
 
-import { ClockIcon, CloseIcon, FlagIcon } from "./icons";
-import { place } from "./menu";
+import { ClockIcon, CloseIcon, FlagIcon } from "../_shared/icons";
+import { place } from "../_shared/menu";
+import { About } from "../_shared/ui";
 import { settings } from "./settings";
 import { covers, isWhole, load, movedChats, movesOf, moveRaw, problem, shiftOf, start, stop } from "./store";
 import { openFakeTime } from "./TimeModal";
-import { About } from "./ui";
 
 const item = (id: string, label: string, icon: any, action: () => void) => (
     <Menu.MenuItem
@@ -103,7 +100,6 @@ export default definePlugin({
 
     settingsAboutComponent: () => (
         <About
-            menus
             icon={ClockIcon}
             title="Move a conversation in time"
             steps={[

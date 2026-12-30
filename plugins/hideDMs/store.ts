@@ -10,8 +10,8 @@ import { ChannelStore, FluxDispatcher, NavigationRouter, SelectedChannelStore, U
 import { answersFor, leavingOut, redraw, truly } from "../_shared/answers";
 import { clearOldShare } from "../_shared/oldShare";
 import { onOpened } from "../_shared/opened";
+import { saved } from "../_shared/saved";
 import { newWhileSharing } from "../_shared/share";
-import { saved } from "./saved";
 import { settings } from "./settings";
 
 /**

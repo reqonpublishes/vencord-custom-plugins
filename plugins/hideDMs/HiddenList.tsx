@@ -7,11 +7,11 @@
 import { Button } from "@components/Button";
 import { PrivateChannelSortStore, useStateFromStores } from "@webpack/common";
 
-import { askFirst } from "./ask";
-import { EyeIcon, EyeOffIcon, GroupIcon } from "./icons";
+import { askFirst } from "../_shared/ask";
+import { EyeIcon, EyeOffIcon, GroupIcon } from "../_shared/icons";
+import { Empty, IconButton, Panel, Row, Rows } from "../_shared/ui";
+import { done } from "../_shared/undo";
 import { hideAll, hideChat, infoOf, listed, showAll, showChat } from "./store";
-import { Empty, IconButton, Panel, Row, Rows } from "./ui";
-import { done } from "./undo";
 
 /** The DMs that are hidden right now, each with a way back */
 export function HiddenList() {

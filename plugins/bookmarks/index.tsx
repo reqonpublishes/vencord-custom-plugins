@@ -4,21 +4,21 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
-import "./styles.css";
-
 import { findGroupChildrenByChildId, NavContextMenuPatchCallback } from "@api/ContextMenu";
-import { definePluginSettings, Settings } from "@api/Settings";
+import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
 import { Channel, User } from "@vencord/discord-types";
 import { findStoreLazy } from "@webpack";
 import { FluxDispatcher, Menu, React, RelationshipStore, showToast, UserStore } from "@webpack/common";
 
+import { onAtLoad } from "../_shared/atLoad";
+import { BookmarkAddIcon, BookmarkIcon } from "../_shared/icons";
+import { isTail, menusShow } from "../_shared/menu";
+import { hidesButtons, onShare } from "../_shared/share";
+import { About } from "../_shared/ui";
 import { BookmarkList } from "./BookmarkList";
-import { BookmarkAddIcon, BookmarkIcon } from "./icons";
 import { filterRows, useVersion } from "./rows";
 import { add, count, isBookmarked, load, problem, refresh, remove } from "./store";
-import { About } from "./ui";
 
 const FriendsStore: any = findStoreLazy("FriendsStore");
 
@@ -29,18 +29,13 @@ const settings = definePluginSettings({
     }
 });
 
-/** Whether Vencord had this switched on when Discord loaded, which is when the tab is put in */
-const enabledAtLoad = !!Settings.plugins.Bookmarks?.enabled;
-
 let running = false;
 let refreshing: ReturnType<typeof setInterval> | undefined;
-
-/** Whether the screen is being shared, as Plugin Hub's Screen Share Protection sees it */
-const shared = () => !!(window as any).vcScreenShared;
+let unwatch: (() => void) | undefined;
 
 /** A share starting or ending: the tab goes or comes back, and you are moved off it if you were on it */
 function onShared() {
-    leaveTab();
+    if (hidesButtons()) leaveTab();
     redrawFriends();
 }
 
@@ -74,19 +69,9 @@ function personOf(user?: User, channel?: Channel): any {
     return (channel as any)?.type === 1 && recipients[0] ? UserStore.getUser(recipients[0]) : null;
 }
 
-/** Whether Ctrl was held on the press that opened the menu, read before Discord builds it */
-let ctrlHeld = false;
-const noteCtrl = (event: MouseEvent) => {
-    // a press inside an open menu is choosing an entry, not opening a menu
-    if ((event.target as Element | null)?.closest?.('[role="menu"]')) return;
-    ctrlHeld = event.ctrlKey;
-};
-window.addEventListener("contextmenu", noteCtrl, true);
-window.addEventListener("mousedown", noteCtrl, true);
-
 const menu: NavContextMenuPatchCallback = (children, { user, channel }: { user?: User; channel?: Channel; }) => {
     // A shared screen should not show who is worth keeping within reach.
-    if (shared()) return;
+    if (hidesButtons()) return;
     const person = personOf(user, channel);
     if (!person?.id || person.id === UserStore.getCurrentUser()?.id) return;
 
@@ -94,9 +79,8 @@ const menu: NavContextMenuPatchCallback = (children, { user, channel }: { user?:
 
     // When right-click buttons show at all, as chosen on Reqord Settings - except Remove
     // Bookmark on the Bookmarked tab itself, the one place it is the thing you came to do.
-    const mode: string = (window as any).vcMenuMode ?? "always";
     const onTab = saved && FriendsStore.getState?.()?.section === SECTION && location.pathname === "/channels/@me";
-    if (!onTab && (mode === "never" || (mode !== "always" && !ctrlHeld))) return;
+    if (!onTab && !menusShow()) return;
     const Icon = saved ? BookmarkIcon : BookmarkAddIcon;
 
     const item = (
@@ -124,25 +108,13 @@ const menu: NavContextMenuPatchCallback = (children, { user, channel }: { user?:
 
     // Still above the other plugins' groups and Discord's closing one (Copy ID, View Avatar)
     const group = <Menu.MenuGroup key="vc-bm-group">{item}</Menu.MenuGroup>;
-    const at = children.findIndex(child => /^vc-(local-plugins|cfmod)/.test(String(child?.key ?? "")) || holds(child, isTail));
+    const at = children.findIndex(child => /^vc-(local-plugins|cfmod)/.test(String(child?.key ?? "")) || isTail(child));
     if (at === -1) children.push(group);
     else children.splice(at, 0, group);
 };
 
 /** The entries Bookmark goes straight under, the first one found */
 const NEIGHBOURS = ["favorite-channel", "message-user"];
-
-const TAIL = ["view-avatar", "vc-copy-user-url"];
-const isTail = (id: string) => id.startsWith("devmode-copy-id") || TAIL.includes(id);
-
-function holds(node: any, test: (id: string) => boolean): boolean {
-    if (!node) return false;
-    if (Array.isArray(node)) return node.some(kid => holds(kid, test));
-    if (typeof node.props?.id === "string" && test(node.props.id)) return true;
-
-    const kids = node.props?.children;
-    return typeof kids === "object" && holds(kids, test);
-}
 
 export default definePlugin({
     name: "Bookmarks",
@@ -154,7 +126,6 @@ export default definePlugin({
 
     settingsAboutComponent: () => (
         <About
-            menus
             icon={BookmarkIcon}
             title="Bookmark anyone's profile"
             note="Kept on this computer only. Nobody is told they were bookmarked."
@@ -226,13 +197,11 @@ export default definePlugin({
      * lives, so switching the plugin off cannot take it out - it is asked each time instead.
      */
     tabShown() {
-        return running && !shared();
+        return running && !hidesButtons();
     },
 
     /** Whether Discord loaded with the tab in, which is the only time it can go in */
-    patchesLive() {
-        return enabledAtLoad;
-    },
+    patchesLive: () => onAtLoad("Bookmarks"),
 
     /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
@@ -269,7 +238,7 @@ export default definePlugin({
 
     async start() {
         running = true;
-        window.addEventListener("vc-screen-shared", onShared);
+        unwatch = onShare(onShared);
         redrawFriends();
 
         await load();
@@ -284,7 +253,7 @@ export default definePlugin({
         running = false;
         clearInterval(refreshing);
 
-        window.removeEventListener("vc-screen-shared", onShared);
+        unwatch?.();
         leaveTab();
         redrawFriends();
     }

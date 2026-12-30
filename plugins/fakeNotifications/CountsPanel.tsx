@@ -7,8 +7,9 @@
 import { useState } from "@webpack/common";
 
 import { realCount, setShown, shiftFor, Which } from ".";
-import { IconComponent, MailIcon, PersonAddIcon, UndoIcon } from "./icons";
-import { cl, IconButton, Panel } from "./ui";
+import { IconComponent, MailIcon, PersonAddIcon, UndoIcon } from "../_shared/icons";
+import { IconButton, Panel } from "../_shared/ui";
+import { cl } from "./styles";
 
 const ROWS: { which: Which; label: string; where: string; icon: IconComponent; }[] = [
     { which: "friends", label: "Friend requests", where: "The Friends button and its Pending tab", icon: PersonAddIcon },

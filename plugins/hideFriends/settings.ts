@@ -7,10 +7,10 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { forgetSaved, keepSaved } from "./friends";
+import { forgetSaved, keepSaved } from "../_shared/friends";
+import { menuChips } from "../_shared/ui";
 import { HiddenList } from "./HiddenList";
 import { startImplicit, stopImplicit } from "./implicit";
-import { menuChips } from "./ui";
 
 /** Whether the plugin is running, so a setting changed while it is off waits for it to be on */
 let running = false;

@@ -4,14 +4,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
 
 import { definePluginSettings, migratePluginSettings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType } from "@utils/types";
 
-import { SpeedIcon } from "./icons";
-import { About } from "./ui";
+import { SpeedIcon } from "../_shared/icons";
+import { About } from "../_shared/ui";
 
 const logger = new Logger("Performance");
 

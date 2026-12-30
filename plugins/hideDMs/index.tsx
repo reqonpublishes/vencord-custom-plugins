@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
@@ -12,13 +11,13 @@ import definePlugin from "@utils/types";
 import { Channel, User } from "@vencord/discord-types";
 import { ChannelStore, Menu } from "@webpack/common";
 
+import { EyeIcon, MailOffIcon } from "../_shared/icons";
+import { place } from "../_shared/menu";
 import { leaveOutResults, switcherPatch } from "../_shared/switcher";
-import { EyeIcon, MailOffIcon } from "./icons";
-import { place } from "./menu";
+import { About } from "../_shared/ui";
+import { done } from "../_shared/undo";
 import { settings } from "./settings";
 import { count, dmOf, hideChat, isAway, isHidden, isShowing, load, problem, reload, show, showChat, start, stop } from "./store";
-import { About } from "./ui";
-import { done } from "./undo";
 
 function entry(channelId: string) {
     const away = isHidden(channelId);
@@ -76,7 +75,6 @@ export default definePlugin({
 
     settingsAboutComponent: () => (
         <About
-            menus
             icon={MailOffIcon}
             title="Hide conversations from your DM list"
             steps={[

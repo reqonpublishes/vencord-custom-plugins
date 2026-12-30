@@ -7,11 +7,12 @@
 import { ContextMenuApi, Menu, showToast, TextInput, useEffect, useRef, UserStore, useState } from "@webpack/common";
 import type { MouseEvent } from "react";
 
-import { askFirst } from "./ask";
-import { CheckIcon, PersonIcon, UndoIcon } from "./icons";
+import { askFirst } from "../_shared/ask";
+import { CheckIcon, PersonIcon, UndoIcon } from "../_shared/icons";
+import { IconButton } from "../_shared/ui";
 import { pictureUrl } from "./rewrite";
 import { deletePreset, inSwitcher, isPreset, isWearing, Look, lookFor, onChange, presetCalled, presetNames, renamePreset, revert, savePreset, setInSwitcher, setLook, summary } from "./store";
-import { cl, IconButton } from "./ui";
+import { cl } from "./styles";
 
 /** Enough presets that finding one by eye takes a while */
 const SEARCH_FROM = 6;

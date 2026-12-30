@@ -7,9 +7,10 @@
 import { openUserProfile } from "@utils/discord";
 import { useEffect, useState } from "@webpack/common";
 
-import { BookmarkIcon, ChatIcon, CloseIcon } from "./icons";
+import { BookmarkIcon, ChatIcon, CloseIcon } from "../_shared/icons";
+import { Empty, Panel, RoundButton, Row, Rows } from "../_shared/ui";
 import { all, count, describe, load, onChange, openDM, remove } from "./store";
-import { cl,Empty, Panel, RoundButton, Row, Rows } from "./ui";
+import { cl } from "./styles";
 
 /** From this many on, the list gets a search box */
 const SEARCH_FROM = 8;

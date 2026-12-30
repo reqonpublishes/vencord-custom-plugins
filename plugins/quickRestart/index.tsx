@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
+import "../_shared/ui.css";
 import "./styles.css";
 
 import { definePluginSettings, migratePluginSettings, Settings } from "@api/Settings";
@@ -14,8 +14,9 @@ import definePlugin, { OptionType, StartAt } from "@utils/types";
 import { findByPropsLazy } from "@webpack";
 import { FluxDispatcher, React, SelectedChannelStore, showToast } from "@webpack/common";
 
-import { BoltIcon, PowerIcon, PuzzleIcon, RefreshIcon } from "./icons";
-import { About, IconButton, Panel } from "./ui";
+import { onAtLoad } from "../_shared/atLoad";
+import { BoltIcon, PowerIcon, PuzzleIcon, RefreshIcon } from "../_shared/icons";
+import { About, IconButton, Panel } from "../_shared/ui";
 
 const logger = new Logger("QuickRestart");
 
@@ -58,7 +59,7 @@ function unpatched(name: string, plugin: any): boolean {
     if (!plugin.patches?.length) return false;
 
     try {
-        return plugin.patchesLive ? !plugin.patchesLive() : true;
+        return plugin.patchesLive ? !plugin.patchesLive() : !onAtLoad(name);
     } catch {
         return true;
     }

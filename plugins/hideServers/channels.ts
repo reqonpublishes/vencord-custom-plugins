@@ -15,7 +15,7 @@
 import { Logger } from "@utils/Logger";
 import { ChannelStore, GuildStore } from "@webpack/common";
 
-import { saved } from "./saved";
+import { saved } from "../_shared/saved";
 import { settings } from "./settings";
 
 const KEY = "HideServers_Channels";

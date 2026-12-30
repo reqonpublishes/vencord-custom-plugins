@@ -11,9 +11,9 @@ import { Message } from "@vencord/discord-types";
 import { findCssClassesLazy } from "@webpack";
 import { ChannelStore, MessageStore, moment, UserStore } from "@webpack/common";
 
-import { attachmentsFor, PickedFile } from "./files";
-import { saved } from "./saved";
-import { searchStarted } from "./searchWatch";
+import { attachmentsFor, PickedFile } from "../_shared/files";
+import { saved } from "../_shared/saved";
+import { searchStarted } from "../_shared/searchWatch";
 import { settings } from "./settings";
 
 const KEY = "InspectMessages_Edits";
@@ -673,7 +673,7 @@ function inScope(searchId: string, channelId: string): boolean {
  * before, in searchWatch.ts.
  */
 export function noteSearch(action: any) {
-    const started = searchStarted();
+    const started = searchStarted("InspectMessages");
     if (!started || !Array.isArray(action?.ids)) return;
 
     for (const id of action.ids) asked.set(String(id), started);

@@ -1,0 +1,4 @@
+/* Buttons that only show while Ctrl is held: one class on the page, and nothing is drawn again */
+body:not(.vc-cp-ctrl-down) .vc-cp-ctrl-only {
+    display: none !important;
+}

@@ -6,14 +6,12 @@ yourself, set `VENCORD_DIR` to a Vencord folder where `pnpm install` has been ru
 
 ```powershell
 $env:VENCORD_DIR = "$HOME\Vencord"
-node tools/check/copies.mjs
 node --test --test-timeout=20000 (Get-ChildItem tools\check\*.test.mjs).FullName
 node tools/check/patches.mjs "$env:TEMP\discord-scripts"
 ```
 
 | Check | What it catches |
 | --- | --- |
-| `copies.mjs` | A shared file changed in one plugin and not the others. Needs no Vencord. |
 | `plugins.test.mjs` | Saved data being lost, a sync erasing things, and fake friend buttons reaching Discord. |
 | `dms.test.mjs`, `servers.test.mjs` | Something hidden showing up, something not hidden going missing, and Show Hidden not showing everything. |
 | `shared.test.mjs` | The parts every plugin uses: changing what Discord is told and giving it back. |

@@ -7,9 +7,9 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
+import { hoverChoice, menuChips } from "../_shared/ui";
 import { EditedSetting } from "./EditedPanel";
 import { forgetSaved, keepSaved } from "./edits";
-import { hoverChoice, menuChips } from "./ui";
 
 export const settings = definePluginSettings({
     menus: {

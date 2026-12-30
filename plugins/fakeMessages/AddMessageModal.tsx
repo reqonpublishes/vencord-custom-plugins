@@ -8,12 +8,12 @@ import { FormSwitch } from "@components/FormSwitch";
 import { Message, ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { ChannelStore, Modal, openModal, TextArea, UserStore, useState } from "@webpack/common";
 
-import { DateField } from "./DateField";
-import { FilesField, PickedFile } from "./files";
-import { LockIcon, PersonIcon, ReplyIcon } from "./icons";
+import { DateField } from "../_shared/DateField";
+import { FilesField, PickedFile } from "../_shared/files";
+import { LockIcon, PersonIcon, ReplyIcon } from "../_shared/icons";
+import { remember } from "../_shared/undo";
 import { addMessage, isFake, removeMessage, Reply } from "./store";
-import { cl } from "./ui";
-import { remember } from "./undo";
+import { cl } from "./styles";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

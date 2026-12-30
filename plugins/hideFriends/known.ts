@@ -7,7 +7,7 @@
 import { get, set } from "@api/DataStore";
 import { Logger } from "@utils/Logger";
 
-import { tryUntil } from "./saved";
+import { tryUntil } from "../_shared/saved";
 
 /**
  * What was on a list the last time the plugin could see it.

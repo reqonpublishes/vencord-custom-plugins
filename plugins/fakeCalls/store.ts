@@ -7,11 +7,11 @@
 import { Logger } from "@utils/Logger";
 import { Flux, FluxDispatcher, UserStore } from "@webpack/common";
 
-import { guarded, noteFake } from "./guard";
-import { placeIn } from "./placeIn";
-import { saved } from "./saved";
+import { guarded, noteFake } from "../_shared/guard";
+import { placeIn } from "../_shared/placeIn";
+import { saved } from "../_shared/saved";
+import { idAt } from "../_shared/snowflake";
 import { settings } from "./settings";
-import { idAt } from "./snowflake";
 
 const logger = new Logger("FakeCalls");
 

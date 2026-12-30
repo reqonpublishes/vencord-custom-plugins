@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { definePluginSettings, Settings } from "@api/Settings";
@@ -13,17 +12,18 @@ import { User } from "@vencord/discord-types";
 import { findByPropsLazy, findStoreLazy } from "@webpack";
 import { FluxDispatcher, Menu, showToast, UserStore } from "@webpack/common";
 
+import { onAtLoad } from "../_shared/atLoad";
+import { InspectIcon, MasksIcon, UndoIcon } from "../_shared/icons";
+import { place } from "../_shared/menu";
+import { About, menuChips } from "../_shared/ui";
 import { startHealing, stopHealing } from "./heal";
-import { InspectIcon, MasksIcon, UndoIcon } from "./icons";
 import { forgetUnused, preload, whenReady } from "./images";
 import { openInspect } from "./InspectModal";
-import { place } from "./menu";
 import { redrawPresence, startPresence, stopPresence } from "./presence";
 import { ProfilesPanel } from "./ProfilesPanel";
 import { avatarFor, bannerFor, joinedAt, presetAccountId, presetForAccount, profileLoaded, realAccountCount, realUser, redraw, startRewriting, stopRewriting } from "./rewrite";
 import { loadWhole, stealLook } from "./steal";
 import { asRecord, editedIds, freeName, invalidate, load, lookFor, onChange, presetCalled, presetNames, problem, revert, savePreset, setInSwitcher, setLook, wornPreset } from "./store";
-import { About, menuChips } from "./ui";
 
 /** Discord's own voice actions; disconnect is what the hang-up button runs */
 const VoiceActions = findByPropsLazy("selectVoiceChannel", "disconnect");
@@ -69,9 +69,6 @@ const settings = definePluginSettings({
         component: ProfilesPanel
     }
 });
-
-/** Whether Discord loaded with this switched on - the picture patches only go in then */
-const enabledAtLoad = !!Settings.plugins.InspectProfiles?.enabled;
 
 /** Keep somebody's whole profile as a preset, named after them */
 async function steal(user: User) {
@@ -178,7 +175,6 @@ export default definePlugin({
 
     settingsAboutComponent: () => (
         <About
-            menus
             icon={InspectIcon}
             title="Make any profile look how you want"
             steps={[
@@ -354,9 +350,7 @@ export default definePlugin({
     bannerFor,
 
     /** Whether the picture patches went in, which is only when Discord loaded with this on */
-    patchesLive() {
-        return enabledAtLoad;
-    },
+    patchesLive: () => onAtLoad("InspectProfiles"),
 
     /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,

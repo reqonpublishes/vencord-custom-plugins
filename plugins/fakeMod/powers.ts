@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { BlockIcon, ClockIcon, EyeIcon, FlagIcon, GavelIcon, IconComponent, PencilIcon, ServerIcon, ShieldIcon, TrashIcon, UndoIcon } from "./icons";
+import { BlockIcon, ClockIcon, EyeIcon, FlagIcon, GavelIcon, IconComponent, PencilIcon, ServerIcon, ShieldIcon, TrashIcon, UndoIcon } from "../_shared/icons";
 
 /** How far up the ladder you are pretending to be. Each rank can do everything the one below can */
 export const RANKS = ["trial", "moderator", "senior"] as const;

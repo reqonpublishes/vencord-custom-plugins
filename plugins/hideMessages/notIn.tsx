@@ -8,7 +8,7 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { findByCodeLazy } from "@webpack";
 import { ChannelStore, React, SelectedChannelStore, useEffect, useState } from "@webpack/common";
 
-import { placeOf } from "./places";
+import { placeOf } from "../_shared/places";
 import { searchExcludedIds, setSearchExcluded } from "./store";
 
 /**

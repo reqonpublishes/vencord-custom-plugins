@@ -6,7 +6,7 @@
 
 import { Logger } from "@utils/Logger";
 
-import { saved } from "./saved";
+import { saved } from "../_shared/saved";
 
 /**
  * Everything a profile can be made to say.

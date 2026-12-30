@@ -13,13 +13,14 @@ import { Logger } from "@utils/Logger";
 import { moment, React } from "@webpack/common";
 
 import { settings } from ".";
-import { askFirst } from "./ask";
+import { askFirst } from "../_shared/ask";
+import { ChevronDownIcon, CursorIcon, EyeIcon, EyeOffIcon, GearIcon, IconComponent, MenuIcon, RefreshIcon, ScreenShareIcon, SyncIcon, TrashIcon, UndoIcon, WrenchIcon } from "../_shared/icons";
+import { say } from "../_shared/say";
+import { IconButton } from "../_shared/ui";
 import { deleteAllData } from "./data";
 import { applying, Entry, flipAll, installed, isEnabled, isOn, isView, needsRestart, pluginOf, problemOf, resetOn, SECTIONS, setOn, summaryOf, usable } from "./hub";
-import { ChevronDownIcon, CursorIcon, EyeIcon, EyeOffIcon, GearIcon, IconComponent, MenuIcon, RefreshIcon, ScreenShareIcon, SyncIcon, TrashIcon, UndoIcon, WrenchIcon } from "./icons";
 import { isProtecting, onProtectionChange, raisedForShare } from "./protect";
-import { say } from "./say";
-import { cl, IconButton } from "./ui";
+import { cl } from "./styles";
 
 const logger = new Logger("PluginHub");
 
@@ -50,7 +51,7 @@ function PluginCard({ entry, onChange }: { entry: Entry; onChange(): void; }) {
 
     return (
         <div
-            className={cl("card", on || waiting ? "card-on" : "", problem ? "card-problem" : "")}
+            className={cl("plugin", on || waiting ? "plugin-on" : "", problem ? "plugin-problem" : "")}
             role="button"
             tabIndex={0}
             aria-label={`${label} settings`}
@@ -63,15 +64,15 @@ function PluginCard({ entry, onChange }: { entry: Entry; onChange(): void; }) {
                 }
             }}
         >
-            <div className={cl("card-top")}>
-                <Icon className={cl("card-icon")} height={22} width={22} />
+            <div className={cl("plugin-top")}>
+                <Icon className={cl("plugin-icon")} height={22} width={22} />
                 {/* the switch is its own control: flipping it should not open the settings too */}
                 <div onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
                     <Switch checked={on || waiting} onChange={next => flip(plugin, label, next, onChange)} />
                 </div>
             </div>
-            <div className={cl("card-name")}>{label}</div>
-            <div className={cl("card-status")} role={problem ? "alert" : undefined}><span className={cl("card-status-text")}>{status}</span></div>
+            <div className={cl("plugin-name")}>{label}</div>
+            <div className={cl("plugin-status")} role={problem ? "alert" : undefined}><span className={cl("plugin-status-text")}>{status}</span></div>
         </div>
     );
 }
@@ -82,14 +83,14 @@ function LayoutChoice() {
     const current = layout === "list" ? "list" : "tiles";
 
     return (
-        <div className={cl("choice")} role="radiogroup" aria-label="Layout">
+        <div className={cl("picker")} role="radiogroup" aria-label="Layout">
             {(["tiles", "list"] as const).map(value => (
                 <button
                     key={value}
                     type="button"
                     role="radio"
                     aria-checked={current === value}
-                    className={cl("choice-option", current === value ? "choice-on" : "")}
+                    className={cl("picker-option", current === value ? "picker-on" : "")}
                     onClick={() => void (settings.store.layout = value)}
                 >
                     {value === "tiles" ? "Tiles" : "List"}
@@ -155,14 +156,14 @@ function ButtonChoice({ setting, icon: Icon, name, detail }: { setting: "menuBut
                 <div className={cl("item-name")}>{name}</div>
                 <div className={cl("item-detail")}>{detail}</div>
             </div>
-            <div className={cl("choice")} role="radiogroup" aria-label={name}>
+            <div className={cl("picker")} role="radiogroup" aria-label={name}>
                 {BUTTON_CHOICES.map(choice => (
                     <button
                         key={choice.value}
                         type="button"
                         role="radio"
                         aria-checked={current === choice.value}
-                        className={cl("choice-option", current === choice.value ? "choice-on" : "")}
+                        className={cl("picker-option", current === choice.value ? "picker-on" : "")}
                         onClick={() => void (settings.store[setting] = choice.value)}
                     >
                         {choice.label}
@@ -391,7 +392,7 @@ function HomePage() {
     return (
         <SettingsTab>
             <div className={cl("page")}>
-                <section className={cl("section")}>
+                <section className={cl("block")}>
                     <div className={cl("heading-row")}>
                         <h2 className={cl("heading")}>Overview</h2>
                         <LayoutChoice />
@@ -405,11 +406,11 @@ function HomePage() {
                     if (!rows.length) return null;
 
                     return (
-                        <section className={cl("section")} key={id}>
+                        <section className={cl("block")} key={id}>
                             <h2 className={cl("heading")}>{title}</h2>
                             {tiles
                                 ? (
-                                    <div className={cl("cards")}>
+                                    <div className={cl("plugins")}>
                                         {rows.map(entry => <PluginCard key={entry.plugin} entry={entry} onChange={update} />)}
                                     </div>
                                 )
@@ -470,13 +471,13 @@ function SyncPage() {
     return (
         <SettingsTab>
             <div className={cl("page")}>
-                <section className={cl("section")}>
+                <section className={cl("block")}>
                     {entry
                         ? <PluginRow entry={entry} onChange={update} />
                         : <div className={cl("item-detail")}>Cloud Sync is not installed.</div>}
                 </section>
                 {on && sync?.started && Panel && (
-                    <section className={cl("section")}>
+                    <section className={cl("block")}>
                         <Panel />
                     </section>
                 )}
@@ -493,7 +494,7 @@ function ToolsPage() {
     return (
         <SettingsTab>
             <div className={cl("page")}>
-                <section className={cl("section")}>
+                <section className={cl("block")}>
                     <h2 className={cl("heading")}>Tools</h2>
                     {tools.map(entry => <PluginRow key={entry.plugin} entry={entry} onChange={update} />)}
                 </section>
@@ -510,7 +511,7 @@ function SettingsPage() {
     return (
         <SettingsTab>
             <div className={cl("page")}>
-                <section className={cl("section")}>
+                <section className={cl("block")}>
                     <h2 className={cl("heading")}>Everywhere</h2>
                     <div className={cl("item", undo !== false ? "" : "item-off")}>
                         <div className={cl("tile")}><UndoIcon height={20} width={20} /></div>
@@ -522,13 +523,13 @@ function SettingsPage() {
                     </div>
                 </section>
 
-                <section className={cl("section")}>
+                <section className={cl("block")}>
                     <h2 className={cl("heading")}>Buttons</h2>
                     <ButtonChoice setting="menuButtons" icon={MenuIcon} name="Menu buttons" detail="When plugin options show in right-click menus." />
                     <ButtonChoice setting="hoverButtons" icon={CursorIcon} name="Hover buttons" detail="When plugin buttons show above messages." />
                 </section>
 
-                <section className={cl("section")}>
+                <section className={cl("block")}>
                     <h2 className={cl("heading")}>Reset</h2>
                     <ResetChoices onChange={update} />
                     <DeleteData />

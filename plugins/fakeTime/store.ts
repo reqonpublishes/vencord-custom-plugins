@@ -21,10 +21,10 @@ import { del, get, set } from "@api/DataStore";
 import { Logger } from "@utils/Logger";
 import { FluxDispatcher, MessageStore } from "@webpack/common";
 
+import { saved } from "../_shared/saved";
+import { timeOf } from "../_shared/snowflake";
 import { reloadChat } from "./chat";
-import { saved } from "./saved";
 import { settings } from "./settings";
-import { timeOf } from "./snowflake";
 
 const logger = new Logger("FakeTime");
 

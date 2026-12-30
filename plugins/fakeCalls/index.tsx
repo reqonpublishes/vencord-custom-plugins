@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
@@ -12,11 +11,13 @@ import definePlugin from "@utils/types";
 import { Channel, Message, User } from "@vencord/discord-types";
 import { ChannelStore, FluxDispatcher, Menu } from "@webpack/common";
 
+import { whenGuarded } from "../_shared/guard";
+import { PhoneAddIcon, TrashIcon } from "../_shared/icons";
+import { place } from "../_shared/menu";
+import { About } from "../_shared/ui";
+import { remember } from "../_shared/undo";
 import { openAddCall } from "./AddCallModal";
-import { PhoneAddIcon, TrashIcon } from "./icons";
 import { startLive, stopLive } from "./live";
-import { place } from "./menu";
-import { whenGuarded } from "./guard";
 import { settings } from "./settings";
 import {
     addCall,
@@ -35,8 +36,6 @@ import {
     takeAllOffScreen,
     total
 } from "./store";
-import { About } from "./ui";
-import { remember } from "./undo";
 
 let interceptorRegistered = false;
 
@@ -162,7 +161,6 @@ export default definePlugin({
 
     settingsAboutComponent: () => (
         <About
-            menus
             icon={PhoneAddIcon}
             title="Add calls that never happened"
             steps={[

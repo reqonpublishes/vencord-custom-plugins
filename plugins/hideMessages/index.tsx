@@ -4,18 +4,20 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
-import "./styles.css";
-
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { Channel, Message, User } from "@vencord/discord-types";
 import { ChannelStore, FluxDispatcher, Menu, SelectedChannelStore } from "@webpack/common";
 
-import { ctrlGated, GatedIcon, startCtrlTracking, stopCtrlTracking } from "./ctrlGate";
-import { ChatOffIcon, CloseIcon, EyeIcon, EyeOffIcon, FlagIcon, SearchIcon, SearchOffIcon, StrikeIcon } from "./icons";
-import { isShared, place } from "./menu";
+import { choices } from "../_shared/choices";
+import { ctrlGated, GatedIcon, startCtrlTracking, stopCtrlTracking } from "../_shared/ctrlGate";
+import { ChatOffIcon, CloseIcon, EyeIcon, EyeOffIcon, FlagIcon, SearchIcon, SearchOffIcon, StrikeIcon } from "../_shared/icons";
+import { place } from "../_shared/menu";
+import { hidesButtons } from "../_shared/share";
+import { About } from "../_shared/ui";
+import { remember } from "../_shared/undo";
+import { HiddenPanel } from "./HiddenPanel";
 import { applyNotIn, clearNotIn, notInChanged, notInSet, renderNotIn, resetNotIn, useNotIn } from "./notIn";
 import { startSearchFill, stopSearchFill } from "./searchFill";
 import { settings } from "./settings";
@@ -40,9 +42,6 @@ import {
     stats,
     stopStore
 } from "./store";
-import { HiddenPanel } from "./HiddenPanel";
-import { About } from "./ui";
-import { remember } from "./undo";
 import { openHideWords } from "./WordsModal";
 
 const HideIcon: GatedIcon = EyeOffIcon;
@@ -95,7 +94,7 @@ let anchor: { channelId: string; messageId: string; } | null = null;
  * When the hover button shows: Hover buttons on Reqord Settings, or this plugin's own
  * choice without it. Right-click entries follow Menu buttons there, in place().
  */
-const hoverMode = (): string => (window as any).vcHoverMode ?? settings.store.button ?? "ctrl";
+const hoverMode = (): string => choices.hover ?? settings.store.button ?? "ctrl";
 
 // Whether these show at all - always, with Ctrl, never - is Reqord Settings' choice, made in place().
 const messageCtx: NavContextMenuPatchCallback = (children, { message }: { message: Message; }) => {
@@ -280,7 +279,6 @@ export default definePlugin({
 
     settingsAboutComponent: () => (
         <About
-            menus
             icon={ChatOffIcon}
             title="Hide messages from your own view"
             steps={[
@@ -380,7 +378,7 @@ export default definePlugin({
 
             return {
                 label: "Hide Message",
-                icon: mode === "ctrl" || isShared() ? CtrlHideIcon : HideIcon,
+                icon: mode === "ctrl" || hidesButtons() ? CtrlHideIcon : HideIcon,
                 message: msg,
                 channel: ChannelStore.getChannel(msg.channel_id),
                 onClick: () => undoable(msg.channel_id, "Hide Message", () => hideMessage(msg.channel_id, msg.id))
@@ -396,7 +394,7 @@ export default definePlugin({
         // Older choices that no longer exist: Shift became Ctrl, and "Same as right-click
         // buttons" is simply what happens now with Reqord Settings
         if (["shift", "menus"].includes(settings.store.button as string)) settings.store.button = "ctrl";
-        startCtrlTracking();
+        startCtrlTracking("HideMessages");
 
         // Registered before the store is read, not after: reading it is asynchronous, and
         // a channel that finishes loading in the meantime has to be seen. Flux has no
@@ -416,7 +414,7 @@ export default definePlugin({
     stop() {
         anchor = null;
         running = false;
-        stopCtrlTracking();
+        stopCtrlTracking("HideMessages");
         stopSearchFill();
         // already off the screen while everything was showing
         if (!peeking) stopStore();

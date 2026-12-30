@@ -7,13 +7,13 @@
 import { Logger } from "@utils/Logger";
 import { ChannelStore, Flux, FluxDispatcher, MessageCache, UserStore } from "@webpack/common";
 
-import { attachmentsFor, PickedFile } from "./files";
-import { guarded, noteFake } from "./guard";
-import { placeIn } from "./placeIn";
-import { saved } from "./saved";
-import { searchStarted } from "./searchWatch";
+import { attachmentsFor, PickedFile } from "../_shared/files";
+import { guarded, noteFake } from "../_shared/guard";
+import { placeIn } from "../_shared/placeIn";
+import { saved } from "../_shared/saved";
+import { searchStarted } from "../_shared/searchWatch";
+import { idAt } from "../_shared/snowflake";
 import { settings } from "./settings";
-import { idAt } from "./snowflake";
 
 const logger = new Logger("FakeMessages");
 
@@ -481,7 +481,7 @@ const asked = new Map<string, { query: any; offset?: number; }>();
  * they asked for was heard a moment before, in searchWatch.ts.
  */
 function noteSearch(action: any) {
-    const started = searchStarted();
+    const started = searchStarted("FakeMessages");
     if (!started || !Array.isArray(action?.ids)) return;
 
     for (const id of action.ids) asked.set(String(id), started);

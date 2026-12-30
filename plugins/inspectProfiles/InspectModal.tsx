@@ -4,26 +4,26 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./styles.css";
 
 import { ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { findByPropsLazy } from "@webpack";
 import { ColorPicker, Modal, moment, openModal, ScrollerThin, SearchableSelect, showToast, TextArea, TextInput, useEffect, useRef, UserStore, useState } from "@webpack/common";
 
-import { askFirst } from "./ask";
+import { askFirst } from "../_shared/ask";
+import { DateField } from "../_shared/DateField";
+import { BookmarkIcon, CheckIcon, CloseIcon, CopyIcon, IconComponent, ImageIcon, LinkIcon, MasksIcon, PaletteIcon, PersonIcon, StarIcon, TrashIcon, UndoIcon } from "../_shared/icons";
+import { IconButton } from "../_shared/ui";
 import { Badge, BADGES, badgesFor, GROUPS, realKeys, withBadge } from "./badges";
 import { CollectiblesTab, decorationPicture } from "./Collectibles";
-import { DateField } from "./DateField";
-import { BookmarkIcon, CheckIcon, CloseIcon, CopyIcon, IconComponent, ImageIcon, LinkIcon, MasksIcon, PaletteIcon, PersonIcon, StarIcon, TrashIcon, UndoIcon } from "./icons";
 import { keep } from "./images";
-import { PresetRows } from "./PresetRows";
 import { realActivities, realOutbox, realStatus } from "./presence";
+import { PresetRows } from "./PresetRows";
 import { pictureUrl, realProfile, realUser } from "./rewrite";
 import { loadWhole, PARTS, skippedParts, stealLook, toggleStealPart } from "./steal";
 import {
     Connection, freeName, Look, lookFor, NOTHING, presetCalled, presetNames, revert, savePreset, setLook, tidyName,
 } from "./store";
-import { cl, IconButton } from "./ui";
+import { cl } from "./styles";
 
 /** Discord's own list of connection services: their names and their logos */
 const Platforms: {

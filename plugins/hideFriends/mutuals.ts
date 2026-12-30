@@ -8,7 +8,7 @@ import { Logger } from "@utils/Logger";
 import { findStore } from "@webpack";
 import { FluxDispatcher } from "@webpack/common";
 
-import { changes, showsAsGone } from "./friends";
+import { changes, showsAsGone } from "../_shared/friends";
 
 const logger = new Logger("HideFriends");
 

@@ -7,9 +7,9 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
+import { hoverChoice, menuChips } from "../_shared/ui";
 import { HiddenSetting } from "./HiddenPanel";
 import { forgetSaved, keepSaved } from "./store";
-import { hoverChoice, menuChips } from "./ui";
 
 export const settings = definePluginSettings({
     // When the Hide button shows above a message. Drawn by the choice below, and only used

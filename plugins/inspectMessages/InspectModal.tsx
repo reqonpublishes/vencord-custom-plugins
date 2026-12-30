@@ -4,18 +4,16 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { classNameFactory } from "@api/Styles";
 import { FormSwitch } from "@components/FormSwitch";
 import { Message, ModalAction, RenderModalProps } from "@vencord/discord-types";
 import { Modal, openModal, TextArea, useState } from "@webpack/common";
 
-import { DateField } from "./DateField";
+import { DateField } from "../_shared/DateField";
+import { FilesField, fromAttachment, PickedFile } from "../_shared/files";
+import { LockIcon } from "../_shared/icons";
+import { remember } from "../_shared/undo";
 import { applyEdit, getFiles, getHighlight, getOriginal, isEdited, looksLikePing, ownFiles, resetEdit, restoreEdit, snapshotEdit, toDate } from "./edits";
-import { FilesField, fromAttachment, PickedFile } from "./files";
-import { LockIcon } from "./icons";
-import { remember } from "./undo";
-
-export const cl = classNameFactory("vc-cim-");
+import { cl } from "./styles";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -29,7 +27,6 @@ function fromInputValue(value: string) {
     const date = new Date(value);
     return isNaN(date.getTime()) ? null : date;
 }
-
 
 function Chip({ onClick, children, title, wide }: { onClick(): void; children: string; title?: string; wide?: boolean; }) {
     return (

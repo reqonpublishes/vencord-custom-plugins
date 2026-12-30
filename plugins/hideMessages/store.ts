@@ -9,9 +9,9 @@ import { Message } from "@vencord/discord-types";
 import { findByPropsLazy } from "@webpack";
 import { FluxDispatcher, MessageCache, MessageStore, SelectedChannelStore, UserStore } from "@webpack/common";
 
-import { saved } from "./saved";
+import { saved } from "../_shared/saved";
+import { compareIds, idNow, timeOf } from "../_shared/snowflake";
 import { settings } from "./settings";
-import { compareIds, idNow, timeOf } from "./snowflake";
 
 /**
  * Every module that might know how to load a channel.

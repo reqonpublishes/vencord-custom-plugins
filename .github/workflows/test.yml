@@ -31,8 +31,6 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
-      - name: Shared files match
-        run: node ours/tools/check/copies.mjs
       - name: Install and build
         run: |
           mkdir -p vencord/src/userplugins

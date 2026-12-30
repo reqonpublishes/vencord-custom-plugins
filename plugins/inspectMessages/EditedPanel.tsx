@@ -7,12 +7,12 @@
 import { useForceUpdater } from "@utils/react";
 import { IconUtils, UserStore } from "@webpack/common";
 
-import { askFirst } from "./ask";
-import { ChatGroups, JumpIcon, ListOrLink, openChat } from "./chats";
+import { askFirst } from "../_shared/ask";
+import { ChatGroups, JumpIcon, ListOrLink, openChat } from "../_shared/chats";
+import { PencilIcon, UndoIcon } from "../_shared/icons";
+import { Empty, IconButton, Panel, RoundButton } from "../_shared/ui";
+import { remember } from "../_shared/undo";
 import { clearAllEdits, countEdits, listEdits, resetEdit, restoreEdit, snapshotEdit } from "./edits";
-import { PencilIcon, UndoIcon } from "./icons";
-import { Empty, IconButton, Panel, RoundButton } from "./ui";
-import { remember } from "./undo";
 
 type Edit = ReturnType<typeof listEdits>[number];
 
@@ -35,11 +35,13 @@ function revert(id: string) {
 }
 
 /** In the plugin's own window: a way to the list on Reqord Settings, or the list itself */
-export const EditedSetting = () => (
-    <ListOrLink plugin="InspectMessages" label={countEdits() ? plural(countEdits(), "changed message") : "No changed messages"}>
-        <EditedPanel />
-    </ListOrLink>
-);
+export function EditedSetting() {
+    return (
+        <ListOrLink plugin="InspectMessages" label={countEdits() ? plural(countEdits(), "changed message") : "No changed messages"}>
+            <EditedPanel />
+        </ListOrLink>
+    );
+}
 
 /** Every changed message, by chat: what it says now, what it really says, and a way back for each */
 export function EditedPanel() {

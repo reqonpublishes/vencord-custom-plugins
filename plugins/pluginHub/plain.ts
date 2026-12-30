@@ -15,7 +15,7 @@ let stopped: string[] = [];
 let realBuildLayout: any = null;
 
 /** The class prefixes of the plugins kept on for a share, whose things stay on screen */
-const KEPT_PREFIXES = ["vc-chm", "vc-cim", "vc-cfm", "vc-chd", "vc-chf", "vc-chs", "vc-cfc", "vc-cfn", "vc-cip", "vc-cff", "vc-cfmod", "vc-hub"];
+const KEPT_PREFIXES = ["vc-cp", "vc-chm", "vc-cim", "vc-cfm", "vc-chd", "vc-chf", "vc-chs", "vc-cfc", "vc-cfn", "vc-cip", "vc-cff", "vc-cfmod", "vc-hub"];
 
 /**
  * What a turned-off plugin leaves behind on screen until Discord next draws that part.

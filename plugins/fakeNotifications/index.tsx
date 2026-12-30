@@ -4,16 +4,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
-import "./styles.css";
-
 import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { MessageRequestStore, RelationshipStore } from "@webpack/common";
 
-import { BellIcon } from "./icons";
+import { BellIcon } from "../_shared/icons";
+import { About } from "../_shared/ui";
 import { settings } from "./settings";
-import { About } from "./ui";
 
 export type Which = "friends" | "requests";
 

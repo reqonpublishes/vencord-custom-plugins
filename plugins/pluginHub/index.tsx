@@ -4,21 +4,19 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
-import "./styles.css";
-
 import { definePluginSettings } from "@api/Settings";
 import SettingsPlugin from "@plugins/_core/settings";
 import { closeAllModals } from "@utils/modal";
 import definePlugin, { OptionType } from "@utils/types";
 import { SettingsRouter } from "@webpack/common";
 
+import { choices, When } from "../_shared/choices";
+import { ChatIcon, GearIcon, SyncIcon, TuneIcon, WrenchIcon } from "../_shared/icons";
+import { About, IconButton } from "../_shared/ui";
 import { applyOffList, FAKES, installed } from "./hub";
 import { lists, openOn, Pages } from "./HubPage";
-import { ChatIcon, GearIcon, SyncIcon, TuneIcon, WrenchIcon } from "./icons";
 import { isProtecting, onProtectionChange, pageHidden, refresh, startProtection, stopProtection } from "./protect";
 import { ACCOUNT_MENU, endShowing, quickToggles } from "./quick";
-import { About, IconButton } from "./ui";
 
 const KEY = "vencord_additional_settings";
 
@@ -111,14 +109,14 @@ export const settings = definePluginSettings({
     // When the plugins' right-click entries show: "always", "ctrl" or "never". Chosen on the page.
     menuButtons: {
         type: OptionType.CUSTOM,
-        default: "always" as "always" | "ctrl" | "never",
-        onChange: () => publishMenuMode()
+        default: "always" as When,
+        onChange: () => sayChoices()
     },
     // When the buttons in the bar above a message show, the same three ways
     hoverButtons: {
         type: OptionType.CUSTOM,
-        default: "ctrl" as "always" | "ctrl" | "never",
-        onChange: () => publishMenuMode()
+        default: "ctrl" as When,
+        onChange: () => sayChoices()
     },
     // How the page lays the plugins out: tiles, or the list it had before. Switched on the page.
     layout: {
@@ -133,21 +131,15 @@ export const settings = definePluginSettings({
         description: "Ctrl+Z takes back the last hide or fake",
         hidden: true,
         default: true,
-        onChange: () => publishMenuMode()
+        onChange: () => sayChoices()
     }
 });
 
-/**
- * Tell the other plugins when to show their buttons: in right-click menus, and in the bar above
- * a message.
- *
- * Left on the window, as the screen share is, so none of them depends on this one: with it
- * gone, the choice is gone and each plugin's own takes over.
- */
-export function publishMenuMode(on = true) {
-    (window as any).vcMenuMode = on ? settings.store.menuButtons ?? "always" : undefined;
-    (window as any).vcHoverMode = on ? settings.store.hoverButtons ?? "ctrl" : undefined;
-    (window as any).vcUndoOff = on && settings.store.undo === false;
+/** Tell the other plugins what is chosen here. Switched off, nothing is, and they do as they would by themselves */
+function sayChoices(on = true) {
+    choices.menus = on ? settings.store.menuButtons ?? "always" : "always";
+    choices.hover = on ? settings.store.hoverButtons ?? "ctrl" : null;
+    choices.undo = !on || settings.store.undo !== false;
 }
 
 const SECTION = "reqord_section";
@@ -200,7 +192,7 @@ function withSection(this: any, builder: any) {
 function listed(on: boolean) {
     shown = on;
     // the plugins' own windows show a way here only while here is there to go to
-    (window as any).vcOpenList = on ? openList : undefined;
+    choices.openList = on ? openList : null;
     if (on && !realBuildLayout) {
         realBuildLayout = SettingsPlugin.buildLayout;
         SettingsPlugin.buildLayout = withSection;
@@ -210,7 +202,7 @@ function listed(on: boolean) {
 /** Give Vencord its own sidebar builder back, unless something has since put its own on top */
 function unlist() {
     shown = false;
-    (window as any).vcOpenList = undefined;
+    choices.openList = null;
     if (realBuildLayout && SettingsPlugin.buildLayout === withSection) SettingsPlugin.buildLayout = realBuildLayout;
     realBuildLayout = null;
 }
@@ -259,7 +251,7 @@ export default definePlugin({
         listed(true);
         // "shift" was the held key before Ctrl
         if ((settings.store.menuButtons as string) === "shift") settings.store.menuButtons = "ctrl";
-        publishMenuMode();
+        sayChoices();
         unwatch = onProtectionChange(() => {
             listed(!pageHidden());
             if (isProtecting()) endShowing();
@@ -282,7 +274,7 @@ export default definePlugin({
         pending = null;
 
         stopProtection();
-        publishMenuMode(false);
+        sayChoices(false);
         unwatch?.();
         unwatch = null;
         unlist();

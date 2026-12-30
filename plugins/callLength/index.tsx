@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import "./shared.css";
 
 import { plugins } from "@api/PluginManager";
 import { definePluginSettings, Settings } from "@api/Settings";
@@ -15,10 +14,10 @@ import definePlugin, { OptionType } from "@utils/types";
 import { findStoreLazy } from "@webpack";
 import { ChannelStore, FluxDispatcher, MessageStore, React, SelectedChannelStore, useStateFromStores } from "@webpack/common";
 
-import { TimerIcon } from "./icons";
+import { TimerIcon } from "../_shared/icons";
+import { timeOf } from "../_shared/snowflake";
+import { About, choiceChips } from "../_shared/ui";
 import panelFix from "./panelFix.css?managed";
-import { timeOf } from "./snowflake";
-import { About, choiceChips } from "./ui";
 
 const CallStore: any = findStoreLazy("CallStore");
 

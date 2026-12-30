@@ -251,25 +251,9 @@ function widen() {
     spread([...waiting, ...more], true);
 }
 
-/**
- * Say on the window whether the screen is shared, for the other plugins to read.
- *
- * They keep their menu entries and hover buttons out of sight while it is, unless Ctrl is
- * held. Left on the window rather than asked of this plugin so that none of them depends on
- * this one being installed.
- */
+/** Ask the other plugins to keep their menu entries and buttons out of sight, unless Ctrl is held */
 function mark() {
-    const shared = isProtecting() && opt().shareHideMenus !== false;
-    askOfShare({ hideButtons: shared });
-    if ((window as any).vcScreenShared === shared) return;
-
-    (window as any).vcScreenShared = shared;
-
-    // Told as well as left to be read: a plugin with something on screen has to take it
-    // down now, not the next time it happens to look.
-    try {
-        window.dispatchEvent(new CustomEvent("vc-screen-shared", { detail: shared }));
-    } catch { /* the flag is still there to be read */ }
+    askOfShare({ hideButtons: isProtecting() && opt().shareHideMenus !== false });
 }
 
 export function startProtection() {

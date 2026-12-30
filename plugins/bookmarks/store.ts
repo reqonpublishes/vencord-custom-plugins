@@ -8,7 +8,7 @@ import { Logger } from "@utils/Logger";
 import { findByPropsLazy } from "@webpack";
 import { IconUtils, UserStore } from "@webpack/common";
 
-import { saved } from "./saved";
+import { saved } from "../_shared/saved";
 
 const KEY = "Bookmarks_People";
 
