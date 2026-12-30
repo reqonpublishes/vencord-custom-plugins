@@ -9,6 +9,7 @@ import { Logger } from "@utils/Logger";
 import { MessageStore } from "@webpack/common";
 
 import { saved } from "../_shared/saved";
+import { touch as touchShown } from "../_shared/shown";
 import { compareIds, idNow } from "../_shared/snowflake";
 import { settings } from "./settings";
 import { cleanRules, cleanWord, Rule, Span } from "./words";
@@ -81,6 +82,7 @@ export const hidesVersion = () => version;
 export function touch() {
     version++;
     ready = new Map();
+    touchShown();
 }
 
 function prepare(channelId: string): Hides | null {
@@ -503,6 +505,6 @@ export function reload() {
 }
 
 /** "Keep after restart" was switched on or off */
-export function keep(next: boolean) {
-    for (const one of [disk, previewsDisk]) next ? one.keep() : one.forget();
+export function keep(on: boolean) {
+    for (const one of [disk, previewsDisk]) one.keep(on);
 }

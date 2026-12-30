@@ -4,40 +4,19 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { FormSwitch } from "@components/FormSwitch";
 import { ModalAction, RenderModalProps } from "@vencord/discord-types";
-import { Modal, openModal, React, useState } from "@webpack/common";
+import { Modal, openModal, useState } from "@webpack/common";
 
-import { DateField } from "../_shared/DateField";
-import { ChatIcon, CloseIcon, ForumIcon, LockIcon } from "../_shared/icons";
+import { Choice, Choices, Hint, Private, Section, Switch, Switches, TextBox, TimeField } from "../_shared/form";
+import { ChatIcon, CloseIcon, ForumIcon } from "../_shared/icons";
 import { placeOf } from "../_shared/places";
 import { remember } from "../_shared/undo";
+import { plural } from "../_shared/words";
 import { setWords, wordsOf } from "./hidden";
 import { cl } from "./styles";
 import { cleanWord, Rule, Span } from "./words";
 
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-const WEEK = 7 * DAY;
-
-/** The same nudges as every other date here */
-const OFFSETS = [
-    { label: "-1d", ms: -DAY },
-    { label: "-1h", ms: -HOUR },
-    { label: "-5m", ms: -5 * MINUTE },
-    { label: "+5m", ms: 5 * MINUTE },
-    { label: "+1h", ms: HOUR },
-    { label: "+1d", ms: DAY }
-];
-
-function Chip({ onClick, children, wide, on }: { onClick(): void; children: string; wide?: boolean; on?: boolean; }) {
-    return (
-        <button className={cl("chip", wide ? "chip-wide" : "", on ? "chip-on" : "")} onClick={onClick}>
-            {children}
-        </button>
-    );
-}
+const WEEK = 7 * 24 * 60 * 60_000;
 
 /** One moment, short: "5 Oct, 2:00 PM", with the year only when it is not this one */
 function shortTime(ms: number) {
@@ -95,22 +74,6 @@ export function WordChip({ word, span, onRemove }: { word: string; span?: Span |
     );
 }
 
-/** A date with the nudges under it, as every date in these windows has */
-function When({ label, value, onChange }: { label: string; value: number; onChange(ms: number): void; }) {
-    return (
-        <section className={cl("section")}>
-            <h3 className={cl("label")}>{label}</h3>
-            <DateField value={value} withTime maxToday={false} onChange={onChange} />
-            <div className={cl("shifts")}>
-                {OFFSETS.map(({ label, ms }) => (
-                    <Chip key={label} onClick={() => onChange(value + ms)}>{label}</Chip>
-                ))}
-                <Chip wide onClick={() => onChange(Date.now())}>Now</Chip>
-            </div>
-        </section>
-    );
-}
-
 /** The words that hide a message in one chat, and the ones that hide it in every chat. Nothing changes until Apply */
 function WordsModal({ rootProps, channelId }: { rootProps: RenderModalProps; channelId: string; }) {
     const [start] = useState(() => {
@@ -149,94 +112,55 @@ function WordsModal({ rootProps, channelId }: { rootProps: RenderModalProps; cha
         { text: "Cancel", variant: "secondary", onClick: rootProps.onClose }
     ];
 
-    const count = ({ words: { length } }: List) => length ? `${length} word${length === 1 ? "" : "s"}` : "No words";
+    const count = ({ words: { length } }: List) => length ? plural(length, "word") : "No words";
 
     return (
         <Modal {...rootProps} size="md" title="Hide Words" actions={actions}>
-            <section className={cl("section")}>
-                <h3 className={cl("label")}>Hide in</h3>
-                <div className={cl("choices")}>
-                    <button className={cl("choice", everywhere ? "" : "choice-on")} onClick={() => setScope("here")}>
-                        {place.image ? <img src={place.image} alt="" /> : <div className={cl("choice-blank")}><ChatIcon height={16} width={16} /></div>}
-                        <div className={cl("choice-text")}>
-                            <div className={cl("choice-name")}>{place.name}</div>
-                            <div className={cl("choice-detail")}>{count(lists.here)}</div>
-                        </div>
-                    </button>
-                    <button className={cl("choice", everywhere ? "choice-on" : "")} onClick={() => setScope("everywhere")}>
-                        <div className={cl("choice-blank")}><ForumIcon height={16} width={16} /></div>
-                        <div className={cl("choice-text")}>
-                            <div className={cl("choice-name")}>Every chat</div>
-                            <div className={cl("choice-detail")}>{count(lists.everywhere)}</div>
-                        </div>
-                    </button>
-                </div>
-            </section>
+            <Section label="Hide in">
+                <Choices>
+                    <Choice on={!everywhere} onPick={() => setScope("here")} image={place.image} icon={ChatIcon} name={place.name} detail={count(lists.here)} />
+                    <Choice on={everywhere} onPick={() => setScope("everywhere")} icon={ForumIcon} name="Every chat" detail={count(lists.everywhere)} />
+                </Choices>
+            </Section>
 
-            <section className={cl("section")}>
-                <h3 className={cl("label")}>Words</h3>
-                <div className={cl("field")}>
-                    <input
-                        type="text"
-                        className={cl("input")}
-                        value={text}
-                        placeholder={everywhere ? "A word or phrase to hide in every chat" : "A word or phrase to hide in this chat"}
-                        autoFocus
-                        onChange={e => setText(e.currentTarget.value)}
-                        onKeyDown={(e: React.KeyboardEvent) => {
-                            if (e.key === "Enter") {
-                                e.preventDefault();
-                                add();
-                            }
-                        }}
-                    />
-                    <button className={cl("chip", "add")} disabled={!cleanWord(text)} onClick={add}>Add</button>
-                </div>
+            <Section label="Words">
+                <TextBox
+                    value={text}
+                    placeholder={everywhere ? "A word or phrase to hide in every chat" : "A word or phrase to hide in this chat"}
+                    autoFocus
+                    onChange={setText}
+                    onKeyDown={event => {
+                        if (event.key !== "Enter") return;
+                        event.preventDefault();
+                        add();
+                    }}
+                >
+                    <button type="button" className={cl("chip", "add")} disabled={!cleanWord(text)} onClick={add}>Add</button>
+                </TextBox>
                 {list.words.length > 0
                     ? (
                         <div className={cl("chips", "word-list")}>
                             {list.words.map(word => <WordChip key={word} word={word} onRemove={() => change({ words: list.words.filter(one => one !== word) })} />)}
                         </div>
                     )
-                    : <div className={cl("hint")}>Any message with one of these is hidden, in any case, even inside a longer word.</div>}
-            </section>
+                    : <Hint>Any message with one of these is hidden, in any case, even inside a longer word.</Hint>}
+            </Section>
 
-            <section className={cl("section")}>
-                <h3 className={cl("label")}>When</h3>
-                <div className={cl("card")}>
-                    <FormSwitch
-                        className={cl("switch")}
-                        title="Only between two dates"
-                        description="Messages sent outside the dates stay visible"
-                        value={list.between}
-                        onChange={(between: boolean) => change({ between })}
-                        hideBorder
-                    />
+            <Section label="When">
+                <Switches>
+                    <Switch title="Only between two dates" detail="Messages sent outside the dates stay visible" value={list.between} onChange={between => change({ between })} />
                     {everywhere && (list.words.length > 0 || allowed) && (
-                        <>
-                            <div className={cl("divider")} />
-                            <FormSwitch
-                                className={cl("switch")}
-                                title="Show them in this chat"
-                                description={`${place.name} only hides its own words`}
-                                value={allowed}
-                                onChange={setAllowed}
-                                hideBorder
-                            />
-                        </>
+                        <Switch title="Show them in this chat" detail={`${place.name} only hides its own words`} value={allowed} onChange={setAllowed} />
                     )}
-                </div>
-            </section>
+                </Switches>
+            </Section>
 
-            {list.between && <When label="From" value={list.from} onChange={from => change({ from })} />}
-            {list.between && <When label="To" value={list.to} onChange={to => change({ to })} />}
+            {list.between && <Section label="From"><TimeField value={list.from} onChange={from => change({ from })} /></Section>}
+            {list.between && <Section label="To"><TimeField value={list.to} onChange={to => change({ to })} /></Section>}
 
-            <section className={cl("section", "section-last")}>
-                <div className={cl("footnote", "footnote-flush")}>
-                    <LockIcon height={14} width={14} />
-                    <span>Only you stop seeing these messages. Nothing is sent to Discord.</span>
-                </div>
-            </section>
+            <Section>
+                <Private>Only you stop seeing these messages. Nothing is sent to Discord.</Private>
+            </Section>
         </Modal>
     );
 }

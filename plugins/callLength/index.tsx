@@ -4,20 +4,20 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-
 import { plugins } from "@api/PluginManager";
 import { definePluginSettings, Settings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { localStorage } from "@utils/localStorage";
 import { formatDuration } from "@utils/text";
-import definePlugin, { OptionType } from "@utils/types";
+import definePlugin from "@utils/types";
 import { findStoreLazy } from "@webpack";
 import { ChannelStore, FluxDispatcher, React, SelectedChannelStore, useStateFromStores } from "@webpack/common";
 
 import { TimerIcon } from "../_shared/icons";
 import { loadedIn } from "../_shared/messages";
+import { oneOf } from "../_shared/settings";
 import { timeOf } from "../_shared/snowflake";
-import { About, choiceChips } from "../_shared/ui";
+import { About } from "../_shared/ui";
 import panelFix from "./panelFix.css?managed";
 
 const CallStore: any = findStoreLazy("CallStore");
@@ -26,28 +26,9 @@ const SHOW = [["call", "Whole call"], ["you", "Your time"], ["both", "Both"]] as
 const FORMATS = [["human", "1h 22m 26s"], ["stopwatch", "01:22:26"]] as const;
 
 const settings = definePluginSettings({
-    showChoice: {
-        type: OptionType.COMPONENT,
-        component: choiceChips(() => settings, "show", "Show", "What the timer under Voice Connected counts.", SHOW)
-    },
-    show: {
-        type: OptionType.STRING,
-        hidden: true,
-        description: "What the timer counts",
-        default: "call"
-    },
-    formatChoice: {
-        type: OptionType.COMPONENT,
-        component: choiceChips(() => settings, "format", "Format", "How the time is written.", FORMATS)
-    },
-    format: {
-        type: OptionType.STRING,
-        hidden: true,
-        description: "How the time is written",
-        default: "human"
-    }
+    ...oneOf(() => settings, "show", "Show", "What the timer under Voice Connected counts.", SHOW),
+    ...oneOf(() => settings, "format", "Format", "How the time is written.", FORMATS)
 });
-
 
 /**
  * When each call was last asked about, and how many times. Asked again every so often until

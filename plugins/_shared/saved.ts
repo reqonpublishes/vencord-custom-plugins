@@ -154,14 +154,14 @@ export function saved<T>({ key, logger, keeps, read = () => get<T>(key), take, c
         void load();
     }
 
-    /** "Keep after restart" was switched on: save what there is now, not at the next change */
-    function keep() {
+    /**
+     * "Keep after restart" was switched on: save what there is now, not at the next change. Switched
+     * off, nothing is left behind on disk.
+     */
+    function keep(on: boolean) {
         // after the setting itself has changed
-        setTimeout(save, 0);
-    }
+        if (on) return void setTimeout(save, 0);
 
-    /** "Keep after restart" was switched off: nothing is left behind on disk */
-    function forget() {
         writes++;
         trouble = "";
         del(key).catch(e => logger.error(`Could not delete ${key}`, e));
@@ -172,7 +172,6 @@ export function saved<T>({ key, logger, keeps, read = () => get<T>(key), take, c
         save,
         invalidate,
         keep,
-        forget,
         isLoaded: () => loaded,
         /** What is wrong with reading or saving right now, for Reqord Settings. Empty when nothing is */
         problem: () => trouble

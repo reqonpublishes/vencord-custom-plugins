@@ -8,36 +8,22 @@ import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { Channel, Guild } from "@vencord/discord-types";
-import { Menu } from "@webpack/common";
 
 import { early } from "../_shared/atLoad";
-import { EyeIcon, HashIcon, IconComponent, ServerIcon } from "../_shared/icons";
-import { place } from "../_shared/menu";
+import { EyeIcon, HashIcon, ServerIcon } from "../_shared/icons";
+import { place, undoable } from "../_shared/menu";
 import { leaveOutResults, switcherPatch } from "../_shared/switcher";
 import { About } from "../_shared/ui";
-import { remember } from "../_shared/undo";
+import { tally } from "../_shared/words";
 import { settings } from "./settings";
 import { canHide, channels, hideChannel, hideServer, isServerAway, isShowing, load, markedFolders, problem, reload, servers, shortcutOrder, show, showChannel, showServer, start, stop } from "./store";
-
-function entry(id: string, label: string, icon: IconComponent, run: () => () => void) {
-    return (
-        <Menu.MenuItem
-            id={id}
-            key={id}
-            label={label}
-            icon={icon}
-            leadingAccessory={{ type: "icon", icon }}
-            action={() => remember(label, run())}
-        />
-    );
-}
 
 const guildCtx: NavContextMenuPatchCallback = (children, { guild }: { guild?: Guild; }) => {
     if (!guild?.id || !settings.store.guildMenu) return;
 
     place(children, 20, servers.has(guild.id)
-        ? entry("vc-chs-server", "Unhide Server", EyeIcon, () => showServer(guild.id))
-        : entry("vc-chs-server", "Hide Server", ServerIcon, () => hideServer(guild.id)));
+        ? undoable("vc-chs-server", "Unhide Server", EyeIcon, () => showServer(guild.id))
+        : undoable("vc-chs-server", "Hide Server", ServerIcon, () => hideServer(guild.id)));
 };
 
 /** A channel in a server: taken off the channel list, or put back */
@@ -45,16 +31,14 @@ const channelCtx: NavContextMenuPatchCallback = (children, { channel }: { channe
     if (!channel || !canHide(channel) || !settings.store.channelMenu) return;
 
     place(children, 21, channels.has(channel.id)
-        ? entry("vc-chs-channel", "Unhide Channel", EyeIcon, () => showChannel(channel.id))
-        : entry("vc-chs-channel", "Hide Channel", HashIcon, () => hideChannel(channel)));
+        ? undoable("vc-chs-channel", "Unhide Channel", EyeIcon, () => showChannel(channel.id))
+        : undoable("vc-chs-channel", "Hide Channel", HashIcon, () => hideChannel(channel)));
 };
 
 migratePluginSettings("HideServers", "CustomPluginHideServers");
 
 // Read while Discord is still loading, whether the plugin is on or not: the settings page lists them
 setTimeout(() => void load(), 0);
-
-const plural = (n: number, word: string) => n ? `${n} ${word}${n === 1 ? "" : "s"}` : "";
 
 /**
  * The keyboard shortcuts that go from server to server, by what the part of Discord each is in has in
@@ -110,8 +94,8 @@ export default definePlugin({
 
     /** One line for Reqord Settings: how many are hidden */
     hubSummary() {
-        const parts = [plural(servers.size(), "server"), plural(channels.size(), "channel")].filter(Boolean);
-        return parts.length ? `${parts.join(", ")} hidden` : "";
+        const hidden = tally({ server: servers.size(), channel: channels.size() });
+        return hidden && hidden + " hidden";
     },
 
     /** For Show Hidden: whether it is showing what it hides for now, and a way to switch */

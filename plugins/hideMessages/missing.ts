@@ -78,17 +78,25 @@ function endOf({ upTo, ranges }: Hides, from: string, back: boolean): string | n
     }
 }
 
+/**
+ * The messages that show anyway from one message to another, not counting the first of the two. In the
+ * order you come across them. What is made up is there without loading anything, so it is not one.
+ */
+const sparedBetween = (channelId: string, { spared }: Hides, { from, to, back }: { from: string; to: string | null; back: boolean; }) => [...spared]
+    .filter(id => !isMade(channelId, id) && (back
+        ? compareIds(id, from) < 0 && (to === null || compareIds(id, to) >= 0)
+        : compareIds(id, from) > 0 && (to === null || compareIds(id, to) <= 0)))
+    .sort((a, b) => back ? compareIds(b, a) : compareIds(a, b));
+
 /** Whether all of a gap is still out of sight, so nobody misses it */
-function isStillAway(channelId: string, { from, to, back }: Gap) {
+function isStillAway(channelId: string, gap: Gap) {
     const hides = isHiding() && hidesIn(channelId);
     if (!hides) return false;
 
-    const end = endOf(hides, from, back);
-    if (end !== null && (back ? compareIds(end, to) > 0 : compareIds(end, to) < 0)) return false;
+    const end = endOf(hides, gap.from, gap.back);
+    if (end !== null && (gap.back ? compareIds(end, gap.to) > 0 : compareIds(end, gap.to) < 0)) return false;
 
-    // One in there that shows after all, and was not put in the chat by whoever made it up
-    const [first, last] = back ? [to, from] : [from, to];
-    return ![...hides.spared].some(id => compareIds(id, first) >= 0 && compareIds(id, last) < 0 && !chatOf(channelId)?.has(id));
+    return sparedBetween(channelId, hides, gap).every(id => chatOf(channelId)?.has(id));
 }
 
 /**
@@ -104,18 +112,11 @@ export function ask(channelId: string, query: any): any {
     if (!hides) return query;
 
     const end = endOf(hides, from, back);
-    const isBetween = (id: string) => back
-        ? compareIds(id, from) < 0 && (end === null || compareIds(id, end) >= 0)
-        : compareIds(id, from) > 0 && (end === null || compareIds(id, end) <= 0);
-    const spared = [...hides.spared].filter(isBetween).sort(compareIds);
-
-    // One in there shows, or where it ends is a made up one, whose id is never sent. Going back that is
-    // the time just after it: it comes along with the messages before it, as Fake Messages puts it in
-    // with those. Going forward that does not work, so nothing is left out
-    const stop = spared.at(-1) ?? (end !== null && isMade(channelId, end) ? end : null);
-    if (stop !== null && !back) return query;
-    const to = stop !== null ? idAt(timeOf(stop) + 1) : end;
-    if (to === null || (back ? compareIds(to, from) >= 0 : to === from)) return query;
+    // One in there shows, so that has to come along. Or where it ends is made up, and that id is never
+    // sent. The time right before or after it is as good
+    const [stop = end !== null && isMade(channelId, end) ? end : null] = sparedBetween(channelId, hides, { from, to: end, back });
+    const to = stop === null ? end : idAt(timeOf(stop) + (back ? 1 : -1));
+    if (to === null || (back ? compareIds(to, from) >= 0 : compareIds(to, from) <= 0)) return query;
 
     missingIn(channelId).gaps.push({ from, to, back });
     return { ...query, [back ? "before" : "after"]: to };

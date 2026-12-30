@@ -4,63 +4,79 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { del, get, set } from "@api/DataStore";
+import { Logger } from "@utils/Logger";
+import { MessageStore } from "@webpack/common";
+
+import { answersFor, truly } from "../_shared/answers";
+import { saved } from "../_shared/saved";
+import * as messages from "../_shared/shown";
+import { compareIds, timeOf } from "../_shared/snowflake";
+import { redraw } from "../_shared/stores";
+import { settings } from "./settings";
+
 /**
  * Conversations, and parts of them, moved to another time.
  *
- * Each is a move: the messages it covers read that much earlier or later, so the gaps between
+ * Each is a move: the messages it covers show that much earlier or later, so the gaps between
  * them, their order and the day breaks all stay true to each other. A move covers a whole
  * conversation, or the messages from one to another - by id, which is when a message was sent,
  * so a fake message or call placed in between is covered too. A message takes the newest move
  * that covers it, which lets a part be moved inside a conversation that is moved as a whole.
  *
- * Nothing is changed where it is kept - the move is laid on each message as Discord loads it,
- * which is also what makes it cover a chat opened for the first time tomorrow.
+ * Nothing is changed where Discord keeps it. This only says how much later a message shows, and
+ * _shared/shown shows it like that.
  */
-
-import { del, get, set } from "@api/DataStore";
-import { Logger } from "@utils/Logger";
-import { FluxDispatcher } from "@webpack/common";
-
-import { loadedIn } from "../_shared/messages";
-import { saved } from "../_shared/saved";
-import { timeOf } from "../_shared/snowflake";
-import { reloadChat } from "./chat";
-import { settings } from "./settings";
 
 const logger = new Logger("FakeTime");
 
 const KEY = "FakeTime_Moves";
-/** where the moves were kept when a conversation could only move as a whole */
+/** Where the moves were kept when a conversation could only move as a whole */
 const OLD_KEY = "FakeTime_Shifts";
 
 export interface Move {
-    /** first message covered, by id; none means from the very start */
+    /** First message covered, by id. None means from the very start */
     from?: string;
-    /** last message covered, by id; none means up to the newest */
+    /** Last message covered, by id. None means up to the newest */
     to?: string;
-    /** how far, in milliseconds (negative is earlier) */
+    /** How far, in milliseconds. Below 0 is earlier */
     ms: number;
-    /** the first and last message as you picked them, so a list can say which part this is */
+    /** The first and last message as you picked them, so a list can say which part this is */
     first?: string;
     last?: string;
 }
 
-/** channelId -> its moves, oldest first */
+export type Part = Pick<Move, "from" | "to">;
+
+/** The moves in each chat, oldest first */
 let moves = new Map<string, Move[]>();
-let running = false;
 
 const listeners = new Set<() => void>();
 export const onChange = (listener: () => void) => (listeners.add(listener), () => void listeners.delete(listener));
 
-export const isWhole = (move: Move) => !move.from && !move.to;
+export const isWhole = (move: Part) => !move.from && !move.to;
 export const movesOf = (channelId?: string | null): Move[] => (channelId && moves.get(channelId)) || [];
+
+const isSame = (a: Part, b: Part) => (a.from ?? "") === (b.from ?? "") && (a.to ?? "") === (b.to ?? "");
+
+/** The move of exactly this part, if it has one */
+export const moveOf = (channelId: string, part: Part) => movesOf(channelId).find(move => isSame(move, part));
 
 /** How far the whole conversation is moved */
 export const shiftOf = (channelId?: string | null) => movesOf(channelId).find(isWhole)?.ms ?? 0;
 
 /** Every move, the newest of each conversation last */
-export const allMoves = () => [...moves.entries()].flatMap(([channelId, list]) => list.map(move => ({ channelId, move })));
+export const allMoves = () => [...moves].flatMap(([channelId, list]) => list.map(move => ({ channelId, move })));
 export const movedChats = () => [...moves.keys()];
+
+// ---------------------------------------------------------------- which move a message takes
+
+export const covers = ({ from, to }: Part, id: string) => (!from || compareIds(id, from) >= 0) && (!to || compareIds(id, to) <= 0);
+
+/** How far one message is moved: by the newest move that covers it */
+export const msFor = (channelId: string, id: string): number => movesOf(channelId).findLast(move => covers(move, id))?.ms ?? 0;
+
+// ---------------------------------------------------------------- on disk
 
 const disk = saved<[string, Move[]][]>({
     key: KEY,
@@ -70,247 +86,136 @@ const disk = saved<[string, Move[]][]>({
         const stored = await get<[string, Move[]][]>(KEY);
         if (Array.isArray(stored)) return stored;
 
-        // from before parts could move: one whole-conversation shift per chat
+        // From before parts could move: one move of the whole conversation per chat
         const old = await get<[string, number][]>(OLD_KEY);
         if (!Array.isArray(old)) return null;
 
         const moved = old.filter(([, ms]) => typeof ms === "number" && ms).map(([channelId, ms]): [string, Move[]] => [channelId, [{ ms }]]);
 
-        // the old copy goes only once the new one is down
+        // The old copy goes only once the new one is down
         await set(KEY, moved);
         await del(OLD_KEY);
         return moved;
     },
     take(stored) {
         moves = new Map([...stored.filter(([, list]) => Array.isArray(list) && list.length), ...moves]);
-        for (const listener of listeners) listener();
+        tell();
     },
     current: () => [...moves],
     clear: () => void (moves = new Map())
 });
 
-export const { load, problem } = disk;
+export const { load } = disk;
 
 /** "Keep after restart" was switched on or off */
-export const keepSaved = disk.keep;
-export const forgetSaved = disk.forget;
+/** "Keep after restart" was switched on or off */
+export const { keep } = disk;
 
-function changed() {
-    disk.save();
-    for (const listener of listeners) listener();
-}
+// ---------------------------------------------------------------- showing it
 
-// ---------------------------------------------------------------- which move a message takes
+const part: messages.Part = { plugin: "FakeTime", moves: msFor };
+const answers = answersFor("FakeTime");
 
-/** Ids are numbers too long for a plain number: shorter is older, then the digits decide */
-const older = (a: string, b: string) => a.length !== b.length ? a.length < b.length : a < b;
-export const covers = (move: Move, id: string) => (!move.from || !older(id, move.from)) && (!move.to || !older(move.to, id));
+/** What is wrong right now, for Reqord Settings. Empty when nothing is */
+export const problem = () => disk.problem() || messages.problemOf(part) || answers.problem();
 
-/** How far one message is moved: by the newest move that covers it */
-export function msFor(channelId: string | undefined, messageId: string | undefined): number {
-    const list = movesOf(channelId);
-    if (!list.length || !messageId) return 0;
+let leave = () => { };
 
-    for (let i = list.length - 1; i >= 0; i--) {
-        if (covers(list[i], messageId)) return list[i].ms;
-    }
-    return 0;
-}
+export async function start() {
+    leave = messages.takePart(part);
+    // The bar over a chat says since when there are new messages
+    answers.change("ReadStateStore", "getOldestUnreadTimestamp", (at, channelId) =>
+        at && at + msFor(channelId, truly("ReadStateStore", "getOldestUnreadMessageId", channelId) ?? ""));
 
-// ---------------------------------------------------------------- moving messages as they load
-
-const later = (iso: any, ms: number) => {
-    const at = new Date(iso).getTime();
-    return isNaN(at) ? iso : new Date(at + ms).toISOString();
-};
-
-/** A copy of one raw message with its times moved - a copy, so nothing kept elsewhere moves twice */
-function moved(raw: any, ms: number) {
-    if (!raw || typeof raw !== "object" || !raw.timestamp) return raw;
-
-    const copy = { ...raw, timestamp: later(raw.timestamp, ms) };
-    if (raw.edited_timestamp) copy.edited_timestamp = later(raw.edited_timestamp, ms);
-    if (raw.call?.ended_timestamp) copy.call = { ...raw.call, ended_timestamp: later(raw.call.ended_timestamp, ms) };
-    return copy;
-}
-
-const forChannel = (raw: any, channelId?: string) => {
-    const ms = msFor(channelId ?? raw?.channel_id, raw?.id);
-    return ms ? moved(raw, ms) : raw;
-};
-
-/**
- * One message moved the way it would have been had it arrived. For Fake Messages and Fake
- * Calls, which put theirs straight into a conversation and so never pass by here.
- */
-export const moveRaw = (raw: any) => running && moves.size ? forChannel(raw) : raw;
-
-/**
- * Lay the moves on whatever Discord is about to store: a page of a chat, a new or edited
- * message, and search results. Answers false always: nothing is ever held back.
- */
-function interceptor(action: any): boolean {
-    if (!running || !moves.size || !action) return false;
-
-    try {
-        switch (action.type) {
-            case "LOAD_MESSAGES_SUCCESS":
-                if (movesOf(action.channelId).length && Array.isArray(action.messages)) {
-                    action.messages = action.messages.map((raw: any) => forChannel(raw, action.channelId));
-                }
-                keepLast();
-                break;
-
-            case "MESSAGE_CREATE":
-            case "MESSAGE_UPDATE":
-                if (action.message) action.message = forChannel(action.message, action.channelId ?? action.message.channel_id);
-                break;
-
-            case "SEARCH_MESSAGES_SUCCESS":
-                // one result per search, each holding its own page of messages
-                for (const result of Array.isArray(action.data) ? action.data : []) {
-                    if (!Array.isArray(result?.messages)) continue;
-                    result.messages = result.messages.map((group: any) => Array.isArray(group) ? group.map((raw: any) => forChannel(raw)) : forChannel(group));
-                }
-                break;
-        }
-    } catch (e) {
-        logger.error("Could not move a message's time", e);
-    }
-
-    return false;
-}
-
-/**
- * Stay the last thing to look at a load.
- *
- * Fake Messages adds its messages to a page as it passes by. Anything after it sees them, and
- * anything before it does not - and a fake message that does not move with its conversation
- * gives the whole thing away. Interceptors run in the order they were added, so this one moves
- * itself to the end whenever something has been added after it.
- */
-function keepLast() {
-    const list: any[] | undefined = (FluxDispatcher as any)._interceptors;
-    if (!Array.isArray(list) || list[list.length - 1] === interceptor) return;
-
-    const at = list.indexOf(interceptor);
-    if (at !== -1) list.splice(at, 1);
-    list.push(interceptor);
-}
-
-let registered = false;
-
-export function start() {
-    running = true;
-    if (!registered) {
-        registered = true;
-        FluxDispatcher.addInterceptor(interceptor);
-    }
-    // after every other plugin has started and added its own
-    setTimeout(keepLast, 0);
-
-    for (const channelId of moves.keys()) reloadIfOpen(channelId);
+    await load();
 }
 
 export function stop() {
-    running = false;
-    for (const channelId of moves.keys()) reloadIfOpen(channelId);
+    leave();
+    answers.giveBack();
 }
 
-/** A chat that is loaded is loaded again, so what is on screen takes the change */
-function reloadIfOpen(channelId: string) {
-    if (loadedIn(channelId).length) reloadChat(channelId);
+function tell() {
+    messages.changed();
+    redraw("ReadStateStore");
+    for (const listener of [...listeners]) listener();
 }
 
 // ---------------------------------------------------------------- changing them
 
-const same = (a: Move, b: Pick<Move, "from" | "to">) => (a.from ?? "") === (b.from ?? "") && (a.to ?? "") === (b.to ?? "");
-
-/** A conversation's moves, all at once - for undo, which puts back exactly what was there */
+/** A conversation's moves, all at once. For undo too, which puts back exactly what was there */
 export function setMoves(channelId: string, list: Move[]) {
-    if (list.length) moves.set(channelId, list.map(move => ({ ...move })));
+    moves = new Map(moves);
+    if (list.length) moves.set(channelId, list);
     else moves.delete(channelId);
 
-    changed();
-    if (running) reloadIfOpen(channelId);
+    disk.save();
+    tell();
 }
 
-/** Move the messages from one to another (or the whole conversation, with neither); 0 takes it off */
-export function setMove(channelId: string, part: Omit<Move, "ms">, ms: number) {
+/** Move the messages from one to another, or the whole conversation with neither. 0 takes it off */
+export function setMove(channelId: string, move: Omit<Move, "ms">, ms: number) {
     const rounded = Math.round(ms / 1000) * 1000;
-    const rest = movesOf(channelId).filter(move => !same(move, part));
-    // a changed part becomes the newest, so it wins over whatever it overlaps
-    setMoves(channelId, rounded ? [...rest, { ...part, ms: rounded }] : rest);
+    const rest = movesOf(channelId).filter(one => !isSame(one, move));
+    // A changed part becomes the newest, so it wins over whatever it overlaps
+    setMoves(channelId, rounded ? [...rest, { ...move, ms: rounded }] : rest);
 }
 
-export const setShift = (channelId: string, ms: number) => setMove(channelId, {}, ms);
 export const removeMove = (channelId: string, move: Move) => setMove(channelId, move, 0);
 
 export function resetAll() {
-    const ids = [...moves.keys()];
-    moves.clear();
-    changed();
-    if (running) ids.forEach(reloadIfOpen);
+    moves = new Map();
+    disk.save();
+    tell();
 }
 
-// ---------------------------------------------------------------- reading real times
+// ---------------------------------------------------------------- the times without it
 
-/** When one message was really sent: what is shown, less the move on it - or its id's own time */
-export function realTimeOf(channelId: string, messageId: string): number {
-    const shown = loadedIn(channelId).find(message => message.id === messageId);
-    if (shown?.timestamp) return new Date(shown.timestamp).getTime() - msFor(channelId, messageId);
+const shownAt = (message: any) => +new Date(message.timestamp);
+/** When a message shows with no move on it */
+const unmoved = (message: any) => shownAt(message) - messages.movedBy(message.channel_id, message.id);
 
-    try {
-        return timeOf(messageId);
-    } catch {
-        return Date.now();
-    }
+export function realTimeOf(channelId: string, id: string): number {
+    const message = MessageStore.getMessage(channelId, id);
+    return message ? unmoved(message) : timeOf(id);
 }
 
-/**
- * When the newest message in a chat was really sent, for the window to start from.
- *
- * Read off what is loaded - or, for a chat not loaded yet, off the id Discord keeps of its last
- * message, which carries its own time.
- */
+/** When the newest message you can see in a chat was sent, for the window to start from. Its id says so when the chat is not loaded */
 export function latestReal(channelId: string, lastMessageId?: string | null): number {
-    const newest = loadedIn(channelId).at(-1);
-    if (newest?.id) return realTimeOf(channelId, newest.id);
+    const chat: any = MessageStore.getMessages(channelId);
+    const newest = !chat?.hasMoreAfter && chat?._array.at(-1);
+    if (newest) return unmoved(newest);
 
-    try {
-        if (lastMessageId) return timeOf(lastMessageId);
-    } catch { /* fall through */ }
-
-    return Date.now();
+    const made = messages.madeIn(channelId).at(-1);
+    const times = [made && shownAt(made), lastMessageId && timeOf(lastMessageId)].filter(Boolean);
+    return times.length ? Math.max(...times) : Date.now();
 }
 
-/** The loaded messages a part covers, oldest first */
-export const messagesIn = (channelId: string, part: Pick<Move, "from" | "to">) =>
-    loadedIn(channelId).filter(message => covers({ ...part, ms: 0 }, message.id));
+/** The messages of a part that are loaded, oldest first */
+export const messagesIn = (channelId: string, which: Part) => messages.seenIn(channelId).filter(message => covers(which, message.id));
 
 /**
- * Whether a part, moved this far, would read out of order with the messages around it - later
+ * Whether a part, moved this far, would read out of order with the messages around it: later
  * than the one after it, or earlier than the one before. Discord keeps them in the order they
  * were sent whatever their times say, so the times would contradict the order on screen.
  */
-export function outOfOrder(channelId: string, part: Pick<Move, "from" | "to">, ms: number): "before" | "after" | null {
-    const list = loadedIn(channelId);
-    const inside = list.filter(message => covers({ ...part, ms: 0 }, message.id));
+export function outOfOrder(channelId: string, which: Part, ms: number): "before" | "after" | null {
+    const list = messages.seenIn(channelId);
+    const inside = messagesIn(channelId, which);
     if (!inside.length) return null;
 
-    const first = list.indexOf(inside[0]);
-    const last = list.indexOf(inside[inside.length - 1]);
-    const timeOf = (message: any) => new Date(message.timestamp).getTime();
-    const ownMove = (message: any) => msFor(channelId, message.id);
-
-    const before = list[first - 1];
-    const after = list[last + 1];
-    const firstAt = timeOf(inside[0]) - ownMove(inside[0]) + ms;
-    const lastAt = timeOf(inside[inside.length - 1]) - ownMove(inside[inside.length - 1]) + ms;
-
-    if (before && firstAt < timeOf(before)) return "before";
-    if (after && lastAt > timeOf(after)) return "after";
+    const before = list[list.indexOf(inside[0]) - 1];
+    const after = list[list.indexOf(inside.at(-1)) + 1];
+    if (before && unmoved(inside[0]) + ms < shownAt(before)) return "before";
+    if (after && unmoved(inside.at(-1)) + ms > shownAt(after)) return "after";
     return null;
+}
+
+/** Which messages a move covers, in words */
+export function whichPart(move: Part & Pick<Move, "first" | "last">): string {
+    if (isWhole(move)) return "Whole conversation";
+    if (!move.first) return "Part of it";
+    return move.last && move.last !== move.first ? `“${move.first}” to “${move.last}”` : `“${move.first}”`;
 }
 
 /** A move said in words: "2 hours 5 minutes earlier" */
@@ -318,13 +223,13 @@ export function describe(ms: number): string {
     if (!ms) return "As it really is";
 
     let left = Math.abs(ms) / 60_000;
-    const parts: string[] = [];
+    const words: string[] = [];
     for (const [size, word] of [[60 * 24, "day"], [60, "hour"], [1, "minute"]] as const) {
         const n = Math.floor(left / size);
         if (!n) continue;
-        parts.push(`${n} ${word}${n === 1 ? "" : "s"}`);
+        words.push(`${n} ${word}${n === 1 ? "" : "s"}`);
         left -= n * size;
     }
 
-    return (parts.join(" ") || "Under a minute") + (ms < 0 ? " earlier" : " later");
+    return (words.join(" ") || "Under a minute") + (ms < 0 ? " earlier" : " later");
 }

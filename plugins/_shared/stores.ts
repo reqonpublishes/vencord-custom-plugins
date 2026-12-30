@@ -26,6 +26,8 @@ interface Wanted {
     name: string;
     method?: string;
     run(store: any): void;
+    /** Every store of that name, rather than the first */
+    all?: boolean;
 }
 const waiting = new Set<Wanted>();
 let looked = 0;
@@ -41,7 +43,7 @@ function look() {
 
         for (const one of [...waiting]) {
             if (one.name !== name || !canAnswer(store, one.method)) continue;
-            waiting.delete(one);
+            if (!one.all) waiting.delete(one);
             one.run(store);
         }
     }
@@ -62,20 +64,25 @@ export function storeNamed(name: string, method?: string): any {
     return find() ?? null;
 }
 
-/** Do something with one of Discord's stores: now, or as soon as it is made. Hand back what this gives to stop waiting */
-export function whenStore(name: string, run: (store: any) => void, method?: string): () => void {
-    const one: Wanted = { name, method, run };
-    const store = storeNamed(name, method);
+function wait(one: Wanted): () => void {
+    look();
+    const there = (known.get(one.name) ?? []).filter(store => canAnswer(store, one.method));
 
-    if (store) run(store);
-    else {
+    if (one.all || !there.length) {
         waiting.add(one);
         // Called each time another piece of Discord's code has run
         moduleListeners.add(look);
     }
+    for (const store of one.all ? there : there.slice(0, 1)) one.run(store);
 
     return () => void waiting.delete(one);
 }
+
+/** Do something with one of Discord's stores: now, or as soon as it is made. Hand back what this gives to stop waiting */
+export const whenStore = (name: string, run: (store: any) => void, method?: string) => wait({ name, method, run });
+
+/** Do something with every store of that name, now and later. Discord uses a few names for more than one */
+export const eachStore = (name: string, run: (store: any) => void, method?: string) => wait({ name, method, run, all: true });
 
 /** Whether Discord has started. It asks its stores for everything as it does */
 let started = false;

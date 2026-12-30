@@ -7,35 +7,13 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { menuChips } from "../_shared/ui";
+import { keepSetting, menuSettings } from "../_shared/settings";
 import { FakeList } from "./FakeList";
-import { forgetSaved, keepSaved } from "./store";
+import { keep } from "./store";
 
 export const settings = definePluginSettings({
-    menus: {
-        type: OptionType.COMPONENT,
-        component: menuChips(() => settings, "Show in menus", "Which menus show Fake Options.", [{ key: "userMenu", label: "People" }, { key: "profileMenu", label: "Profiles" }])
-    },
-    userMenu: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        description: "Show when you right-click someone",
-        default: true
-    },
-    profileMenu: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        description: "Show in the ... menu on a profile",
-        default: true
-    },
-    persist: {
-        type: OptionType.BOOLEAN,
-        displayName: "Keep after restart",
-        description: "Fake friends, requests and blocks stay after a restart.",
-        default: true,
-        // switching it off should not leave the old list sitting on disk
-        onChange: (value: boolean) => value ? keepSaved() : forgetSaved()
-    },
+    ...menuSettings(() => settings, "Fake Options", { userMenu: "People", profileMenu: "Profiles" }),
+    ...keepSetting("Fake friends, requests and blocks stay", on => keep(on)),
     people: {
         type: OptionType.COMPONENT,
         component: FakeList

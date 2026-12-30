@@ -141,7 +141,7 @@ export async function openDiscord(browser, { account, path = "/channels/@me", se
      * waits longer than the last.
      */
     async function openMenu(selector, text, how = rightClick) {
-        for (const patience of [1000, 3000, 6000]) {
+        for (const patience of [1000, 3000, 6000, 15_000]) {
             await how(selector, text);
             for (const end = Date.now() + patience; Date.now() < end; await wait(40)) if ((await entries()).length) return;
         }

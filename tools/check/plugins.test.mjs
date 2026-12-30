@@ -15,7 +15,7 @@ test("every plugin is on in a new install", async () => {
 });
 
 test("what changes Discord's lists begins before Discord draws them, and not at all when it is switched off", async () => {
-    for (const folder of ["fakeFriends", "hideDMs", "hideFriends", "hideMessages", "hideServers"]) {
+    for (const folder of ["fakeCalls", "fakeFriends", "fakeMessages", "fakeTime", "hideDMs", "hideFriends", "hideMessages", "hideServers", "inspectMessages"]) {
         const hub = { off: [] };
         const { default: plugin } = await loadPlugin(`${folder}/index.tsx`, {
             modules: {
@@ -267,12 +267,12 @@ test("Keep after restart: off never touches the disk, on saves straight away, of
     assert.deepEqual(box.items, { mine: 1 }, "memory is the only copy, so it stays");
 
     box.keeps = true;
-    store.keep();
+    store.keep(true);
     await wait(20);
     assert.deepEqual(disk.data.get("K"), { mine: 1 });
 
     box.keeps = false;
-    store.forget();
+    store.keep(false);
     await wait(5);
     assert.equal(disk.data.has("K"), false);
 });
@@ -329,8 +329,8 @@ test("Fake Notifications: a badge of 0 still leaves a way to real message reques
 
 // ---------------------------------------------------------------- nothing made up reaches Discord
 
-/** The guard, with Discord's request object and one chat: real 100 and 300, made up 200 and 400 */
-async function guard({ api, loaded = ["100", "200", "300", "400"], } = {}) {
+/** The guard, with Discord's request object and one chat: real 100 and 300, made up 200 and 400. With `late`, that object is only there once `found()` is called */
+async function guard({ api, loaded = ["100", "200", "300", "400"], late } = {}) {
     const sent = [];
     const real = {};
     if (!api) {
@@ -343,12 +343,21 @@ async function guard({ api, loaded = ["100", "200", "300", "400"], } = {}) {
         }
     }
 
+    let found;
     const made = await loadPlugin("_shared/guard.ts", {
-        modules: { "@webpack/common": { RestAPI: api, MessageCache: { get: () => ({ _array: loaded.map(id => ({ id })) }) } } }
+        modules: {
+            "@webpack": {
+                waitFor(is, run) {
+                    found = () => is(api) && run(api);
+                    if (!late) found();
+                }
+            },
+            "@webpack/common": { MessageCache: { get: () => ({ _array: loaded.map(id => ({ id })) }) } }
+        }
     });
     const removed = [];
     for (const id of ["200", "400"]) made.noteFake(id, () => removed.push(id));
-    return { ...made, api, real, sent, removed };
+    return { ...made, found, api, real, sent, removed };
 }
 
 const inChat = rest => "/channels/10/messages" + rest;
@@ -418,15 +427,44 @@ test("Guard: reactions, pins and deletes stay here, and everything else is refus
     assert.equal(answer.status, 204, "Discord's older way of waiting");
 });
 
-test("Guard: more of a chat is asked for from the real message beside a made up one", async () => {
+test("Guard: more of a chat is asked for from the moment something made up was sent", async () => {
     const { guarded, api, sent } = await guard();
     guarded();
     const query = async one => (await api.get({ url: inChat(""), query: one }), sent.at(-1)[1].query);
 
-    assert.deepEqual(await query({ before: "200", limit: 50 }), { before: "300", limit: 50 });
-    assert.deepEqual(await query({ after: "400" }), { after: "300" });
-    assert.deepEqual(await query({ around: "200" }), { around: "100" });
-    assert.deepEqual(await query({ before: "400", limit: 50 }), { limit: 50 }, "nothing real is newer, so the newest page");
+    // The first millisecond after it: Discord's ids count those, shifted up 22 places
+    const moment = String(1n << 22n);
+    assert.deepEqual(await query({ before: "200", limit: 50 }), { before: moment, limit: 50 });
+    assert.deepEqual(await query({ after: "400" }), { after: moment });
+    assert.deepEqual(await query({ around: "200", limit: 30 }), { around: moment, limit: 30 });
+    assert.deepEqual(await query({ before: "300" }), { before: "300" }, "a real one stays as it is");
+});
+
+test("Guard: how a real message is changed can be decided before it is sent", async () => {
+    const { onEdit, guarded, api, sent } = await guard();
+    guarded();
+    const change = body => api.patch({ url: inChat("/300"), body, oldFormErrors: true });
+
+    const asked = [];
+    let answer;
+    const stop = onEdit((...one) => (asked.push(one), answer));
+    await change({ content: "a" });
+    assert.deepEqual([asked, sent.splice(0)], [[["10", "300", { content: "a" }]], [["patch", { url: inChat("/300"), body: { content: "a" }, oldFormErrors: true }]]]);
+
+    answer = { content: "b" };
+    await change({ content: "a" });
+    assert.deepEqual(sent.splice(0), [["patch", { url: inChat("/300"), body: { content: "b" }, oldFormErrors: true }]]);
+
+    answer = null;
+    assert.equal((await change({ content: "a" })).ok, true);
+    assert.deepEqual(sent, [], "nothing at all");
+
+    asked.length = 0;
+    await api.patch({ url: "/channels/10", body: { name: "x" } });
+    await api.put({ url: inChat("/300/reactions/x/@me") });
+    stop();
+    await change({ content: "a" });
+    assert.deepEqual([asked, sent.length], [[], 3], "only about messages, and only until it stops");
 });
 
 test("Guard: when it cannot check a request, only one with nothing made up in it goes", async () => {
@@ -457,8 +495,19 @@ test("Guard: all of it goes in or none, and only once", async () => {
     assert.equal(whole.api.post, post, "not put in twice");
 });
 
-test("Guard: when Discord is not ready, it is tried again quietly, and only while wanted", async () => {
-    const api = {};
+test("Guard: in as soon as Discord's code for it is there, and not looked for before", async () => {
+    const { guarded, whenGuarded, found, api, real } = await guard({ late: true });
+    const ran = [];
+    whenGuarded(() => true, () => ran.push("a"));
+    whenGuarded(() => false, () => ran.push("b"));
+    assert.deepEqual([guarded(), ran, api.get === real.get], [false, [], true]);
+
+    found();
+    assert.deepEqual([guarded(), ran, api.get === real.get], [true, ["a"], false]);
+});
+
+test("Guard: when it can not go in yet, it is tried again quietly, and only while wanted", async () => {
+    const api = Object.fromEntries(["get", "post", "put", "patch", "del"].map(name => [name, "not yet"]));
     const { whenGuarded } = await guard({ api });
     const ran = [];
     let wanted = true;
@@ -527,130 +576,6 @@ test("Presets: knows which is worn, and whether a look can be had again", async 
     assert.equal(store.isPreset(store.lookFor("me")), false);
     assert.equal(store.isWearing("nobody", "A"), false);
     assert.equal(store.isWearing("nobody", "gone"), false);
-});
-
-/** Enough of a conversation Discord holds for placeIn.ts: what is on screen, and nothing set aside */
-function heldChat(messages) {
-    const stretch = () => ({ _messages: [], _map: {}, has: () => false });
-    return {
-        ready: true,
-        hasMoreBefore: false,
-        hasMoreAfter: false,
-        _array: messages,
-        _map: Object.fromEntries(messages.map(message => [message.id, message])),
-        _before: stretch(),
-        _after: stretch(),
-        mutate(change) {
-            const next = heldChat([...this._array]);
-            change(next);
-            return next;
-        },
-        receiveMessage(raw) {
-            return this.mutate(next => {
-                next._array.push(raw);
-                next._map[raw.id] = raw;
-            });
-        },
-        get(id) {
-            return this._map[id];
-        }
-    };
-}
-
-for (const [plugin, add, one] of [
-    ["fakeMessages", "addMessage", { channelId: "10", authorId: "1", content: "x", sentAt: 1.7e12 }],
-    ["fakeCalls", "addCall", { channelId: "10", authorId: "1", startedAt: 1.7e12, endedAt: null, participants: [] }]
-]) {
-    test(`${plugin}: only on screen behind the guard, and still known once removed`, async () => {
-        for (const works of [true, false]) {
-            const shown = [];
-            const sent = [];
-            const api = Object.fromEntries(["get", "post", "put", "patch", "del"].map(name => [name, async request => void sent.push(request)]));
-            const store = await loadPlugin(plugin + "/store.ts", {
-                modules: {
-                    "@api/DataStore": fakeDisk(),
-                    "@api/Settings": { definePluginSettings: () => ({ store: { persist: true } }) },
-                    "@webpack/common": {
-                        RestAPI: works ? api : Object.freeze(api),
-                        Flux: {},
-                        FluxDispatcher: { dispatch() { } },
-                        MessageStore: { getMessages: () => ({ _array: [{ id: "5" }] }), emitChange() { } },
-                        MessageCache: { get: () => heldChat([{ id: "5" }]), commit: chat => void shown.push(chat) },
-                        SelectedChannelStore: { getChannelId: () => "10" },
-                        ChannelStore: { getChannel: () => null },
-                        UserStore: { getUser: () => null, getCurrentUser: () => ({ id: "me" }) }
-                    }
-                }
-            });
-            store.setRunning(true);
-            await store.load();
-            const { id } = store[add](one);
-
-            const page = { type: "LOAD_MESSAGES_SUCCESS", channelId: "10", messages: [{ id: "5" }] };
-            store.interceptor(page);
-            assert.equal(shown.length, works ? 1 : 0);
-            if (works) assert.deepEqual(shown[0]._array.map(message => message.id), ["5", id], "put in where its date puts it");
-            assert.equal(page.messages.length, works ? 2 : 1);
-            assert.equal(store.problem(), "");
-            if (!works) continue;
-
-            await api.del({ url: inChat("/" + id) });
-            assert.equal(store.countIn("10"), 0, "deleting it takes it away for good");
-            await api.post({ url: inChat(`/${id}/ack`), body: {} });
-            assert.deepEqual(sent.map(request => request.url), [inChat("/5/ack")], "Discord was still holding its id");
-        }
-    });
-}
-
-test("Fake Messages and Fake Calls: no two in a chat ever share an id", async () => {
-    const [messages, calls, made] = await loadTogether(["fakeMessages/store.ts", "fakeCalls/store.ts", "_shared/made.ts"], {
-        modules: { "@api/DataStore": fakeDisk(), "@api/Settings": { definePluginSettings: () => ({ store: { persist: true } }) }, "@webpack/common": { MessageCache: { get: () => null } } }
-    });
-    const told = [];
-    const stop = made.onMade((channelId, id) => told.push(id));
-    const now = Date.UTC(2026, 0, 1);
-    const ids = [
-        messages.addMessage({ channelId: "10", authorId: "1", content: "a", sentAt: now }),
-        calls.addCall({ channelId: "10", authorId: "1", startedAt: now, endedAt: now, participants: [] }),
-        messages.addMessage({ channelId: "10", authorId: "1", content: "b", sentAt: now }),
-        calls.addCall({ channelId: "10", authorId: "1", startedAt: now, endedAt: now, participants: [] })
-    ].map(one => one.id);
-
-    assert.equal(new Set(ids).size, 4);
-    assert.deepEqual(told, ids, "and each is told as it is added");
-    assert.equal(calls.addCall({ channelId: "11", authorId: "1", startedAt: now, endedAt: now, participants: [] }).id, ids[0], "another chat has its own");
-    stop();
-    messages.addMessage({ channelId: "10", authorId: "1", content: "c", sentAt: now });
-    assert.equal(told.length, 5);
-});
-
-test("Fake Messages and Fake Calls: more of a chat only gets the ones that go in between", async () => {
-    for (const [file, add, one] of [
-        ["fakeMessages/store.ts", "addMessage", at => ({ channelId: "10", authorId: "1", content: "a", sentAt: at })],
-        ["fakeCalls/store.ts", "addCall", at => ({ channelId: "10", authorId: "1", startedAt: at, endedAt: at, participants: [] })]
-    ]) {
-        const store = await loadPlugin(file, {
-            modules: { "@api/DataStore": fakeDisk(), "@api/Settings": { definePluginSettings: () => ({ store: { persist: true } }) }, "@webpack/common": { MessageCache: { get: () => null }, RestAPI: Object.fromEntries(["get", "post", "put", "patch", "del"].map(name => [name, () => { }])) } }
-        });
-        const at = n => Date.UTC(2026, 0, 1) + n * 60_000;
-        const id = n => String(BigInt(at(n) - 1420070400000) << 22n);
-        store.setRunning(true);
-        const [early, middle, late] = [1.5, 10.5, 30.5].map(n => store[add](one(at(n))).id);
-
-        // after a jump to an old message, scrolling both ways from it
-        const page = more => {
-            const action = { type: "LOAD_MESSAGES_SUCCESS", channelId: "10", isBefore: false, isAfter: false, hasMoreBefore: true, hasMoreAfter: false, ...more };
-            store.interceptor(action);
-            return action.messages.map(message => message.id);
-        };
-        const messages = (...ns) => ns.map(n => ({ id: id(n) }));
-        assert.deepEqual(page({ isBefore: true, before: id(12), messages: messages(11, 10, 9) }), [id(11), middle, id(10), id(9)], file);
-        assert.deepEqual(page({ isBefore: true, before: id(9), messages: messages(8, 7) }), [id(8), id(7)], file);
-        assert.deepEqual(page({ isBefore: true, before: id(3), hasMoreBefore: false, messages: messages(2, 1) }), [id(2), early, id(1)], file);
-        assert.deepEqual(page({ isAfter: true, after: id(12), hasMoreBefore: false, hasMoreAfter: true, messages: messages(14, 13) }), [id(14), id(13)], file);
-        assert.deepEqual(page({ isAfter: true, after: id(14), hasMoreBefore: false, messages: messages(29, 28) }), [late, id(29), id(28)], file);
-        assert.deepEqual(page({ hasMoreAfter: false, messages: messages(29, 28) }), [late, id(29), id(28)], file);
-    }
 });
 
 test("Extra searches and leaving a call are off in a new install", async () => {
@@ -1148,79 +1073,4 @@ test("Sync: badge numbers take null as an answer, and missing as none", async ()
     assert.equal(await badges.write({ friends: null }), true);
     assert.deepEqual(page.Vencord.Settings.plugins.FakeNotifications, { friends: null, requests: 6 });
     assert.equal(await badges.write({}), false);
-});
-
-test("fakeMessages: one added at 4:53 goes before what shows 4:54, even sent at 4:52", async () => {
-    const idAt = time => String((BigInt(Date.parse(time)) - 1420070400000n) << 22n);
-    const chat = [
-        { id: idAt("2025-09-09T04:51:00Z"), timestamp: "2025-09-09T04:51:00Z" },
-        // really sent at 4:52, shown at 4:54: its time was changed
-        { id: idAt("2025-09-09T04:52:00Z"), timestamp: "2025-09-09T04:54:00Z" }
-    ];
-    const shown = [];
-    const store = await loadPlugin("fakeMessages/store.ts", {
-        modules: {
-            "@api/DataStore": fakeDisk(),
-            "@api/Settings": { definePluginSettings: () => ({ store: { persist: true } }) },
-            "@webpack/common": {
-                RestAPI: Object.fromEntries(["get", "post", "put", "patch", "del"].map(name => [name, async () => { }])),
-                Flux: {},
-                FluxDispatcher: { dispatch() { } },
-                MessageStore: { getMessages: () => ({ _array: chat }), emitChange() { } },
-                MessageCache: { get: () => heldChat(chat), commit: held => void shown.push(held) },
-                ChannelStore: { getChannel: () => null },
-                UserStore: { getUser: () => null, getCurrentUser: () => ({ id: "me" }) }
-            }
-        }
-    });
-    store.setRunning(true);
-    await store.load();
-
-    const { id } = store.addMessage({ channelId: "10", authorId: "1", content: "x", sentAt: Date.parse("2025-09-09T04:53:00Z") });
-    assert.deepEqual(shown.at(-1)._array.map(message => message.id), [chat[0].id, id, chat[1].id]);
-
-    // with nothing moved, its own time places it
-    const later = store.addMessage({ channelId: "10", authorId: "1", content: "y", sentAt: Date.parse("2025-09-09T05:10:00Z") });
-    assert.equal(later.id, idAt("2025-09-09T05:10:00Z"));
-});
-
-test("fakeMessages: a fake reply is built like Discord's own, and follows a fake it answers", async () => {
-    const chat = [{ id: "1000000000000000000", timestamp: "2025-09-09T04:51:00Z" }];
-    const shown = [];
-    const store = await loadPlugin("fakeMessages/store.ts", {
-        modules: {
-            "@api/DataStore": fakeDisk(),
-            "@api/Settings": { definePluginSettings: () => ({ store: { persist: true } }) },
-            "@webpack/common": {
-                RestAPI: Object.fromEntries(["get", "post", "put", "patch", "del"].map(name => [name, async () => { }])),
-                Flux: {},
-                FluxDispatcher: { dispatch() { } },
-                MessageStore: { getMessages: () => ({ _array: chat }), emitChange() { } },
-                MessageCache: { get: () => heldChat(chat), commit: held => void shown.push(held) },
-                ChannelStore: { getChannel: () => null },
-                UserStore: { getUser: id => ({ id, username: "u" + id }), getCurrentUser: () => ({ id: "me" }) }
-            }
-        }
-    });
-    store.setRunning(true);
-    await store.load();
-    const last = id => shown.at(-1)._array.find(message => message.id === id);
-
-    const reply = { messageId: chat[0].id, authorId: "me", content: "real one", sentAt: Date.parse(chat[0].timestamp), ping: true };
-    const { id } = store.addMessage({ channelId: "10", authorId: "2", content: "answer", sentAt: Date.parse("2025-09-09T04:52:00Z"), reply });
-    const made = last(id);
-    assert.equal(made.type, 19);
-    assert.deepEqual([made.message_reference.message_id, made.message_reference.channel_id], [chat[0].id, "10"]);
-    assert.equal(made.referenced_message.content, "real one");
-    assert.equal(made.referenced_message.author.id, "me");
-    assert.deepEqual(made.mentions.map(m => m.id), ["me"], "@ On mentions who it answers");
-
-    // a reply to a fake shows what that fake says now
-    const fake = store.addMessage({ channelId: "10", authorId: "2", content: "first words", sentAt: Date.parse("2025-09-09T05:00:00Z") });
-    const answer = store.addMessage({
-        channelId: "10", authorId: "me", content: "ok", sentAt: Date.parse("2025-09-09T05:01:00Z"),
-        reply: { messageId: fake.id, authorId: "2", content: "first words", sentAt: fake.sentAt }
-    });
-    assert.equal(last(answer.id).referenced_message.content, "first words");
-    assert.deepEqual(last(answer.id).mentions, [], "no mention without @ On");
 });

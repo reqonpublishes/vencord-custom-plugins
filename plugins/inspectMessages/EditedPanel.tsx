@@ -4,40 +4,34 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { useForceUpdater } from "@utils/react";
-import { IconUtils, UserStore } from "@webpack/common";
+import { useEffect, UserStore, useState } from "@webpack/common";
 
 import { askFirst } from "../_shared/ask";
-import { ChatGroups, JumpIcon, ListOrLink, openChat } from "../_shared/chats";
+import { type ChatEntry, ChatGroups, JumpIcon, ListOrLink, openChat } from "../_shared/chats";
 import { PencilIcon, UndoIcon } from "../_shared/icons";
+import { personOf } from "../_shared/people";
+import { movedBy } from "../_shared/shown";
 import { Empty, IconButton, Panel, RoundButton } from "../_shared/ui";
 import { remember } from "../_shared/undo";
-import { clearAllEdits, countEdits, listEdits, resetEdit, restoreEdit, snapshotEdit } from "./edits";
+import { plural } from "../_shared/words";
+import { allEdits, count, type Edit, onChange, revert } from "./store";
 
-type Edit = ReturnType<typeof listEdits>[number];
+interface Item extends ChatEntry { id: string; edit: Edit; }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
-/** Who sent it, as loaded now or as it was when it was changed */
-function who(edit: Edit) {
-    const user: any = edit.author && UserStore.getUser(edit.author.id);
-    return {
-        name: user?.globalName ?? user?.username ?? edit.author?.global_name ?? edit.author?.username ?? "Someone",
-        image: user ? IconUtils.getUserAvatarURL(user, false, 40) : null
-    };
+/** Whoever sent it, as they are now or as they were when it was changed */
+function who({ author }: Edit) {
+    if (!author) return { name: "Someone", image: null };
+    return UserStore.getUser(author.id) ? personOf(author.id) : { name: author.global_name ?? author.username, image: null };
 }
 
-/** Put one message back, with Ctrl+Z to change it again */
-function revert(id: string) {
-    const before = snapshotEdit(id);
-    resetEdit(id);
-    remember("Revert Message", () => restoreEdit(id, before));
-}
+const showsText = ({ content, original }: Edit) => content ?? original.content;
+
+const putBack = (items: Item[]) => remember(items.length === 1 ? "Revert Message" : "Revert Messages", revert(...items.map(({ id }) => id)));
 
 /** In the plugin's own window: a way to the list on Reqord Settings, or the list itself */
 export function EditedSetting() {
     return (
-        <ListOrLink plugin="InspectMessages" label={countEdits() ? plural(countEdits(), "changed message") : "No changed messages"}>
+        <ListOrLink plugin="InspectMessages" label={count() ? plural(count(), "changed message") : "No changed messages"}>
             <EditedPanel />
         </ListOrLink>
     );
@@ -45,67 +39,68 @@ export function EditedSetting() {
 
 /** Every changed message, by chat: what it says now, what it really says, and a way back for each */
 export function EditedPanel() {
-    const update = useForceUpdater();
-    const list = listEdits();
-    const items = list.map(edit => ({ ...edit, key: edit.id, authorId: edit.author?.id, search: `${edit.now} ${edit.was} ${who(edit).name}` }));
+    const [, redraw] = useState(0);
+    useEffect(() => onChange(() => redraw(n => n + 1)), []);
+
+    const items: Item[] = allEdits().map(({ id, edit }) => ({
+        key: id,
+        id,
+        edit,
+        channelId: edit.channelId,
+        authorId: edit.author?.id,
+        at: (edit.timestamp ?? edit.original.timestamp) + movedBy(edit.channelId, id),
+        search: `${showsText(edit)} ${edit.original.content} ${who(edit).name}`
+    }));
 
     return (
         <Panel
             title="Changed messages"
-            count={list.length}
-            actions={list.length ? (
+            count={items.length}
+            actions={!!items.length && (
                 <IconButton icon={UndoIcon} variant="secondary" onClick={() => askFirst({
                     title: "Revert every message?",
                     text: "They all go back to what they really say, and your changes are gone for good.",
                     confirm: "Revert All",
-                    run: () => { clearAllEdits(); update(); }
+                    run: () => void revert(...allEdits().map(({ id }) => id))
                 })}>Revert All</IconButton>
-            ) : undefined}
+            )}
         >
-            {!list.length ? (
+            {!items.length ? (
                 <Empty icon={PencilIcon} title="No changed messages" text="Right-click a message and choose Inspect Message to change it." />
             ) : (
-                <ChatGroups
+                <ChatGroups<Item>
                     items={items}
                     noun="changed messages"
                     summary={group => plural(group.length, "changed message")}
                     actions={(channelId, group) => (
                         <>
                             <RoundButton icon={JumpIcon} label="Open Chat" onClick={() => openChat(channelId)} />
-                            <RoundButton icon={UndoIcon} label="Revert All Here" onClick={() => askFirst({
-                                title: "Revert this chat?",
-                                text: `${plural(group.length, "message")} here go back to what they really say.`,
-                                confirm: "Revert",
-                                run: () => { group.forEach(edit => resetEdit(edit.id)); update(); }
-                            })} />
+                            <RoundButton icon={UndoIcon} label="Revert All Here" onClick={() => putBack(group)} />
                         </>
                     )}
                     filters={[
-                        { label: "Text changed", test: edit => edit.was !== edit.now },
-                        { label: "Time changed", test: edit => edit.retimed },
-                        { label: "With files", test: edit => edit.files > 0 }
+                        { label: "Text changed", test: ({ edit }) => edit.content !== undefined },
+                        { label: "Time changed", test: ({ edit }) => edit.timestamp !== undefined },
+                        { label: "With files", test: ({ edit }) => !!edit.files?.length }
                     ]}
-                    bulk={[{
-                        label: "Revert",
-                        run: picked => {
-                            const before = picked.map(edit => [edit.id, snapshotEdit(edit.id)] as const);
-                            picked.forEach(edit => resetEdit(edit.id));
-                            remember("Revert Messages", () => before.forEach(([id, snap]) => restoreEdit(id, snap)));
-                            update();
-                        }
-                    }]}
-                    view={edit => {
-                        const { name, image } = who(edit);
+                    bulk={[{ label: "Revert", run: putBack }]}
+                    view={item => {
+                        const { edit } = item;
+                        const was = edit.original.content;
                         return {
-                            name,
-                            image,
-                            now: edit.now || <em>No text</em>,
-                            was: edit.was !== edit.now ? edit.was || <em>No text</em> : undefined,
-                            tags: [edit.retimed ? "time changed" : "", edit.files ? plural(edit.files, "file") : ""],
+                            ...who(edit),
+                            now: showsText(edit) || <em>No text</em>,
+                            was: was === showsText(edit) ? undefined : was || <em>No text</em>,
+                            tags: [
+                                edit.timestamp === undefined ? "" : "time changed",
+                                edit.editedTimestamp === undefined ? "" : "edited tag changed",
+                                edit.highlight === undefined ? "" : "highlight changed",
+                                edit.files ? edit.files.length ? plural(edit.files.length, "file") : "files removed" : ""
+                            ],
                             actions: (
                                 <>
-                                    <RoundButton icon={JumpIcon} label="Go to Message" onClick={() => openChat(edit.channelId, edit.id)} />
-                                    <RoundButton icon={UndoIcon} label="Revert" onClick={() => { revert(edit.id); update(); }} />
+                                    <RoundButton icon={JumpIcon} label="Go to Message" onClick={() => openChat(item.channelId, item.id)} />
+                                    <RoundButton icon={UndoIcon} label="Revert" onClick={() => putBack([item])} />
                                 </>
                             )
                         };

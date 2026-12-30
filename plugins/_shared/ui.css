@@ -406,7 +406,7 @@
     margin-bottom: 20px;
 }
 
-.vc-cp-section-last {
+.vc-cp-section:last-child {
     margin-bottom: 0;
 }
 
@@ -442,11 +442,6 @@
     transition: background-color .15s ease, border-color .15s ease;
 }
 
-.vc-cp-input-time {
-    flex: 0 0 auto;
-    min-width: 158px;
-}
-
 .vc-cp-input:hover {
     background: rgb(128 128 128 / 26%);
 }
@@ -456,21 +451,8 @@
     outline: none;
 }
 
-/* ships as a black glyph, so it is inverted to a mid grey that shows on any field */
-.vc-cp-input::-webkit-calendar-picker-indicator {
-    margin-left: 4px;
-    padding: 0;
-    opacity: 1;
-    cursor: pointer;
-    filter: invert(55%);
-}
-
-.vc-cp-line {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    justify-content: space-between;
+/* what one of the choices above asks for */
+.vc-cp-choices + .vc-cp-field {
     margin-top: 8px;
 }
 
@@ -530,12 +512,49 @@
     transition: background-color .15s ease, border-color .15s ease;
 }
 
-.vc-cp-choice:hover {
+button.vc-cp-choice:hover {
     background: var(--background-mod-normal, rgb(128 128 128 / 16%));
 }
 
+.vc-cp-choice-still {
+    cursor: default;
+}
+
+/* one under the other, scrolling on its own when there are many */
+.vc-cp-choices-list {
+    flex-flow: column nowrap;
+    max-height: 320px;
+    padding-right: 4px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thin-thumb, rgb(128 128 128 / 40%)) transparent;
+}
+
+.vc-cp-choices-list > .vc-cp-choice {
+    flex: 0 0 auto;
+}
+
+/* the box at the end of one that can be picked together with others */
+.vc-cp-tick {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-left: auto;
+    border: 2px solid rgb(128 128 128 / 60%);
+    border-radius: 6px;
+}
+
+.vc-cp-tick-on {
+    border-color: var(--brand-500, #5865f2);
+    background: var(--brand-500, #5865f2);
+    color: #fff;
+}
+
 .vc-cp-choice-on,
-.vc-cp-choice-on:hover {
+button.vc-cp-choice-on:hover {
     background: var(--background-mod-strong, rgb(128 128 128 / 24%));
     color: var(--text-strong, var(--header-primary));
 }
@@ -591,9 +610,15 @@
     margin: 10px 0;
 }
 
-.vc-cp-divider {
-    height: 1px;
-    background: rgb(128 128 128 / 14%);
+.vc-cp-switch-row ~ .vc-cp-switch-row {
+    border-top: 1px solid rgb(128 128 128 / 14%);
+}
+
+/* what one of them opens, set back under it */
+.vc-cp-nested {
+    margin: 0 0 12px 4px;
+    padding-left: 12px;
+    border-left: 2px solid rgb(128 128 128 / 20%);
 }
 
 .vc-cp-hint {
@@ -601,6 +626,11 @@
     color: var(--text-muted);
     font-size: 12px;
     line-height: 16px;
+}
+
+/* something you may not want */
+.vc-cp-hint-warn {
+    color: var(--text-feedback-warning, var(--status-warning, #f0b232));
 }
 
 .vc-cp-footnote {
@@ -611,6 +641,10 @@
     color: var(--text-muted);
     font-size: 12px;
     line-height: 16px;
+}
+
+.vc-cp-footnote:first-child {
+    margin-top: 0;
 }
 
 .vc-cp-footnote svg {
@@ -637,10 +671,3 @@
     flex: 0 0 auto;
 }
 
-.vc-cp-shifts-end {
-    justify-content: flex-end;
-}
-
-.vc-cp-shifts-end > .vc-cp-chip {
-    flex: 0 0 auto;
-}

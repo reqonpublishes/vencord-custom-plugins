@@ -4,121 +4,50 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { FormSwitch } from "@components/FormSwitch";
 import { Message, ModalAction, RenderModalProps } from "@vencord/discord-types";
-import { Modal, openModal, TextArea, useState } from "@webpack/common";
+import { Modal, openModal, useState } from "@webpack/common";
 
 import { DateField } from "../_shared/DateField";
 import { FilesField, fromAttachment, PickedFile } from "../_shared/files";
-import { LockIcon } from "../_shared/icons";
+import { Chip, Chips, Hint, MessageText, Nested, Private, Section, Switch, Switches, TimeField } from "../_shared/form";
+import { editMade } from "../_shared/made";
 import { remember } from "../_shared/undo";
-import { applyEdit, getFiles, getHighlight, getOriginal, isEdited, looksLikePing, ownFiles, resetEdit, restoreEdit, snapshotEdit, toDate } from "./edits";
-import { cl } from "./styles";
+import { change, lookInto, revert, wouldMention } from "./store";
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
-/** Date -> the "YYYY-MM-DDTHH:mm:ss" local time string <input type="datetime-local"> wants */
-function toInputValue(date: Date) {
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-        + `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-}
-
-function fromInputValue(value: string) {
-    const date = new Date(value);
-    return isNaN(date.getTime()) ? null : date;
-}
-
-function Chip({ onClick, children, title, wide }: { onClick(): void; children: string; title?: string; wide?: boolean; }) {
-    return (
-        <button className={cl("chip", wide ? "chip-wide" : "")} onClick={onClick} title={title}>
-            {children}
-        </button>
-    );
-}
-
-/** The day from Discord's own calendar, and the time beside it - the seconds are kept as they were */
-function DateTimeField({ value, onChange }: { value: string; onChange(next: string): void; }) {
-    const at = new Date(value);
-    const ms = isNaN(at.getTime()) ? Date.now() : at.getTime();
-
-    return <DateField value={ms} withTime maxToday={false} onChange={next => onChange(toInputValue(new Date(next)))} />;
-}
-
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-
-const OFFSETS = [
-    { label: "-1d", ms: -DAY },
-    { label: "-1h", ms: -HOUR },
-    { label: "-5m", ms: -5 * MINUTE },
-    { label: "+5m", ms: 5 * MINUTE },
-    { label: "+1h", ms: HOUR },
-    { label: "+1d", ms: DAY }
-];
-
+/** Change what a message shows: when it was sent, its text, its files and how it looks */
 function InspectModal({ rootProps, message }: { rootProps: RenderModalProps; message: Message; }) {
-    const [content, setContent] = useState(message.content ?? "");
-    const [timestamp, setTimestamp] = useState(() => toInputValue(toDate(message.timestamp)));
-    const [showEdited, setShowEdited] = useState(() => message.editedTimestamp != null);
-    const [editedAt, setEditedAt] = useState(
-        () => toInputValue(message.editedTimestamp ? toDate(message.editedTimestamp) : toDate(message.timestamp))
-    );
+    // As it was when this was opened
+    const [was] = useState(() => lookInto(message));
+    const { real, edit } = was;
+
+    const [content, setContent] = useState(was.content);
+    const [sentAt, setSentAt] = useState(was.sentAt);
+    const [showsEdited, setShowsEdited] = useState(was.editedAt !== null);
+    const [editedAt, setEditedAt] = useState(was.editedAt ?? was.sentAt);
+    // Goes by what it says, until you choose
+    const [highlight, setHighlight] = useState(edit?.highlight);
+    const [files, setFiles] = useState<PickedFile[]>(edit?.files ?? (real.attachments ?? []).map(fromAttachment));
     const [error, setError] = useState<string | null>(null);
 
-    // what it shows now: the ones picked before, or its own
-    const [files, setFiles] = useState<PickedFile[]>(() => getFiles(message.id) ?? ownFiles(message).map(fromAttachment));
-
-    // a choice you already made is kept; otherwise seed it from the text
-    const savedHighlight = getHighlight(message.id);
-    const [highlight, setHighlight] = useState(
-        () => savedHighlight ?? (looksLikePing(message.content ?? "") || !!(message as any).mentioned)
-    );
-    // once it's your choice it stops following the text, across reopens too
-    const [highlightTouched, setHighlightTouched] = useState(savedHighlight !== undefined);
-
-    // for an already-edited message the record holds our values, so go back to the saved snapshot
-    const saved = getOriginal(message.id);
-    const originalDate = saved ? new Date(saved.timestamp) : toDate(message.timestamp);
-
-    function nudge(ms: number) {
-        const date = fromInputValue(timestamp) ?? originalDate;
-        setTimestamp(toInputValue(new Date(date.getTime() + ms)));
-    }
-
-    function apply() {
-        const date = fromInputValue(timestamp);
-        if (!date) return setError("Pick a valid date and time.");
-
-        let edited: Date | null = null;
-        if (showEdited) {
-            edited = fromInputValue(editedAt);
-            if (!edited) return setError("Pick a valid edited date and time.");
-        }
-
-        // Its own, untouched and in order, is no change at all
-        const own = ownFiles(message).map(one => String(one?.id));
-        const same = files.length === own.length && files.every((file, i) => file.keep === own[i]);
-
-        const before = snapshotEdit(message.id);
-        applyEdit(message, { content, timestamp: date, editedTimestamp: edited, highlight, files: same ? null : files });
-        remember("Inspect Message", () => restoreEdit(message.id, before));
+    const apply = () => {
+        const undo = change(message, { content, sentAt, editedAt: showsEdited ? editedAt : null, highlight, files });
+        if (undo) remember("Inspect Message", undo);
         rootProps.onClose();
-    }
-
-    function revert() {
-        const before = snapshotEdit(message.id);
-        resetEdit(message.id);
-        remember("Revert Message", () => restoreEdit(message.id, before));
-        rootProps.onClose();
-    }
+    };
 
     const actions: ModalAction[] = [
         { text: "Apply", variant: "primary", onClick: apply },
         { text: "Cancel", variant: "secondary", onClick: rootProps.onClose }
     ];
-    if (isEdited(message.id)) {
-        actions.push({ text: "Revert", variant: "critical-primary", onClick: revert });
+    if (edit) {
+        actions.push({
+            text: "Revert",
+            variant: "critical-primary",
+            onClick() {
+                remember("Revert Message", revert(real.id));
+                rootProps.onClose();
+            }
+        });
     }
 
     return (
@@ -129,103 +58,40 @@ function InspectModal({ rootProps, message }: { rootProps: RenderModalProps; mes
             notice={error ? { message: error, type: "critical" } : undefined}
             actions={actions}
         >
+            <Section label="Message">
+                <MessageText value={content} onChange={setContent} onDone={apply} />
+            </Section>
 
-            <section className={cl("section")}>
-                <h3 className={cl("label")}>Sent</h3>
-                <DateTimeField
-                    value={timestamp}
-                    onChange={next => {
-                        setTimestamp(next);
-                        setError(null);
-                    }}
-                />
-                <div className={cl("shifts")}>
-                    {OFFSETS.map(({ label, ms }) => (
-                        <Chip key={label} onClick={() => nudge(ms)}>{label}</Chip>
-                    ))}
-                    <Chip wide onClick={() => setTimestamp(toInputValue(new Date()))}>Now</Chip>
-                    <Chip wide onClick={() => setTimestamp(toInputValue(originalDate))}>Original</Chip>
-                </div>
-            </section>
+            <Section label="Sent">
+                <TimeField value={sentAt} onChange={setSentAt} sets={{ Now: Date.now, Original: () => was.reallySentAt }} />
+            </Section>
 
-            <section className={cl("section")}>
-                <h3 className={cl("label")}>Appearance</h3>
-                <div className={cl("card")}>
-                    <FormSwitch
-                        className={cl("switch")}
-                        title="Highlighted message"
-                        description="Looks as if it mentioned you"
-                        value={highlight}
-                        onChange={next => {
-                            setHighlight(next);
-                            setHighlightTouched(true);
-                        }}
-                        hideBorder
-                    />
-
-                    <div className={cl("divider")} />
-
-                    <FormSwitch
-                        className={cl("switch")}
-                        title={"Show \"(edited)\" tag"}
-                        description="Adds the edited marker"
-                        value={showEdited}
-                        onChange={setShowEdited}
-                        hideBorder
-                    />
-
-                    {/* indented under the switch that reveals it, so it reads as part of it */}
-                    {showEdited && (
-                        <div className={cl("nested")}>
-                            <DateTimeField
-                                value={editedAt}
-                                onChange={next => {
-                                    setEditedAt(next);
-                                    setError(null);
-                                }}
-                            />
-                            <div className={cl("shifts", "shifts-end")}>
-                                <Chip onClick={() => setEditedAt(toInputValue(new Date()))}>Now</Chip>
-                                <Chip onClick={() => setEditedAt(timestamp)} title="Same moment the message was sent">
-                                    Match sent
-                                </Chip>
-                            </div>
-                        </div>
+            <Section label="Appearance">
+                <Switches>
+                    <Switch title="Highlighted message" detail="Looks as if it mentioned you" value={highlight ?? wouldMention(real, content)} onChange={setHighlight} />
+                    <Switch title={"Show \"(edited)\" tag"} detail="Adds the edited marker" value={showsEdited} onChange={setShowsEdited} />
+                    {showsEdited && (
+                        <Nested>
+                            <DateField value={editedAt} withTime maxToday={false} onChange={setEditedAt} />
+                            <Chips>
+                                <Chip wide onClick={() => setEditedAt(Date.now())}>Now</Chip>
+                                <Chip wide onClick={() => setEditedAt(sentAt)}>Same as sent</Chip>
+                            </Chips>
+                        </Nested>
                     )}
-                </div>
-            </section>
+                </Switches>
+            </Section>
 
-            <section className={cl("section", "section-last")}>
-                <h3 className={cl("label")}>Message</h3>
-                <TextArea
-                    value={content}
-                    onChange={next => {
-                        setContent(next);
-                        // keep following the text until you decide for yourself
-                        if (!highlightTouched) setHighlight(looksLikePing(next));
-                    }}
-                    rows={3}
-                    autosize
-                    spellCheck={false}
-                    placeholder="What the message says (markdown works)"
-                    onKeyDown={(e: React.KeyboardEvent) => {
-                        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) apply();
-                    }}
-                />
-
-                <h3 className={cl("label")} style={{ marginTop: 16 }}>Pictures and files</h3>
+            <Section label="Pictures and files">
                 <FilesField files={files} onChange={setFiles} onError={setError} />
-                <div className={cl("hint")}>Take any off, or pick, paste or drop new ones here.</div>
-
-                <div className={cl("footnote")}>
-                    <LockIcon height={14} width={14} />
-                    <span>Only you see this change. Nothing is sent to Discord.</span>
-                </div>
-            </section>
+                <Hint>Take any off, or pick, paste or drop new ones here.</Hint>
+                <Private>Only you see this change. Nothing is sent to Discord.</Private>
+            </Section>
         </Modal>
     );
 }
 
-export function openInspectModal(message: Message) {
-    openModal(props => <InspectModal rootProps={props} message={message} />);
+/** Open the window a message is changed in. A fake message or call has its own */
+export function inspect(message: Message) {
+    if (!editMade(message.channel_id, message.id)) openModal(rootProps => <InspectModal rootProps={rootProps} message={message} />);
 }

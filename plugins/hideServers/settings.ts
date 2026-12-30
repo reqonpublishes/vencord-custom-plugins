@@ -7,41 +7,19 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { menuChips } from "../_shared/ui";
+import { keepSetting, menuSettings } from "../_shared/settings";
 import { HiddenList } from "./HiddenList";
 import { keep } from "./store";
 
 export const settings = definePluginSettings({
-    menus: {
-        type: OptionType.COMPONENT,
-        component: menuChips(() => settings, "Show in menus", "Which menus show Hide Server and Hide Channel.", [{ key: "guildMenu", label: "Servers" }, { key: "channelMenu", label: "Channels" }])
-    },
-    guildMenu: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        description: "Hide Server shows when you right-click a server.",
-        default: true
-    },
-    channelMenu: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        description: "Hide Channel shows when you right-click a channel in a server.",
-        default: true
-    },
+    ...menuSettings(() => settings, "Hide Server and Hide Channel", { guildMenu: "Servers", channelMenu: "Channels" }),
     switcher: {
         type: OptionType.BOOLEAN,
         displayName: "Hide from the quick switcher",
         description: "Hidden servers and their channels do not show in Ctrl+K.",
         default: true
     },
-    persist: {
-        type: OptionType.BOOLEAN,
-        displayName: "Keep after restart",
-        description: "Hidden servers and channels stay hidden after a restart.",
-        default: true,
-        // switching it off should not leave the old list sitting on disk
-        onChange: (next: boolean) => keep(next)
-    },
+    ...keepSetting("Hidden servers and channels stay hidden", on => keep(on)),
     hidden: {
         type: OptionType.COMPONENT,
         component: HiddenList

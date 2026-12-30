@@ -6,7 +6,7 @@
 
 import { Logger } from "@utils/Logger";
 
-import { storeNamed, whenStore } from "./stores";
+import { eachStore, storeNamed, whenStore } from "./stores";
 
 /**
  * Changing what Discord is told, without changing anything it holds.
@@ -17,6 +17,9 @@ import { storeNamed, whenStore } from "./stores";
  * is no longer changed, Discord shows exactly what it always had. Nothing can be lost on the way,
  * and nothing is ever said to Discord, not even to its own app.
  */
+
+/** What Reqord Settings says when something this needs is not there, or does not work */
+export const CHANGED = "Discord changed something this needs. Parts of it may not work until it is updated.";
 
 /** Given the real answer, and after it whatever was asked, what to answer instead */
 export type Change = (this: any, answer: any, ...asked: any[]) => any;
@@ -132,10 +135,10 @@ export function reworked(store: string, method: string, ...asked: any[]): any {
  * Discord compares what it gets with what it had, and a new one every time it asks would have it
  * draw forever. `version` is a number that goes up whenever `make` may come to something else.
  */
-export function remade(version: () => number, make: (answer: any) => any): Change {
+export function remade(version: () => number, make: (answer: any, ...asked: any[]) => any): Change {
     const made = new WeakMap<object, { at: number; stamp: number; as: any; }>();
 
-    return answer => {
+    return (answer, ...asked) => {
         if (answer === null || typeof answer !== "object") return answer;
 
         const at = version();
@@ -145,8 +148,22 @@ export function remade(version: () => number, make: (answer: any) => any): Chang
         const before = made.get(answer);
         if (before?.at === at && before.stamp === stamp) return before.as;
 
-        const as = make(answer);
+        const as = make(answer, ...asked);
         made.set(answer, { at, stamp, as });
+        return as;
+    };
+}
+
+/** Make something else of one thing, and hand out that same one for as long as `key` is the same */
+export function once<K>(make: (one: any, key: K) => any) {
+    const made = new WeakMap<object, { key: K; as: any; }>();
+
+    return (one: any, key: K) => {
+        const before = made.get(one);
+        if (before && before.key === key) return before.as;
+
+        const as = make(one, key);
+        made.set(one, { key, as });
         return as;
     };
 }
@@ -189,10 +206,10 @@ export function answersFor(plugin: string) {
     /** Do something with one of Discord's stores: now, or as soon as Discord makes it */
     const when = (store: string, run: (on: any) => void, method?: string) => void taken.push(whenStore(store, run, method));
 
-    /** Change an answer of one of Discord's stores */
+    /** Change an answer of one of Discord's stores, or of each when there are more of that name */
     function change(store: string, method: string, run: Change) {
         wanted.push([store, method]);
-        when(store, on => changeOn(on, method, run), method);
+        taken.push(eachStore(store, on => changeOn(on, method, run), method));
     }
 
     /** Everything back to the real answers. A store that turns up after this is left alone */
@@ -213,9 +230,7 @@ export function answersFor(plugin: string) {
         changeOn,
         giveBack,
         /** What is wrong, for Reqord Settings. Empty when nothing is */
-        problem: () => missing || made.some(one => one.failed) || wanted.some(isLost)
-            ? "Discord changed something this needs. Parts of it may not work until it is updated."
-            : ""
+        problem: () => missing || made.some(one => one.failed) || wanted.some(isLost) ? CHANGED : ""
     };
 }
 

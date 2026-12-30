@@ -4,169 +4,90 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { Channel, Message, User } from "@vencord/discord-types";
-import { ChannelStore, FluxDispatcher, Menu } from "@webpack/common";
+import { ChannelStore } from "@webpack/common";
 
-import { whenGuarded } from "../_shared/guard";
-import { PhoneAddIcon, TrashIcon } from "../_shared/icons";
-import { place } from "../_shared/menu";
+import { early } from "../_shared/atLoad";
+import { PencilIcon, PhoneAddIcon, TrashIcon } from "../_shared/icons";
+import { entry, place, undoable } from "../_shared/menu";
 import { About } from "../_shared/ui";
-import { remember } from "../_shared/undo";
-import { openAddCall } from "./AddCallModal";
-import { startLive, stopLive } from "./live";
+import { plural, tally } from "../_shared/words";
+import { AddedPanel } from "./AddedPanel";
+import { openAddCall, openEditCall } from "./CallModal";
 import { settings } from "./settings";
-import {
-    addCall,
-    callsIn,
-    clearChannel,
-    countIn,
-    interceptor,
-    invalidate,
-    isFake,
-    isRunning,
-    load,
-    problem,
-    removeCall,
-    setRunning,
-    showLoaded,
-    takeAllOffScreen,
-    total
-} from "./store";
+import { calls, FakeCall, problem, start, stop } from "./store";
 
-let interceptorRegistered = false;
+const removal = (id: string, label: string, gone: FakeCall[]) => undoable(id, label, TrashIcon, () => calls.remove(...gone), true);
 
-/** A call only means something between people, so it is offered in DMs and group DMs */
-const isPrivate = (channelId: string) => {
+/** Calls are only between people: in DMs and groups */
+const hasCalls = (channelId: string) => {
     const channel: any = ChannelStore.getChannel(channelId);
     return !!channel && !channel.guild_id;
 };
 
-const messageCtx: NavContextMenuPatchCallback = (children, { message }: { message: Message; }) => {
-    if (!message || !settings.store.messageMenu) return;
+const messageCtx: NavContextMenuPatchCallback = (children, { message }: { message?: Message; }) => {
+    if (!message?.id || !settings.store.messageMenu) return;
 
     const channelId = message.channel_id;
-
-    if (isFake(channelId, message.id)) {
-        place(children, 55,
-            <Menu.MenuItem
-                id="vc-cfc-remove"
-                key="vc-cfc-remove"
-                label="Remove Fake Call"
-                color="danger"
-                icon={TrashIcon}
-                leadingAccessory={{ type: "icon", icon: TrashIcon }}
-                action={() => {
-                    const was = callsIn(channelId).find(one => one.id === message.id);
-                    removeCall(channelId, message.id);
-                    if (was) remember("Remove Fake Call", () => { const { id: _id, ...again } = was; addCall(again); });
-                }}
-            />
-        );
-        return;
+    const one = calls.find(channelId, message.id);
+    if (one) {
+        place(children, 54, entry("vc-cfc-edit", "Edit Fake Call", PencilIcon, () => openEditCall(one)));
+        place(children, 55, removal("vc-cfc-remove", "Remove Fake Call", [one]));
+    } else if (hasCalls(channelId)) {
+        place(children, 50, entry("vc-cfc-add", "Add Fake Call", PhoneAddIcon, () => openAddCall({
+            channelId,
+            startedAt: +new Date(message.timestamp as any) + 60_000,
+            by: message.id
+        })));
     }
-
-    if (!isPrivate(channelId)) return;
-
-    place(children, 50,
-        <Menu.MenuItem
-            id="vc-cfc-add"
-            key="vc-cfc-add"
-            label="Add Fake Call"
-            icon={PhoneAddIcon}
-            leadingAccessory={{ type: "icon", icon: PhoneAddIcon }}
-            action={() => openAddCall({
-                channelId,
-                startedAt: new Date(message.timestamp as any).getTime() + 60_000
-            })}
-        />
-    );
 };
 
-function entries(children: any[], channelId: string) {
-    if (!isPrivate(channelId)) return;
+function entries(children: any[], channelId?: string | null) {
+    if (!channelId || !settings.store.channelMenu || !hasCalls(channelId)) return;
 
-    place(children, 50,
-        <Menu.MenuItem
-            id="vc-cfc-channel-add"
-            key="vc-cfc-channel-add"
-            label="Add Fake Call"
-            icon={PhoneAddIcon}
-            leadingAccessory={{ type: "icon", icon: PhoneAddIcon }}
-            action={() => openAddCall({ channelId })}
-        />
-    );
+    place(children, 50, entry("vc-cfc-channel-add", "Add Fake Call", PhoneAddIcon, () => openAddCall({ channelId })));
 
-    const held = countIn(channelId);
-    if (!held) return;
-
-    place(children, 55,
-        <Menu.MenuItem
-            id="vc-cfc-channel-clear"
-            key="vc-cfc-channel-clear"
-            label={held === 1 ? "Remove 1 Fake Call" : `Remove ${held} Fake Calls`}
-            color="danger"
-            icon={TrashIcon}
-            leadingAccessory={{ type: "icon", icon: TrashIcon }}
-            action={() => {
-                const was = callsIn(channelId);
-                clearChannel(channelId);
-                remember("Remove Fake Calls", () => was.forEach(({ id: _id, ...again }) => addCall(again)));
-            }}
-        />
-    );
+    const here = calls.inChat(channelId);
+    if (here.length) place(children, 55, removal("vc-cfc-channel-clear", `Remove ${plural(here.length, "Fake Call")}`, here));
 }
 
-const channelCtx: NavContextMenuPatchCallback = (children, { channel }: { channel?: Channel; }) => {
-    if (!settings.store.channelMenu || !channel?.id) return;
-    entries(children, channel.id);
-};
+const channelCtx: NavContextMenuPatchCallback = (children, { channel }: { channel?: Channel; }) => entries(children, channel?.id);
 
-const userCtx: NavContextMenuPatchCallback = (children, { channel, user }: { channel?: Channel; user?: User; }) => {
-    if (!settings.store.channelMenu) return;
-
-    const channelId = channel?.id ?? (user && ChannelStore.getDMFromUserId(user.id));
-    if (channelId) entries(children, channelId);
-};
-
-/** Whether the plugin is meant to be on. Checked after waiting, in case it was switched off meanwhile */
-let alive = false;
+const userCtx: NavContextMenuPatchCallback = (children, { channel, user }: { channel?: Channel; user?: User; }) =>
+    entries(children, channel?.id ?? (user && ChannelStore.getDMFromUserId(user.id)));
 
 migratePluginSettings("FakeCalls", "CustomPluginFakeCalls");
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
-/** Goes up on every start, so one still waiting for the guard can tell it was overtaken */
-let starts = 0;
 
 export default definePlugin({
     name: "FakeCalls",
     description: "Add calls that never happened.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
+    // A chat has to be right before Discord draws it, not a moment after
+    get startAt() { return early("FakeCalls"); },
 
     settings,
 
     /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
 
+    /** The list, for the Messages page of Reqord Settings */
+    hubList: { label: "Fake calls", count: calls.count, Panel: AddedPanel },
+
     /** One line for Reqord Settings: how many there are */
-    hubSummary() {
-        const n = total();
-        return n ? plural(n, "fake call") : "";
-    },
+    hubSummary: () => tally({ "fake call": calls.count() }),
 
     settingsAboutComponent: () => (
         <About
             icon={PhoneAddIcon}
             title="Add calls that never happened"
             steps={[
-                <>Right-click a message in a DM and choose <strong>Add Fake Call</strong>, or right-click a DM or a person and choose <strong>Add Fake Call</strong>.</>,
+                <>Right-click a message in a DM, open <strong>Fake Options</strong> and choose <strong>Add Fake Call</strong>. A DM or a person has it too.</>,
                 <>Turn on <strong>Still going</strong> for a live timer. Its Join button does nothing.</>,
-                <>Right-click a fake call and choose <strong>Remove Fake Call</strong> to take it back.</>
+                <>Right-click a fake call for <strong>Edit Fake Call</strong> and <strong>Remove Fake Call</strong>.</>
             ]}
         />
     ),
@@ -178,40 +99,9 @@ export default definePlugin({
         "user-context": userCtx
     },
 
-    /** Told by Cloud Sync that the saved copy was replaced, so the next start reads it again */
-    dataChanged: invalidate,
+    /** Told by Cloud Sync that the saved copy was replaced */
+    dataChanged: calls.reload,
 
-    async start() {
-        // Only the first start reads from disk. After that the list is already in memory,
-        // and not waiting is what lets switching back on happen at once.
-        alive = true;
-        const reading = load();
-        if (reading) {
-            await reading;
-
-            // Switched off again while the list was being read, so it stays off - and if
-            // another start already finished in the meantime, there is nothing left to do.
-            if (!alive || isRunning()) return;
-        }
-        setRunning(true);
-
-        // Added once and left: there is no taking an interceptor back off, so a second
-        // start would stack another copy and every page would be processed twice.
-        if (!interceptorRegistered) {
-            interceptorRegistered = true;
-            FluxDispatcher.addInterceptor(interceptor);
-        }
-
-        // The channel on screen was loaded before this started - see Fake Messages.
-        const mine = ++starts;
-        whenGuarded(() => isRunning() && mine === starts, showLoaded);
-        startLive();
-    },
-
-    stop() {
-        alive = false;
-        setRunning(false);
-        stopLive();
-        takeAllOffScreen();
-    }
+    start,
+    stop
 });

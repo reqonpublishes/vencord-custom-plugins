@@ -2,22 +2,12 @@
 import assert from "node:assert/strict";
 
 import { becomes, DM, ENTRY, live, MESSAGE, stays, WINDOW } from "./app.mjs";
-import { dmOf, idAt, ME, message, NOW, person, world } from "./world.mjs";
+import { ADA, ALL, CHAT, FOUND, found, from, LIST, path, said, search } from "./chat.mjs";
+import { dmOf, message, NOW, person, world } from "./world.mjs";
 
-const ADA = dmOf(0);
-const LIST = '[data-list-id="chat-messages"]';
-const CHAT = LIST + " ";
-const FOUND = '[class*="searchResult"] ';
 const PINS = '[aria-label="Pinned Messages"]';
-
-const ALL = ["are you around later?", "yes, after six", "great", "bring the red one", "found it", "see you soon"];
 const without = (...texts) => ALL.filter(text => !texts.includes(text));
 
-const user = (account, id) => account.ready.users.find(one => one.id === id);
-const from = (account, id, text, at, more) => message(ADA, user(account, id), text, at, { channel_type: 1, ...more });
-
-/** What you see in the chat, top to bottom. An edited one without its mark */
-const said = app => async () => (await app.texts(CHAT + MESSAGE)).map(text => text.replace(/ ?\(edited\).*$/, ""));
 const hide = (app, text, ...entry) => app.choose(CHAT + MESSAGE, text, "Hide Options", ...entry.length ? entry : ["Hide Message"]);
 
 /** Whether a message is where you can see it, not just somewhere in the chat */
@@ -31,20 +21,12 @@ const inSight = (app, text) => () => app.run((selector, text) => {
 const loads = app => app.asked.filter(({ method, url }) => method === "GET" && url.includes(`/channels/${ADA}/messages?`)).length;
 const queries = app => app.asked.filter(({ url }) => url.includes(`/channels/${ADA}/messages?`)).map(({ url }) => Object.fromEntries(new URL(url, "http://x").searchParams));
 
-const path = "/channels/@me/" + ADA;
-
 /** A chat with that many messages from Ada, one a minute until this hour */
 function long(count) {
     const account = world();
     account.messages[ADA] = Array.from({ length: count }, (_, n) => from(account, person(0), "line " + n, NOW - (count - n) * 60_000));
     account.ready.private_channels[0].last_message_id = account.messages[ADA].at(-1).id;
     return account;
-}
-
-async function search(app, text) {
-    await app.click('[aria-label="Search ada_x"]');
-    await app.type(text);
-    await app.key("Enter");
 }
 
 live("Messages", {
@@ -155,7 +137,7 @@ live("Messages", {
         await app.key("Escape");
 
         await search(app, "e");
-        const results = () => app.texts(FOUND + MESSAGE);
+        const results = () => found(app, () => app.texts(FOUND + MESSAGE));
         await becomes(results, ["see you soon", "great", "yes, after six", "are you around later?"]);
         // hidden from the results, it goes at once
         await app.choose(FOUND + MESSAGE, "great", "Hide Options", "Hide Message");
@@ -206,6 +188,7 @@ live("Messages", {
         await app.wheel(LIST, -300);
         await app.wait(500);
         await app.wheel(LIST, 3000);
+        await becomes(inSight(app, "line 149"), true);
         await app.real("MESSAGE_CREATE", from(account, person(0), "something new", Date.now()));
         await becomes(inSight(app, "something new"), true);
     },
@@ -234,8 +217,8 @@ live("Messages", {
         const account = world({ dms: 4 });
         const app = await open({ account, path });
         /** Whose chats the results are from */
-        const results = () => app.run((found, chats) => [...document.querySelectorAll(found)].map(one => chats.find(([, ids]) => ids.some(id => one.id.endsWith(id)))?.[0]),
-            FOUND + MESSAGE, Object.entries(account.messages).map(([id, all]) => [account.ready.private_channels.findIndex(one => one.id === id), all.map(one => one.id)]));
+        const results = () => found(app, () => app.run((found, chats) => [...document.querySelectorAll(found)].map(one => chats.find(([, ids]) => ids.some(id => one.id.endsWith(id)))?.[0]),
+            FOUND + MESSAGE, Object.entries(account.messages).map(([id, all]) => [account.ready.private_channels.findIndex(one => one.id === id), all.map(one => one.id)])));
         await search(app, "great");
         await becomes(results, [0]);
         await app.openMenu('[class*="searchResultsWrap"] [aria-label="Settings"]', undefined, app.click);

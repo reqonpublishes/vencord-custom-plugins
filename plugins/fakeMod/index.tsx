@@ -13,7 +13,8 @@ import { Alerts, Menu, Modal, openModal, showToast, TextArea, UserStore, useStat
 
 import { ShieldIcon } from "../_shared/icons";
 import { holds, isTail } from "../_shared/menu";
-import { About, cl, menuChips } from "../_shared/ui";
+import { menuSettings } from "../_shared/settings";
+import { About, cl } from "../_shared/ui";
 import { Power, POWERS, Rank, RANK_NAME, RANKS, reaches, Target } from "./powers";
 
 const settings = definePluginSettings({
@@ -33,38 +34,7 @@ const settings = definePluginSettings({
         description: "Actions above your rank show greyed out, with the rank they need.",
         default: true
     },
-    menus: {
-        type: OptionType.COMPONENT,
-        component: menuChips(() => settings, "Show in menus", "Where the moderation entries appear.", [{ key: "profileMenu", label: "Profiles" }, { key: "userMenu", label: "People" }, { key: "serverMenu", label: "Servers" }, { key: "messageMenu", label: "Messages" }])
-    },
-    profileMenu: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        displayName: "Show on profiles",
-        description: "Show the moderation entries in the ... menu on a profile",
-        default: true
-    },
-    userMenu: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        displayName: "Show on people",
-        description: "Show the moderation entries when you right-click a person",
-        default: true
-    },
-    serverMenu: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        displayName: "Show on servers",
-        description: "Show the moderation entries when you right-click a server",
-        default: true
-    },
-    messageMenu: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        displayName: "Show on messages",
-        description: "Show the moderation entries when you right-click a message",
-        default: true
-    }
+    ...menuSettings(() => settings, "the moderation options", { profileMenu: "Profiles", userMenu: "People", serverMenu: "Servers", messageMenu: "Messages" })
 });
 
 const rank = (): Rank => (RANKS as readonly string[]).includes(settings.store.rank as string) ? settings.store.rank as Rank : "trial";

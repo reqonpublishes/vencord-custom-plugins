@@ -153,8 +153,8 @@ const disk = saved<Partial<Lists>>({
 });
 
 /** "Keep after restart" was switched on or off */
-export const keepSaved = disk.keep;
-export const forgetSaved = disk.forget;
+/** "Keep after restart" was switched on or off */
+export const { keep } = disk;
 
 /** What is wrong right now, for Reqord Settings. Empty when nothing is */
 export const problem = () => disk.problem() || buttonsProblem() || friendsProblem();

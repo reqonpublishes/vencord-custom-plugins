@@ -376,14 +376,34 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], chats 
 
     const newest = id => chats[id]?.at(-1)?.id ?? null;
     const record = ({ id, with: who, group, last = 0 }) =>
-        ({ id, type: group ? 3 : 1, name: group ?? "", recipients: [who].flat(), last, lastMessageId: newest(id), isPrivate: () => true });
+        ({ id, type: group ? 3 : 1, name: group ?? "", recipients: [who].flat(), last, lastMessageId: newest(id), isPrivate: () => true, isDM: () => !group, isGroupDM: () => !!group });
 
     // What the server has: closing a DM takes it off, a message puts it back
     const server = new Map(dms.map(dm => [dm.id, record(dm)]));
 
     friendStores(Store);
     serverStores(Store, servers);
-    const written = chatStores({ Store, dispatcher, chats, me, toLoad: load => discord.toLoad(load), ask: (id, query) => discord.ask(id, query) });
+
+    /** Everything that is asked of Discord's server by request. Whoever is on `answers` may answer it */
+    const requests = [];
+    const api = {
+        answers: [],
+        RestAPI: Object.fromEntries(["get", "post", "put", "patch", "del"].map(method => [method, async request => {
+            requests.push([method, request]);
+            for (const answer of api.answers) {
+                const body = answer(request, method);
+                if (body) return { ok: true, status: 200, body };
+            }
+            return { ok: true, status: 200, body: {} };
+        }]))
+    };
+
+    const written = chatStores({
+        Store, dispatcher, chats, me, api,
+        toLoad: load => discord.toLoad(load),
+        ask: (id, query) => discord.ask(id, query),
+        userOf: id => id && UserStore.getUser(id)
+    });
     /** What Discord's server was asked to do about somebody */
     const sent = [];
     const ask = way => (...asked) => void sent.push([way, ...asked.filter(one => typeof one !== "function")]);
@@ -413,6 +433,7 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], chats 
             for (const channel of server.values()) this.put(channel);
         }
         getMutablePrivateChannels() { return this.private; }
+        getSortedPrivateChannels() { return Object.values(this.private).sort((a, b) => b.last - a.last); }
         getChannel(id) { return this.private[id] ?? this.found[id] ?? this.servers[id]; }
         getDMFromUserId(id) { return this.byUser[id]; }
     }
@@ -463,6 +484,10 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], chats 
         lastMessageId(id) { return this.last.get(id) ?? newest(id); }
         getMentionCount(id) { return this.counts.get(id) ?? 0; }
         getMentionChannelIds() { return [...this.counts].filter(([, n]) => n > 0).map(([id]) => id); }
+        /** The first one you have not read in a chat, and when that was sent. The bar over the chat is drawn from these */
+        oldest = new Map();
+        getOldestUnreadMessageId(id) { return this.oldest.get(id)?.id ?? null; }
+        getOldestUnreadTimestamp(id) { return this.oldest.get(id)?.at ?? 0; }
     }
     const ReadStateStore = new Reads("ReadStateStore");
     ReadStateStore.on = {
@@ -544,8 +569,18 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], chats 
 
     class Users extends Store {
         users = new Map([[me, { id: me, username: me }]]);
-        getUser(id) { return this.users.get(id) ?? { id, username: `user${id}` }; }
+        /** Whoever Discord has not heard of yet. Everybody else it knows */
+        strangers = new Set();
+        getUser(id) {
+            if (this.strangers.has(id)) return undefined;
+            if (!this.users.has(id)) this.users.set(id, { id, username: `user${id}` });
+            return this.users.get(id);
+        }
         getCurrentUser() { return this.users.get(me); }
+        meet(id) {
+            this.strangers.delete(id);
+            this.emitChange();
+        }
     }
     const UserStore = new Users("UserStore");
 
@@ -567,6 +602,7 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], chats 
         ask: (id, query) => query,
         said,
         sent,
+        requests,
         actions,
         notified,
         location,
@@ -640,7 +676,7 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], chats 
 
     function waitFor(filter, found) {
         const matches = one => typeof filter === "function" ? filter(one) : filter.every(name => typeof one[name] === "function");
-        const one = loading ? null : [dispatcher, discord.actions, Flux].find(matches);
+        const one = loading ? null : [dispatcher, api.RestAPI, discord.actions, written.actions, Flux].find(matches);
         if (one) found(one);
         else waiting.push(() => waitFor(filter, found));
     }
@@ -650,7 +686,7 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], chats 
         "@webpack": {
             waitFor,
             moduleListeners,
-            findByPropsLazy: (...names) => names.every(name => name in written.loader) ? written.loader : {},
+            findByPropsLazy: (...names) => names.every(name => name in written.actions) ? written.actions : {},
             // Only for those that begin while it is loading. The rest begin once it has connected
             ...loading && { onceReady }
         },
@@ -659,6 +695,7 @@ export function fakeDiscord({ dms = [], relationships = [], servers = [], chats 
             Flux,
             FluxDispatcher: dispatcher,
             MessageCache: written.MessageCache,
+            RestAPI: api.RestAPI,
             NavigationRouter: { transitionTo: go }
         }
     };

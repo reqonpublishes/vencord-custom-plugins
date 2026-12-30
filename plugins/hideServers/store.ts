@@ -97,8 +97,8 @@ export function reload() {
 }
 
 /** "Keep after restart" was switched on or off */
-export function keep(next: boolean) {
-    for (const list of [servers, channels]) list.keep(next);
+export function keep(on: boolean) {
+    for (const list of [servers, channels]) list.keep(on);
 }
 
 /** What is wrong right now, for Reqord Settings. Empty when nothing is */

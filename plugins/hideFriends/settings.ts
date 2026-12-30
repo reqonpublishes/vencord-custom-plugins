@@ -7,35 +7,12 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { menuChips } from "../_shared/ui";
+import { keepSetting, menuSettings } from "../_shared/settings";
 import { HiddenList } from "./HiddenList";
-import { forgetSaved, keepSaved, paintImplicit } from "./store";
+import { keep, paintImplicit } from "./store";
 
 export const settings = definePluginSettings({
-    menus: {
-        type: OptionType.COMPONENT,
-        component: menuChips(() => settings, "Show in menus", "Which menus show Hide Friend.", [{ key: "userMenu", label: "People" }, { key: "profileMenu", label: "Profiles" }])
-    },
-    userMenu: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        description: "Show when you right-click someone",
-        default: true
-    },
-    profileMenu: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        description: "Show in the ... menu on a profile",
-        default: true
-    },
-    persist: {
-        type: OptionType.BOOLEAN,
-        displayName: "Keep after restart",
-        description: "Hidden friends stay hidden after a restart.",
-        default: true,
-        // switching it off should not leave the old list sitting on disk
-        onChange: (value: boolean) => value ? keepSaved() : forgetSaved()
-    },
+    ...menuSettings(() => settings, "Hide Friend", { userMenu: "People", profileMenu: "Profiles" }),
     hideImplicit: {
         type: OptionType.BOOLEAN,
         displayName: "Hide the Implicit tab",
@@ -44,6 +21,7 @@ export const settings = definePluginSettings({
         // after the setting itself has changed
         onChange: () => setTimeout(paintImplicit, 0)
     },
+    ...keepSetting("Hidden friends stay hidden", on => keep(on)),
     people: {
         type: OptionType.COMPONENT,
         component: HiddenList

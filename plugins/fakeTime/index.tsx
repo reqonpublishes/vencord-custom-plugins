@@ -7,45 +7,34 @@
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import definePlugin from "@utils/types";
 import { Channel, Message, User } from "@vencord/discord-types";
-import { ChannelStore, Menu } from "@webpack/common";
+import { ChannelStore } from "@webpack/common";
 
+import { early } from "../_shared/atLoad";
 import { ClockIcon, CloseIcon, FlagIcon } from "../_shared/icons";
-import { place } from "../_shared/menu";
+import { entry, place } from "../_shared/menu";
+import { compareIds } from "../_shared/snowflake";
 import { About } from "../_shared/ui";
+import { plural } from "../_shared/words";
 import { settings } from "./settings";
-import { covers, isWhole, load, movedChats, movesOf, moveRaw, problem, shiftOf, start, stop } from "./store";
+import { covers, isWhole, load, movedChats, movesOf, problem, shiftOf, start, stop } from "./store";
 import { openFakeTime } from "./TimeModal";
 
-const item = (id: string, label: string, icon: any, action: () => void) => (
-    <Menu.MenuItem
-        id={id}
-        key={id}
-        label={label}
-        icon={icon}
-        leadingAccessory={{ type: "icon", icon }}
-        action={action}
-    />
-);
-
-const entry = (channelId: string) =>
-    item("vc-cft-time", shiftOf(channelId) ? "Change Fake Time" : "Fake Time", ClockIcon, () => openFakeTime(channelId));
+const forChat = (channelId: string) =>
+    entry("vc-cft-time", shiftOf(channelId) ? "Change Fake Time" : "Fake Time", ClockIcon, () => openFakeTime(channelId));
 
 const channelCtx: NavContextMenuPatchCallback = (children, { channel }: { channel?: Channel; }) => {
     if (!channel?.id || !settings.store.channelMenu || channel.type === 4) return;
-    place(children, 58, entry(channel.id));
+    place(children, 58, forChat(channel.id));
 };
 
 const userCtx: NavContextMenuPatchCallback = (children, { user, channel }: { user?: User; channel?: Channel; }) => {
     if (!settings.store.userMenu) return;
     const channelId = channel?.id ?? (user && ChannelStore.getDMFromUserId(user.id));
-    if (channelId) place(children, 58, entry(channelId));
+    if (channelId) place(children, 58, forChat(channelId));
 };
 
 /** First half of picking a part: the message "Fake Time From Here" was used on */
 let anchor: { channelId: string; messageId: string; } | null = null;
-
-/** Ids are numbers too long for a plain number: shorter is older, then the digits decide */
-const older = (a: string, b: string) => a.length !== b.length ? a.length < b.length : a < b;
 
 // The same two steps as Hide Messages' From Here / Up To Here, so a part is picked one way everywhere.
 const messageCtx: NavContextMenuPatchCallback = (children, { message }: { message?: Message; }) => {
@@ -56,41 +45,38 @@ const messageCtx: NavContextMenuPatchCallback = (children, { message }: { messag
 
     // a part this message is already in opens straight away
     const part = !armed && movesOf(channelId).filter(move => !isWhole(move) && covers(move, message.id)).at(-1);
-    if (part) place(children, 58, item("vc-cft-part", "Change Fake Time", ClockIcon, () => openFakeTime(channelId, { from: part.from, to: part.to })));
+    if (part) place(children, 58, entry("vc-cft-part", "Change Fake Time", ClockIcon, () => openFakeTime(channelId, { from: part.from, to: part.to })));
 
-    place(children, 59, item("vc-cft-range", armed ? "Fake Time Up To Here" : "Fake Time From Here...", armed ? ClockIcon : FlagIcon, () => {
+    place(children, 59, entry("vc-cft-range", armed ? "Fake Time Up To Here" : "Fake Time From Here...", armed ? ClockIcon : FlagIcon, () => {
         if (!armed) {
             anchor = { channelId, messageId: message.id };
             return;
         }
 
         // picked in either order: the older one is where the part starts
-        const [from, to] = older(message.id, anchor!.messageId) ? [message.id, anchor!.messageId] : [anchor!.messageId, message.id];
+        const [from, to] = [message.id, anchor!.messageId].sort(compareIds);
         anchor = null;
         openFakeTime(channelId, { from, to });
     }));
 
-    if (armed) place(children, 60, item("vc-cft-range-cancel", "Cancel Selection", CloseIcon, () => void (anchor = null)));
+    if (armed) place(children, 60, entry("vc-cft-range-cancel", "Cancel Selection", CloseIcon, () => void (anchor = null)));
 };
 
-/** Goes up on every start and stop, so a start that had to wait can tell it was overtaken */
-let runs = 0;
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+// Read whether the plugin is on or not: the settings page lists them
+setTimeout(() => void load(), 0);
 
 export default definePlugin({
     name: "FakeTime",
     description: "Move a conversation, or part of one, to another time.",
     authors: [{ name: "reqon", id: 497562304498368513n }],
     enabledByDefault: true,
+    // A chat has to be right before Discord draws it, not a moment after
+    get startAt() { return early("FakeTime"); },
 
     settings,
 
     /** What is wrong right now, for Reqord Settings. Empty when nothing is */
     hubProblem: problem,
-
-    /** For Fake Messages and Fake Calls: one of theirs moved like the rest of its conversation */
-    moveRaw,
 
     /** One line for Reqord Settings */
     hubSummary() {
@@ -118,14 +104,6 @@ export default definePlugin({
         "message": messageCtx
     },
 
-    async start() {
-        const mine = ++runs;
-        await load();
-        if (mine === runs) start();
-    },
-
-    stop() {
-        runs++;
-        stop();
-    }
+    start,
+    stop
 });

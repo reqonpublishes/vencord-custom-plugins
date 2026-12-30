@@ -7,7 +7,9 @@
 import { Menu, React } from "@webpack/common";
 
 import { choices } from "./choices";
+import { EyeOffIcon, IconComponent, WandIcon } from "./icons";
 import { hidesButtons } from "./share";
+import { remember } from "./undo";
 
 /**
  * The one group all of these plugins put their menu entries in.
@@ -22,20 +24,11 @@ import { hidesButtons } from "./share";
  */
 const GROUP = "vc-local-plugins";
 
-const EYE_OFF = "M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z";
-const WAND = "M7.5 5.6L10 7 8.6 4.5 10 2 7.5 3.4 5 2l1.4 2.5L5 7zm12 9.8L17 14l1.4 2.5L17 19l2.5-1.4L22 19l-1.4-2.5L22 14zM22 2l-2.5 1.4L17 2l1.4 2.5L17 7l2.5-1.4L22 7l-1.4-2.5zm-7.63 5.29c-.39-.39-1.02-.39-1.41 0L1.29 18.96c-.39.39-.39 1.02 0 1.41l2.34 2.34c.39.39 1.02.39 1.41 0L16.7 11.05c.39-.39.39-1.02 0-1.41l-2.33-2.35zm-1.03 5.49l-2.12-2.12 2.44-2.44 2.12 2.12-2.44 2.44z";
-
-const icon = (path: string) => ({ height = 24, width = 24, className }: { height?: number | string; width?: number | string; className?: string; }) => (
-    <svg className={className} height={height} width={width} viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="currentColor" d={path} />
-    </svg>
-);
-
 /** The kinds, in the order they show, the place numbers each takes, and what each folds into */
-const KINDS: { below: number; id?: string; label?: string; icon?: ReturnType<typeof icon>; }[] = [
+const KINDS: { below: number; id?: string; label?: string; icon?: IconComponent; }[] = [
     { below: 10 },
-    { below: 35, id: "hide", label: "Hide Options", icon: icon(EYE_OFF) },
-    { below: Infinity, id: "fake", label: "Fake Options", icon: icon(WAND) }
+    { below: 35, id: "hide", label: "Hide Options", icon: EyeOffIcon },
+    { below: Infinity, id: "fake", label: "Fake Options", icon: WandIcon }
 ];
 
 const kindOf = (rank: number) => KINDS.findIndex(({ below }) => rank < below);
@@ -100,6 +93,23 @@ function insert(list: any[], items: any[]) {
         else list.splice(at, 0, item);
     }
 }
+
+/** One entry, with its icon on both sides of the label the way Discord draws its own */
+export const entry = (id: string, label: string, icon: IconComponent, action: () => void, danger?: boolean) => (
+    <Menu.MenuItem
+        id={id}
+        key={id}
+        label={label}
+        color={danger ? "danger" : undefined}
+        icon={icon}
+        leadingAccessory={{ type: "icon", icon }}
+        action={action}
+    />
+);
+
+/** One for something Ctrl+Z takes back. What it runs hands back how */
+export const undoable = (id: string, label: string, icon: IconComponent, run: () => () => void, danger?: boolean) =>
+    entry(id, label, icon, () => remember(label, run()), danger);
 
 /**
  * Put entries into the shared group, in order.

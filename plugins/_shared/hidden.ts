@@ -109,7 +109,7 @@ export function hiddenList<T>({ key, logger, keeps, changed, oldShare }: Options
         },
 
         /** "Keep after restart" was switched on or off */
-        keep: (next: boolean) => next ? disk.keep() : disk.forget(),
+        keep: disk.keep,
 
         /** What is wrong with reading or saving right now, for Reqord Settings. Empty when nothing is */
         problem: disk.problem

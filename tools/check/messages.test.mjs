@@ -7,27 +7,9 @@ import { setTimeout as wait } from "node:timers/promises";
 import { fakeDiscord } from "./discord.mjs";
 import { fakeDisk, gate } from "./disk.mjs";
 import { loadTogether } from "./load.mjs";
+import { at, DM, DMS, elements, id, menu, messages, numberOf, OTHER, range, React, soon } from "./samples.mjs";
 
-// Message n of a chat was sent n minutes after this. Its id says so, as Discord's do
-const START = Date.UTC(2026, 9, 1);
-const EPOCH = 1420070400000;
-const at = n => START + n * 60_000;
-const id = n => String(BigInt(at(n) - EPOCH) << 22n);
-const numberOf = one => (Number(BigInt(one) >> 22n) + EPOCH - START) / 60_000;
-/** The id of something sent this many minutes from now */
-const soon = minutes => String(BigInt(Date.now() + minutes * 60_000 - EPOCH) << 22n);
-
-const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
-const messages = (from, to, more = () => ({})) => range(from, to).map(n => ({ id: id(n), content: `message ${n}`, author: { id: n % 2 ? "1" : "me", username: "somebody" }, ...more(n) }));
-
-const DM = "10", OTHER = "20", CHANNEL = "900";
-const DMS = [{ id: DM, with: "1", last: 2 }, { id: OTHER, with: "2", last: 1 }];
-
-/** Elements as plain things that can be looked at */
-const elements = {
-    createElement: (type, props, ...children) => ({ type, key: props?.key, props: { ...props, children: children.length > 1 ? children : children[0] } })
-};
-const React = { cloneElement: (one, { key }) => ({ ...one, key }) };
+const CHANNEL = "900";
 
 /** Discord started up with Hide Messages in it, on this chat, and with this hidden already */
 async function open({ saved, chats = { [DM]: messages(1, 30), [OTHER]: messages(1, 30) }, chat = DM, disk = fakeDisk(), options = {}, start = true, made = {} } = {}) {
@@ -38,8 +20,8 @@ async function open({ saved, chats = { [DM]: messages(1, 30), [OTHER]: messages(
     for (const [name, answers] of Object.entries(made)) discord.make(name, answers);
 
     const early = [];
-    const [{ default: plugin }, hidden, { hideChat }, search, { makes, tellMade }, { chatOf }, { noteFake }] = await loadTogether(
-        ["hideMessages/index.tsx", "hideMessages/hidden.ts", "hideMessages/store.ts", "hideMessages/search.ts", "_shared/made.ts", "_shared/messages.ts", "_shared/guard.ts"],
+    const [{ default: plugin }, hidden, { hideChat }, search, { makes, tellMade }, { chatOf }, { noteFake }, { changed, takePart }] = await loadTogether(
+        ["hideMessages/index.tsx", "hideMessages/hidden.ts", "hideMessages/store.ts", "hideMessages/search.ts", "_shared/made/index.ts", "_shared/messages.ts", "_shared/guard.ts", "_shared/shown/index.ts"],
         {
             modules: { ...discord.modules, "@webpack/common": { ...discord.common(early), React }, "@api/DataStore": disk, "@api/Settings": { definePluginSettings: () => ({ store }), migratePluginSettings() { } } },
             globals: elements
@@ -48,6 +30,20 @@ async function open({ saved, chats = { [DM]: messages(1, 30), [OTHER]: messages(
     // Where its patches get at what is loaded, and what the server is asked for
     discord.toLoad = load => plugin.toLoad(load);
     discord.ask = (chat, query) => plugin.ask(chat, query);
+
+    /** Make something up in a chat, as Fake Messages does. With `tell` it is new, and otherwise back after a restart */
+    const fakes = [];
+    function makeUp(one, chat = DM, tell = true) {
+        const raw = { id: one, channel_id: chat, content: "made up", author: { id: "1" } };
+        if (!fakes.length) {
+            makes({ has: (chat, id) => fakes.some(one => one.channel_id === chat && one.id === id) });
+            takePart({ plugin: "Test", adds: id => fakes.filter(one => one.channel_id === id) });
+        }
+        fakes.push(discord.chats.recordOf(raw));
+        noteFake(one, () => { });
+        changed();
+        if (tell) tellMade(chat, one);
+    }
 
     // Whatever Discord draws of the chat on screen, from the first time on
     const drawn = [];
@@ -64,7 +60,7 @@ async function open({ saved, chats = { [DM]: messages(1, 30), [OTHER]: messages(
 
     const { asked } = discord.chats;
     return {
-        discord, disk, drawn, plugin, hidden, hideChat, search, makes, tellMade, noteFake, chatOf, store,
+        discord, disk, drawn, plugin, hidden, hideChat, search, makes, makeUp, chatOf, store,
         chats: discord.chats,
         /** What a chat shows, by number */
         shown: (chat = DM) => discord.chats.shown(chat).map(numberOf),
@@ -73,20 +69,11 @@ async function open({ saved, chats = { [DM]: messages(1, 30), [OTHER]: messages(
         /** What the server was asked for since the last time this was called */
         asked: () => asked.splice(0).map(({ channelId, ...query }) => ({ channelId, ...Object.fromEntries(["before", "after", "around"].filter(key => query[key]).map(key => [key, numberOf(query[key])])) })),
         /** Go to a message, as from a link to it */
-        jump: (n, chat = DM) => discord.chats.loader.fetchMessages({ channelId: chat, limit: 30, jump: { messageId: id(n) } }),
+        jump: (n, chat = DM) => discord.chats.actions.fetchMessages({ channelId: chat, limit: 30, jump: { messageId: id(n) } }),
         saved: () => disk.data.get("HideMessages_Hidden"),
         /** What Discord was told that is not from its server or you */
         madeUp: () => discord.said.map(({ type }) => type).filter(type => !["CONNECTION_OPEN", "CONNECTION_OPEN_SUPPLEMENTAL", "CHANNEL_SELECT", "LOAD_MESSAGES_SUCCESS", "MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_DELETE"].includes(type))
     };
-}
-
-/** The entries of ours in a right-click menu, as { label: what it does } */
-function menu(plugin, name, props) {
-    const children = [];
-    plugin.contextMenus[name](children, props);
-
-    const all = one => !one ? [] : Array.isArray(one) ? one.flatMap(all) : [...one.props?.action ? [[one.props.label, one.props.action]] : [], ...all(one.props?.children)];
-    return Object.fromEntries(all(children));
 }
 
 const without = (list, ...gone) => list.filter(n => !gone.flat().includes(n));
@@ -124,7 +111,7 @@ test("everything a chat can be asked leaves the hidden ones out", async () => {
     const [first, last] = [real(1), real(30)];
 
     // Some of it is set aside, as Discord does with a chat you scrolled far in
-    chats.MessageCache.commit(chats.MessageCache.get(DM).mutate({ _before: Object.assign(Object.create(Object.getPrototypeOf(chats.MessageCache.get(DM)._before)), { _messages: [{ id: id(0), channel_id: DM, content: "" }] }) }));
+    chats.MessageCache.commit(chats.MessageCache.get(DM).mutate({ _before: chats.Aside.of([chats.recordOf({ id: id(0), channel_id: DM })]) }));
     hidden.hideMessage({ id: id(0), channel_id: DM });
     assert.equal(MessageStore.getMessages(DM).has(id(0)), false, "with only that one hidden");
     for (const n of [1, 10, 30]) hidden.hideMessage({ id: id(n), channel_id: DM });
@@ -232,7 +219,7 @@ test("scrolling back past a stretch that starts right at the top, and one with n
     assert.deepEqual(asked(), [{ channelId: DM, before: 951 }], "not while it all shows");
     plugin.hubShow(false);
 
-    await chats.loader.fetchMessages({ channelId: DM });
+    await chats.actions.fetchMessages({ channelId: DM });
     asked();
     await chats.more(DM);
     assert.deepEqual(asked(), [{ channelId: DM, before: 101 }]);
@@ -251,18 +238,20 @@ test("scrolling stops at each one that shows in a hidden stretch", async () => {
     }
     assert.deepEqual(shown(), [300, 600, ...range(961, 1000)]);
 
-    // Going down it would be missed that way
-    await chats.loader.fetchMessages({ channelId: DM, jump: { messageId: id(90) } });
+    // And on the way down, right before it
+    await chats.actions.fetchMessages({ channelId: DM, jump: { messageId: id(90) } });
     asked();
     await chats.more(DM, false);
-    assert.deepEqual(asked(), [{ channelId: DM, after: 114 }]);
+    const [{ after }] = asked();
+    assert.ok(after > 299 && after < 300);
+    assert.equal(shown().at(-1), 300);
 });
 
 test("scrolling down goes past a hidden stretch as well", async () => {
     const { hidden, chats, shown, asked } = await open({ chats: { [DM]: messages(1, 1000) } });
     hidden.hideRange(DM, id(200), id(899));
 
-    await chats.loader.fetchMessages({ channelId: DM, jump: { messageId: id(180) } });
+    await chats.actions.fetchMessages({ channelId: DM, jump: { messageId: id(180) } });
     assert.deepEqual(shown(), range(155, 199));
     asked();
     await chats.more(DM, false);
@@ -297,7 +286,7 @@ test("going to a message in a hidden stretch goes to where that ends", async () 
     assert.deepEqual([await goesTo(200), shown()], [[300], range(301, 314)]);
     await chats.more(DM);
     assert.deepEqual(shown(), [...range(50, 99), ...range(301, 314)], "and on from there both ways");
-    assert.deepEqual([await goesTo(50), await goesTo(310)], [[50], [310]], "one that shows is left alone");
+    assert.deepEqual([await goesTo(50), await goesTo(20), await goesTo(310)], [[], [20], [310]], "one that shows is left alone");
 
     hidden.hideRange(DM, id(200), id(400));
     assert.deepEqual([await goesTo(200), shown()], [[100], range(85, 99)], "to what comes before, with nothing after it");
@@ -307,7 +296,7 @@ test("going to a message in a hidden stretch goes to where that ends", async () 
 
     // Where it ends is one that was made up, which Discord has never heard of
     hidden.showChat(DM);
-    makes((chat, one) => chat === DM && one === id(300.5));
+    makes({ has: (chat, one) => chat === DM && one === id(300.5) });
     hidden.hideRange(DM, id(100), id(300.5));
     assert.deepEqual([(await goesTo(299))[0], shown()], [299, range(301, 313)]);
 
@@ -352,7 +341,7 @@ test("a chat with nothing to show is loaded further, until something does", asyn
     hidden.setWords(OTHER, { allowed: false });
     await done(chats);
     assert.equal(asked().length, 5);
-    await chats.loader.fetchMessages({ channelId: OTHER });
+    await chats.actions.fetchMessages({ channelId: OTHER });
     await done(chats);
     assert.equal(asked().length, 6);
     assert.deepEqual(chats.stale, []);
@@ -404,7 +393,7 @@ test("with many loaded, Discord sets some aside by how many show, not by how man
 
 test("scrolling back past a stretch that starts with something made up", async () => {
     const { hidden, makes, chats, shown, asked } = await open({ chats: { [DM]: messages(1, 1000) } });
-    makes((chat, one) => chat === DM && one === id(200.5));
+    makes({ has: (chat, one) => chat === DM && one === id(200.5) });
     hidden.hideRange(DM, id(200.5), id(960));
     asked();
 
@@ -441,7 +430,7 @@ test("unhiding a stretch that was gone past loads the chat again, once, and not 
 
     // and once Discord loaded the chat anew by itself, nothing is missing
     await chats.more(DM);
-    await chats.loader.fetchMessages({ channelId: DM });
+    await chats.actions.fetchMessages({ channelId: DM });
     asked();
     hidden.showChat(DM);
     await wait(0);
@@ -512,10 +501,9 @@ test("a message of yours still on its way is hidden with the chat, and what you 
 });
 
 test("something made up for later is hidden with the chat, and what really comes before then is not", async () => {
-    const { hideChat, noteFake, chats, shown } = await open();
-    const fake = soon(10);
-    noteFake(fake, () => { });
-    chats.send(DM, { id: fake });
+    const { hideChat, makeUp, chats, shown } = await open();
+    makeUp(soon(10));
+    assert.equal(shown().length, 31);
     hideChat(DM);
     assert.deepEqual(shown(), []);
     chats.send(DM, { id: soon(5) });
@@ -647,7 +635,7 @@ test("an edit can hide a message by its words, and bring it back", async () => {
 test("an edit never takes you away from the older messages you are reading", async () => {
     const { hidden, chats, shown, asked } = await open({ chats: { [DM]: messages(1, 300) } });
     hidden.setEverywhere([{ word: "secret" }]);
-    await chats.loader.fetchMessages({ channelId: DM, jump: { messageId: id(50) } });
+    await chats.actions.fetchMessages({ channelId: DM, jump: { messageId: id(50) } });
     asked();
     chats.send(DM, { id: id(301), content: "secret" });
     chats.edit(DM, { id: id(301), content: "fine" });
@@ -656,10 +644,9 @@ test("an edit never takes you away from the older messages you are reading", asy
 });
 
 test("a reply to a hidden message shows as a reply to a deleted one", async () => {
-    const answers = {};
-    const { plugin, hidden, real, discord } = await open({ made: { ReferencedMessageStore: { getMessageByReference: ({ message_id }) => answers[message_id] } } });
+    const { plugin, hidden, real, discord } = await open();
     const store = discord.stores.ReferencedMessageStore;
-    for (const n of [5, 6]) answers[id(n)] = { state: 0, message: real(n) };
+    for (const n of [5, 6]) discord.dispatch({ type: "CREATE_PENDING_REPLY", message: real(n) });
     const ask = n => store.getMessageByReference({ channel_id: DM, message_id: id(n) });
     const line = n => plugin.quote({ referencedMessage: ask(n), repliedAuthor: "Ada", isReplySpineClickable: true });
 
@@ -719,7 +706,7 @@ test("the copy of a message that a thread starts with goes with it", async () =>
 
 test("search results: hidden ones, chats out of search, and Not In", async () => {
     const hit = (n, chat = DM) => ({ id: id(n), channel_id: chat, content: `message ${n}` });
-    const found = [hit(3), hit(4), hit(3, OTHER), hit(9, OTHER)];
+    const found = [hit(3), hit(4), hit(8, OTHER), hit(9, OTHER)];
     // Discord has two of that name
     const { hidden, search, hideChat, discord, plugin } = await open({ made: { SearchMessageStore: { getMessage() { } } }, options: { fillSearch: false } });
     const results = discord.make("SearchMessageStore", { getMessages(which) { return which === "mine" ? found : null; }, getTotalCount: which => which === "mine" ? 100 : 0 });
@@ -728,7 +715,7 @@ test("search results: hidden ones, chats out of search, and Not In", async () =>
     results.addChangeListener(() => draws++);
 
     hidden.hideMessage(hit(3));
-    assert.deepEqual(now(), [["10:4", "20:3", "20:9"], 99]);
+    assert.deepEqual(now(), [["10:4", "20:8", "20:9"], 99]);
     assert.ok(draws > 0, "at once, with the results on screen");
     assert.deepEqual([results.getMessages("other"), results.getTotalCount("other")], [null, 0]);
 
@@ -748,7 +735,7 @@ test("search results: hidden ones, chats out of search, and Not In", async () =>
 
     const back = hidden.setOffSearch(OTHER, true);
     plugin.hubShow(true);
-    assert.deepEqual(now(), [["10:3", "10:4", "20:3", "20:9"], 100], "a chat you left out is hidden, so it shows then");
+    assert.deepEqual(now(), [["10:3", "10:4", "20:8", "20:9"], 100], "a chat you left out is hidden, so it shows then");
     plugin.hubShow(false);
     back();
 
@@ -769,26 +756,21 @@ test("search results: hidden ones, chats out of search, and Not In", async () =>
 });
 
 test("something made up in a hidden chat or stretch shows, and hiding it again takes it too", async () => {
-    const { hidden, hideChat, tellMade, chats, shown, asked, saved, discord } = await open({ chats: { [DM]: messages(1, 1000) } });
+    const { hidden, hideChat, makeUp, chats, chatOf, shown, asked, saved } = await open({ chats: { [DM]: messages(1, 1000), [OTHER]: messages(1, 30) } });
+    makeUp(id(970.5), DM, false);
+    assert.deepEqual(shown(), [...range(951, 970), 970.5, ...range(971, 1000)]);
+    assert.equal(chatOf(DM).length, 50, "Discord itself never has it");
     hideChat(DM);
-
-    // Fake Messages puts it in what is loaded, and in what is loaded later
-    const fake = n => ({ id: id(n), channel_id: DM, content: "made up", author: { id: "1" } });
-    const putIn = n => discord.chats.MessageCache.commit(chats.MessageCache.get(DM).mutate({ _array: [...chats.MessageCache.get(DM)._array, fake(n)].sort((a, b) => a.id - b.id) }));
-    putIn(960.5);
     assert.deepEqual(shown(), []);
-    tellMade(DM, id(960.5));
+    makeUp(id(960.5));
     assert.deepEqual(shown(), [960.5]);
 
-    // one far back: the chat goes on past it, and goes there at once
-    tellMade(DM, id(200.5));
+    // One far back is there too: nothing between shows, so there is nothing to load
     asked();
-    assert.equal(await chats.more(DM), true);
-    const [{ before }] = asked();
-    assert.ok(before > 200.5 && before < 201, "never by an id that was made up");
-    putIn(200.5);
+    makeUp(id(200.5));
     assert.deepEqual(shown(), [200.5, 960.5]);
-    assert.equal(await chats.more(DM), false, "nothing before that one shows");
+    assert.equal(await chats.more(DM), false);
+    assert.deepEqual(asked(), []);
     await wait(0);
     assert.deepEqual(saved().spared, [`${DM}:${id(960.5)}`, `${DM}:${id(200.5)}`]);
 
@@ -797,8 +779,25 @@ test("something made up in a hidden chat or stretch shows, and hiding it again t
     await wait(0);
     assert.equal("spared" in saved(), false);
 
-    tellMade(OTHER, id(5.5));
+    makeUp(id(5.5), OTHER);
     assert.equal(hidden.hiddenIn(OTHER).spared.length, 0, "nothing is hidden there");
+    await chats.read(OTHER);
+    assert.deepEqual(shown(OTHER), [...range(1, 5), 5.5, ...range(6, 30)]);
+});
+
+test("something made up far back in a chat waits for the messages around it", async () => {
+    const { hidden, makeUp, chats, shown } = await open({ chats: { [DM]: messages(1, 1000) } });
+    makeUp(id(930.5));
+    makeUp(id(0.5));
+    assert.deepEqual(shown(), range(951, 1000));
+    await chats.more(DM);
+    assert.deepEqual(shown(), [...range(901, 930), 930.5, ...range(931, 1000)]);
+
+    // In a hidden stretch it shows, with nothing around it that does
+    hidden.hideRange(DM, id(1), id(990));
+    makeUp(id(20.5));
+    await chats.more(DM);
+    assert.deepEqual(shown(), [0.5, 20.5, ...range(991, 1000)]);
 });
 
 test("one message out of a hidden stretch can be brought back by itself", async () => {
@@ -960,7 +959,7 @@ test("what a hidden message said is kept for the list, and only while it is hidd
     const { disk, hidden, real } = await open();
     const undo = hidden.hideMessage(real(5));
     await wait(0);
-    assert.deepEqual(disk.data.get("HideMessages_Previews"), { [`${DM}:${id(5)}`]: { a: "1", n: "somebody", t: "message 5" } });
+    assert.deepEqual(disk.data.get("HideMessages_Previews"), { [`${DM}:${id(5)}`]: { a: "1", n: "user1", t: "message 5" } });
     assert.equal(hidden.previewOf(DM, id(5)).t, "message 5");
     undo();
     await wait(0);

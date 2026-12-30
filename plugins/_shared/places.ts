@@ -4,7 +4,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { ChannelStore, GuildStore, IconUtils, UserStore } from "@webpack/common";
+import { ChannelStore, GuildStore, IconUtils } from "@webpack/common";
+
+import { personOf } from "./people";
 
 /**
  * A conversation as a list shows it: what it is called, where it is, and its picture - the
@@ -15,22 +17,12 @@ export function placeOf(channelId: string): { name: string; detail?: string; ima
     if (!channel) return { name: "A conversation not loaded yet" };
 
     try {
+        const people: string[] = channel.recipients ?? [];
         if (channel.isDM?.()) {
-            const user: any = UserStore.getUser(channel.recipients?.[0]);
-            return {
-                name: user?.globalName ?? user?.username ?? "Direct message",
-                detail: "Direct message",
-                image: user ? IconUtils.getUserAvatarURL(user, false, 64) : null
-            };
+            const { name, image } = personOf(people[0]);
+            return { name, detail: "Direct message", image };
         }
-
-        if (channel.isGroupDM?.()) {
-            const names = (channel.recipients ?? []).map((id: string) => {
-                const user: any = UserStore.getUser(id);
-                return user?.globalName ?? user?.username;
-            }).filter(Boolean);
-            return { name: channel.name || names.join(", ") || "Group DM", detail: "Group DM" };
-        }
+        if (channel.isGroupDM?.()) return { name: channel.name || people.map(id => personOf(id).name).join(", ") || "Group DM", detail: "Group DM" };
 
         const guild: any = GuildStore.getGuild(channel.guild_id);
         return {

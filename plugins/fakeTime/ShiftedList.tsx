@@ -4,29 +4,16 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { closeAllModals } from "@utils/modal";
-import { ChannelStore, NavigationRouter, useEffect, useState } from "@webpack/common";
+import { useEffect, useState } from "@webpack/common";
 
 import { askFirst } from "../_shared/ask";
+import { openChat } from "../_shared/chats";
 import { ChatIcon, ClockIcon, UndoIcon } from "../_shared/icons";
 import { placeOf } from "../_shared/places";
 import { Empty, IconButton, Panel, RoundButton, Row, Rows } from "../_shared/ui";
 import { remember } from "../_shared/undo";
-import { allMoves, describe, isWhole, Move, movesOf, onChange, removeMove, resetAll, setMoves } from "./store";
+import { allMoves, describe, movesOf, onChange, removeMove, resetAll, setMoves, whichPart } from "./store";
 import { openFakeTime } from "./TimeModal";
-
-function openChat(channelId: string, messageId?: string) {
-    const channel = ChannelStore.getChannel(channelId);
-    closeAllModals();
-    NavigationRouter.transitionTo(`/channels/${channel?.guild_id ?? "@me"}/${channelId}${messageId ? "/" + messageId : ""}`);
-}
-
-/** Which messages a move covers, in words */
-function whichPart(move: Move) {
-    if (isWhole(move)) return "Whole conversation";
-    if (!move.first) return "Part of it";
-    return move.last && move.last !== move.first ? `“${move.first}” to “${move.last}”` : `“${move.first}”`;
-}
 
 /** Every conversation and part moved in time: click one to change it, or put it back */
 export function ShiftedList() {

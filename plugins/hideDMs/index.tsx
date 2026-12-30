@@ -8,40 +8,28 @@ import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { Channel, User } from "@vencord/discord-types";
-import { ChannelStore, Menu } from "@webpack/common";
+import { ChannelStore } from "@webpack/common";
 
 import { early } from "../_shared/atLoad";
 import { EyeIcon, MailOffIcon } from "../_shared/icons";
-import { place } from "../_shared/menu";
+import { place, undoable } from "../_shared/menu";
 import { leaveOutResults, switcherPatch } from "../_shared/switcher";
 import { About } from "../_shared/ui";
-import { remember } from "../_shared/undo";
 import { settings } from "./settings";
 import { count, dmOf, hideChat, isAway, isHidden, isShowing, load, problem, reload, show, showChat, start, stop } from "./store";
 
-function entry(channelId: string) {
-    const [label, icon, run] = isHidden(channelId) ? ["Unhide DM", EyeIcon, showChat] as const : ["Hide DM", MailOffIcon, hideChat] as const;
-
-    return (
-        <Menu.MenuItem
-            id="vc-chd-dm"
-            key="vc-chd-dm"
-            label={label}
-            icon={icon}
-            leadingAccessory={{ type: "icon", icon }}
-            action={() => remember(label, run(channelId))}
-        />
-    );
-}
+const forChat = (channelId: string) => isHidden(channelId)
+    ? undoable("vc-chd-dm", "Unhide DM", EyeIcon, () => showChat(channelId))
+    : undoable("vc-chd-dm", "Hide DM", MailOffIcon, () => hideChat(channelId));
 
 const channelCtx: NavContextMenuPatchCallback = (children, { channel }: { channel?: Channel; }) => {
     const channelId = settings.store.channelMenu && dmOf(channel);
-    if (channelId) place(children, 20, entry(channelId));
+    if (channelId) place(children, 20, forChat(channelId));
 };
 
 const userCtx: NavContextMenuPatchCallback = (children, { channel, user }: { channel?: Channel; user?: User; }) => {
     const channelId = settings.store.userMenu && dmOf(channel, user);
-    if (channelId) place(children, 20, entry(channelId));
+    if (channelId) place(children, 20, forChat(channelId));
 };
 
 migratePluginSettings("HideDMs", "CustomPluginHideDMs");

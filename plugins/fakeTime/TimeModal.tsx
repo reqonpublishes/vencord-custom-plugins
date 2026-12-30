@@ -5,49 +5,23 @@
  */
 
 import { ModalAction, RenderModalProps } from "@vencord/discord-types";
-import { ChannelStore, Modal, openModal, useState } from "@webpack/common";
+import { ChannelStore, MessageStore, Modal, openModal, useState } from "@webpack/common";
 
-import { DateField } from "../_shared/DateField";
-import { LockIcon } from "../_shared/icons";
+import { Choice, Hint, Private, Section, TimeField } from "../_shared/form";
+import { ChatIcon, ClockIcon } from "../_shared/icons";
 import { placeOf } from "../_shared/places";
 import { remember } from "../_shared/undo";
-import { describe, latestReal, messagesIn, Move, movesOf, msFor, outOfOrder, realTimeOf, setMove, setMoves } from "./store";
-import { cl } from "./styles";
-
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-
-/** The same nudges as every other date here */
-const OFFSETS = [
-    { label: "-1d", ms: -DAY },
-    { label: "-1h", ms: -HOUR },
-    { label: "-5m", ms: -5 * MINUTE },
-    { label: "+5m", ms: 5 * MINUTE },
-    { label: "+1h", ms: HOUR },
-    { label: "+1d", ms: DAY }
-];
-
-export type Part = Pick<Move, "from" | "to">;
-
-function Chip({ onClick, children, wide }: { onClick(): void; children: string; wide?: boolean; }) {
-    return (
-        <button className={cl("chip", wide ? "chip-wide" : "")} onClick={onClick}>
-            {children}
-        </button>
-    );
-}
+import { plural } from "../_shared/words";
+import { describe, isWhole, latestReal, messagesIn, moveOf, movesOf, msFor, outOfOrder, Part, realTimeOf, setMove, setMoves, whichPart } from "./store";
 
 /** A message in a few words, for saying which part is which */
-export function snippet(message: any): string {
+function snippet(message: any): string {
     const text = String(message?.content ?? "").replace(/\s+/g, " ").trim();
     if (text) return text.length > 32 ? text.slice(0, 31) + "…" : text;
     if (message?.call) return "a call";
     if (message?.attachments?.length) return "an attachment";
     return "a message";
 }
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /**
  * Move a conversation, or part of one, in time.
@@ -58,15 +32,19 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
  */
 function TimeModal({ rootProps, channelId, part }: { rootProps: RenderModalProps; channelId: string; part: Part; }) {
     const channel: any = ChannelStore.getChannel(channelId);
-    const whole = !part.from && !part.to;
-    const own = movesOf(channelId).find(move => (move.from ?? "") === (part.from ?? "") && (move.to ?? "") === (part.to ?? ""));
+    const whole = isWhole(part);
+    const own = moveOf(channelId, part);
 
-    const inside = whole ? [] : messagesIn(channelId, part);
-    const anchorId = whole ? undefined : (part.from ?? inside[0]?.id);
-    const real = whole ? latestReal(channelId, channel?.lastMessageId) : realTimeOf(channelId, anchorId!);
+    // From the list in the settings, the chat may not be loaded: then a part goes by the names it was given
+    const ends = [part.from, part.to].map(id => id && MessageStore.getMessage(channelId, id));
+    const [first, last] = ends.map((message, i) => message ? snippet(message) : [own?.first, own?.last][i]);
+    const count = ends.every(Boolean) ? messagesIn(channelId, part).length : 0;
+
+    const anchorId = part.from ?? part.to;
+    const real = anchorId ? realTimeOf(channelId, anchorId) : latestReal(channelId, channel?.lastMessageId);
     // where it reads now: its own move, or the one it is under - a part of a moved chat starts there
-    const [shift, setDraft] = useState(() => own?.ms ?? (whole ? 0 : msFor(channelId, anchorId)));
-    const place = placeOf(channelId);
+    const under = anchorId ? msFor(channelId, anchorId) : 0;
+    const [shift, setDraft] = useState(own?.ms ?? under);
     const clash = whole ? null : outOfOrder(channelId, part, shift);
 
     const change = (label: string, run: () => void) => {
@@ -77,9 +55,8 @@ function TimeModal({ rootProps, channelId, part }: { rootProps: RenderModalProps
     };
 
     const apply = () => {
-        if (!own && shift === (whole ? 0 : msFor(channelId, anchorId))) return rootProps.onClose();
-        const first = inside[0], last = inside[inside.length - 1];
-        change("Fake Time", () => setMove(channelId, whole ? {} : { ...part, first: snippet(first), last: snippet(last) }, shift));
+        if (!own && shift === under) return rootProps.onClose();
+        change("Fake Time", () => setMove(channelId, whole ? {} : { ...part, first, last }, shift));
     };
 
     const actions: ModalAction[] = [
@@ -90,41 +67,19 @@ function TimeModal({ rootProps, channelId, part }: { rootProps: RenderModalProps
 
     return (
         <Modal {...rootProps} size="md" title="Fake Time" actions={actions}>
-            <section className={cl("section")}>
-                <h3 className={cl("label")}>Conversation</h3>
-                <div className={cl("place")}>
-                    {place.image ? <img className={cl("place-face")} src={place.image} alt="" /> : <div className={cl("place-face")} />}
-                    <div>
-                        <div className={cl("place-name")}>{place.name}</div>
-                        {place.detail && <div className={cl("place-detail")}>{place.detail}</div>}
-                    </div>
-                </div>
-            </section>
+            <Section label="Conversation">
+                <Choice {...placeOf(channelId)} icon={ChatIcon} />
+            </Section>
 
             {!whole && (
-                <section className={cl("section")}>
-                    <h3 className={cl("label")}>Messages</h3>
-                    <div className={cl("part")}>
-                        <span className={cl("part-count")}>{plural(inside.length, "message")}</span>
-                        <span className={cl("part-text")}>
-                            {inside.length > 1
-                                ? <>From “{snippet(inside[0])}” to “{snippet(inside[inside.length - 1])}”</>
-                                : <>“{snippet(inside[0])}”</>}
-                        </span>
-                    </div>
-                </section>
+                <Section label="Messages">
+                    <Choice icon={ClockIcon} name={whichPart({ ...part, first, last })} detail={count ? plural(count, "message") : undefined} />
+                </Section>
             )}
 
-            <section className={cl("section", "section-last")}>
-                <h3 className={cl("label")}>{whole ? "Latest message" : "First message"}</h3>
-                <DateField value={real + shift} withTime maxToday={false} onChange={next => setDraft(next - real)} />
-                <div className={cl("shifts")}>
-                    {OFFSETS.map(({ label, ms }) => (
-                        <Chip key={label} onClick={() => setDraft(now => now + ms)}>{label}</Chip>
-                    ))}
-                    <Chip wide onClick={() => setDraft(0)}>Real</Chip>
-                </div>
-                <div className={cl("hint", clash ? "hint-warn" : "")}>
+            <Section label={whole ? "Latest message" : "First message"}>
+                <TimeField value={real + shift} onChange={next => setDraft(next - real)} sets={{ Real: () => real }} />
+                <Hint warns={!!clash}>
                     {clash === "after"
                         ? "Now later than the message after it, so the times read out of order."
                         : clash === "before"
@@ -132,13 +87,9 @@ function TimeModal({ rootProps, channelId, part }: { rootProps: RenderModalProps
                             : !shift
                                 ? (whole ? "Every message shows when it was really sent." : "These messages show when they were really sent.")
                                 : `${whole ? "Every message moves" : "These messages move"} ${describe(shift).toLowerCase()}, the gaps between them kept.`}
-                </div>
-
-                <div className={cl("footnote")}>
-                    <LockIcon height={14} width={14} />
-                    <span>Only you see this time. Nothing is sent to Discord.</span>
-                </div>
-            </section>
+                </Hint>
+                <Private>Only you see this time. Nothing is sent to Discord.</Private>
+            </Section>
         </Modal>
     );
 }

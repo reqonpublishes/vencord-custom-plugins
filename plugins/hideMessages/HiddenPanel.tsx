@@ -14,12 +14,12 @@ import { placeOf } from "../_shared/places";
 import { compareIds, timeOf } from "../_shared/snowflake";
 import { Empty, IconButton, Panel, RoundButton, Row, Rows } from "../_shared/ui";
 import { remember } from "../_shared/undo";
+import { plural, tally } from "../_shared/words";
 import { Chat, chatIds, countHidden, everywhere, hiddenIn, onHides, previewOf, setEverywhere, setOffSearch, setWords, showAll, showChat, showMessage, showRange, showWhole } from "./hidden";
 import { cl } from "./styles";
 import { Rule } from "./words";
 import { WordChip } from "./WordsModal";
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** When a message was sent, read off its id */
 function sentAt(id: string): string {
@@ -102,9 +102,7 @@ function Inside({ channelId, chat }: { channelId: string; chat: Chat; }) {
 function summaryOf({ messages, ranges, upTo, words, offSearch }: Chat) {
     const all = [
         upTo && "Everything before a date",
-        messages.length && plural(messages.length, "message"),
-        ranges.length && plural(ranges.length, "range"),
-        words.length && plural(words.length, "word"),
+        tally({ message: messages.length, range: ranges.length, word: words.length }),
         offSearch && "out of search"
     ];
 

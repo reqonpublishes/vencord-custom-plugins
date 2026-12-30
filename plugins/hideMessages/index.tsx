@@ -8,17 +8,16 @@ import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { Channel, Message, User } from "@vencord/discord-types";
-import { ChannelStore, Menu, SelectedChannelStore } from "@webpack/common";
+import { ChannelStore, SelectedChannelStore } from "@webpack/common";
 
 import { early } from "../_shared/atLoad";
-import { choices } from "../_shared/choices";
-import { ctrlGated, startCtrlTracking, stopCtrlTracking } from "../_shared/ctrlGate";
 import { listen } from "../_shared/events";
-import { ChatOffIcon, CloseIcon, EyeIcon, EyeOffIcon, FlagIcon, IconComponent, SearchIcon, SearchOffIcon, StrikeIcon } from "../_shared/icons";
-import { place } from "../_shared/menu";
-import { hidesButtons } from "../_shared/share";
+import { hoverButton, startCtrlTracking, stopCtrlTracking } from "../_shared/hoverButton";
+import { ChatOffIcon, CloseIcon, EyeIcon, EyeOffIcon, FlagIcon, SearchIcon, SearchOffIcon, StrikeIcon } from "../_shared/icons";
+import { entry, place, undoable } from "../_shared/menu";
 import { About } from "../_shared/ui";
 import { remember } from "../_shared/undo";
+import { plural, tally } from "../_shared/words";
 import { canShow, countHidden, hasHides, hiddenIn, hideMessage, hideRange, load, reload, setOffSearch, showChat, showMessage, stats } from "./hidden";
 import { HiddenPanel } from "./HiddenPanel";
 import { ask, toLoad } from "./missing";
@@ -31,10 +30,6 @@ import { openHideWords } from "./WordsModal";
 
 // ---------------------------------------------------------------- right-click menus
 
-const entry = (id: string, label: string, icon: IconComponent, action: () => void) => (
-    <Menu.MenuItem id={id} key={id} label={label} icon={icon} leadingAccessory={{ type: "icon", icon }} action={action} />
-);
-
 /** The words for a chat, and whether search finds it. The same on a message as on the chat itself */
 function chatEntries(channelId: string) {
     const { offSearch } = hiddenIn(channelId);
@@ -42,7 +37,7 @@ function chatEntries(channelId: string) {
 
     return [
         entry("vc-chm-words", "Hide Words...", StrikeIcon, () => openHideWords(channelId)),
-        entry("vc-chm-search", label, offSearch ? SearchIcon : SearchOffIcon, () => remember(label, setOffSearch(channelId, !offSearch)))
+        undoable("vc-chm-search", label, offSearch ? SearchIcon : SearchOffIcon, () => setOffSearch(channelId, !offSearch))
     ];
 }
 
@@ -82,8 +77,8 @@ function placeChat(children: any[], channelId?: string | null) {
     if (!channelId) return;
 
     place(children, 10,
-        entry("vc-chm-channel", "Hide Messages", ChatOffIcon, () => remember("Hide Messages", hideChat(channelId))),
-        hasHides(channelId) && entry("vc-chm-channel-show", "Unhide Messages", EyeIcon, () => remember("Unhide Messages", showChat(channelId))),
+        undoable("vc-chm-channel", "Hide Messages", ChatOffIcon, () => hideChat(channelId)),
+        hasHides(channelId) && undoable("vc-chm-channel-show", "Unhide Messages", EyeIcon, () => showChat(channelId)),
         ...chatEntries(channelId)
     );
 }
@@ -104,20 +99,10 @@ const profileCtx: NavContextMenuPatchCallback = (children, { user }: { user?: Us
     if (settings.store.profileMenu) placeChat(children, chatWith(user));
 };
 
-// ---------------------------------------------------------------- the button above a message
-
-const ICONS = { "Hide Message": EyeOffIcon, "Unhide Message": EyeIcon };
-const CTRL_ICONS = { "Hide Message": ctrlGated(EyeOffIcon), "Unhide Message": ctrlGated(EyeIcon) };
-
-/** When it shows: Hover buttons on Reqord Settings, or this plugin's own choice without that */
-const hoverMode = (): string => choices.hover ?? settings.store.button ?? "ctrl";
-
 migratePluginSettings("HideMessages", "CustomPluginHideMessages", "CustomHideMessages");
 
 // Read while Discord is still loading, whether the plugin is on or not: the settings page lists them
 setTimeout(() => void load(), 0);
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 let stops: (() => void)[] = [];
 
@@ -140,12 +125,7 @@ export default definePlugin({
     /** One line for Reqord Settings: what is hidden right now */
     hubSummary() {
         const { messages, ranges, chats, words, offSearch } = stats();
-        const hidden = [
-            messages && plural(messages, "message"),
-            ranges && plural(ranges, "range"),
-            chats && plural(chats, "whole conversation"),
-            words && plural(words, "word")
-        ].filter(Boolean).join(", ");
+        const hidden = tally({ message: messages, range: ranges, "whole conversation": chats, word: words });
 
         return [hidden && hidden + " hidden", offSearch && plural(offSearch, "chat") + " out of search"].filter(Boolean).join(", ");
     },
@@ -260,31 +240,15 @@ export default definePlugin({
     /** What is hidden is out of sight without any of these, so switching on never waits for a reload */
     patchesLive: () => true,
 
-    messagePopoverButton: {
-        icon: EyeOffIcon,
-        render(message) {
-            const mode = hoverMode();
-            if (mode === "never") return null;
-
-            const label = choiceFor(message);
-            return {
-                label,
-                icon: (mode === "ctrl" || hidesButtons() ? CTRL_ICONS : ICONS)[label],
-                message,
-                channel: ChannelStore.getChannel(message.channel_id),
-                onClick: () => choose(message)
-            };
-        }
-    },
+    messagePopoverButton: hoverButton(settings, EyeOffIcon, message => {
+        const label = choiceFor(message);
+        return { label, icon: label === "Hide Message" ? EyeOffIcon : EyeIcon, onClick: () => choose(message) };
+    }),
 
     /** Told by Cloud Sync that the saved copy was replaced */
     dataChanged: reload,
 
     async start() {
-        // Choices there are no more: Shift became Ctrl, and "Same as right-click buttons" is what
-        // Reqord Settings does by itself
-        if (["shift", "menus"].includes(settings.store.button as string)) settings.store.button = "ctrl";
-
         startCtrlTracking("HideMessages");
         startSearchFill();
         stops = ["SEARCH_QUERY_TEXT_CLEAR", "SEARCH_MESSAGES_CLEAR_ALL"].map(event => listen(event, resetNotIn));

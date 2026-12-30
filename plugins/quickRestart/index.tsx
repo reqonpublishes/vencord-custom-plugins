@@ -17,6 +17,7 @@ import { FluxDispatcher, React, SelectedChannelStore, showToast } from "@webpack
 import { onAtLoad } from "../_shared/atLoad";
 import { BoltIcon, PowerIcon, PuzzleIcon, RefreshIcon } from "../_shared/icons";
 import { About, IconButton, Panel } from "../_shared/ui";
+import { plural } from "../_shared/words";
 
 const logger = new Logger("QuickRestart");
 
@@ -215,7 +216,6 @@ function resync(): Promise<number | null> {
 const toast = (text: string, variant: "success" | "critical" | "default" = "default") =>
     showToast({ text, variant, position: "bottom" });
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const ms = (n: number) => n < 1000 ? `${Math.max(1, Math.round(n))} ms` : `${(n / 1000).toFixed(1)} s`;
 
 /** Restart the plugins, then resync Discord unless told not to */

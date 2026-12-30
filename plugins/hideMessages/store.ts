@@ -6,16 +6,15 @@
 
 import { ChannelStore, ReadStateStore } from "@webpack/common";
 
-import { answersFor } from "../_shared/answers";
 import { isMadeUp } from "../_shared/guard";
 import { onMade } from "../_shared/made";
 import { loadedIn } from "../_shared/messages";
+import * as messages from "../_shared/shown";
 import { compareIds, idNow } from "../_shared/snowflake";
-import { redraw } from "../_shared/stores";
 import * as hidden from "./hidden";
 import { bringBack, keptOutOf, startMissing, stopMissing } from "./missing";
-import { changeSearch } from "./search";
-import { changeAnswers, isOn, isShowing, SHOWS_MESSAGES, turn } from "./shown";
+import { isOff } from "./search";
+import { isAway, isFirstToShow, isOn, isShowing, turn } from "./shown";
 
 /**
  * Switching it on and off, and hiding a whole chat.
@@ -23,14 +22,19 @@ import { changeAnswers, isOn, isShowing, SHOWS_MESSAGES, turn } from "./shown";
  * This begins while Discord is still loading, or it would draw what is hidden once first.
  */
 
-const answers = answersFor("HideMessages");
+const part: messages.Part = {
+    plugin: "HideMessages",
+    hides: isAway,
+    startsAt: isFirstToShow,
+    skips: message => isOff(message.channel_id)
+};
 
 /** What is wrong right now, for Reqord Settings. Empty when nothing is */
-export const problem = () => hidden.problem() || answers.problem();
+export const problem = () => hidden.problem() || messages.problemOf(part);
 
 /** Something else is out of sight: have Discord ask for its messages again */
 function changed() {
-    redraw(...SHOWS_MESSAGES, "SearchMessageStore");
+    messages.changed();
     bringBack();
 }
 
@@ -54,7 +58,7 @@ function newestIn(channelId: string): string {
 export function hideChat(channelId: string) {
     const upTo = newestIn(channelId);
     // Made up for a later time, or not sent yet
-    const later = loadedIn(channelId).filter(message => compareIds(message.id, upTo) > 0);
+    const later = [...loadedIn(channelId), ...messages.madeIn(channelId)].filter(message => compareIds(message.id, upTo) > 0);
 
     return hidden.hideUpTo(channelId, upTo, later);
 }
@@ -67,12 +71,13 @@ export function show(next: boolean) {
     changed();
 }
 
+let leave = () => { };
+
 export async function start() {
     turn(true);
-    changeAnswers(answers);
-    changeSearch(answers);
+    leave = messages.takePart(part);
     startMissing();
-    changed();
+    bringBack();
 
     await hidden.load();
 }
@@ -80,6 +85,6 @@ export async function start() {
 export function stop() {
     turn(false);
     stopMissing();
-    answers.giveBack();
-    changed();
+    leave();
+    bringBack();
 }

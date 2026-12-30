@@ -4,25 +4,22 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { Settings, useSettings } from "@api/Settings";
+import { useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { SettingsTab, wrapTab } from "@components/settings/tabs/BaseTab";
 import { openPluginModal } from "@components/settings/tabs/plugins/PluginModal";
 import { Switch } from "@components/Switch";
-import { Logger } from "@utils/Logger";
-import { moment, React } from "@webpack/common";
+import { React } from "@webpack/common";
 
 import { settings } from ".";
 import { askFirst } from "../_shared/ask";
-import { ChevronDownIcon, CursorIcon, EyeIcon, EyeOffIcon, GearIcon, IconComponent, MenuIcon, RefreshIcon, ScreenShareIcon, SyncIcon, TrashIcon, UndoIcon, WrenchIcon } from "../_shared/icons";
+import { ChevronDownIcon, CursorIcon, EyeIcon, EyeOffIcon, GearIcon, IconComponent, MenuIcon, RefreshIcon, ScreenShareIcon, TrashIcon, UndoIcon } from "../_shared/icons";
 import { say } from "../_shared/say";
 import { IconButton } from "../_shared/ui";
 import { deleteAllData } from "./data";
 import { applying, Entry, flipAll, installed, isEnabled, isOn, isView, needsRestart, pluginOf, problemOf, resetOn, SECTIONS, setOn, summaryOf, usable } from "./hub";
 import { isProtecting, onProtectionChange, raisedForShare } from "./protect";
 import { cl } from "./styles";
-
-const logger = new Logger("PluginHub");
 
 /** Enabled in Vencord but waiting on a restart before it can do anything */
 const isWaiting = (plugin: string) => !isOn(plugin) && isEnabled(plugin) && needsRestart(plugin);
@@ -540,7 +537,7 @@ function SettingsPage() {
 }
 
 /** The plugins with a list of what they did to messages, in the order their tabs show */
-const LISTS = ["InspectMessages", "FakeMessages", "HideMessages"];
+const LISTS = ["InspectMessages", "FakeMessages", "FakeCalls", "HideMessages"];
 
 /** The lists there are right now: their plugin is on and has one */
 export function lists() {
@@ -567,7 +564,7 @@ function MessagesPage() {
         <SettingsTab>
             <div className={cl("page")}>
                 {!current ? (
-                    <div className={cl("item-detail")}>Turn on Inspect Messages, Fake Messages or Hide Messages to see their messages here.</div>
+                    <div className={cl("item-detail")}>Turn on Inspect Messages, Fake Messages, Fake Calls or Hide Messages to see their messages here.</div>
                 ) : (
                     <>
                         {all.length > 1 && (

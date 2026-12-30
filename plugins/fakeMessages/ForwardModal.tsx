@@ -4,133 +4,88 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { ModalAction, RenderModalProps } from "@vencord/discord-types";
-import { ChannelStore, Modal, openModal, showToast, TextArea, UserStore, useState } from "@webpack/common";
+import { RenderModalProps } from "@vencord/discord-types";
+import { ChannelStore, Modal, openModal, showToast, TextArea, useState } from "@webpack/common";
 
-import { PickedFile } from "../_shared/files";
-import { ChatIcon, LockIcon } from "../_shared/icons";
-import { addMessage } from "./store";
-import { cl } from "./styles";
+import { Choice, Choices, Private, Section, TextBox } from "../_shared/form";
+import { ChatIcon, GroupIcon } from "../_shared/icons";
+import { placeAt } from "../_shared/made/place";
+import { myId, personOf } from "../_shared/people";
+import { placeOf } from "../_shared/places";
+import { plural } from "../_shared/words";
+import { FakeMessage, messages } from "./store";
 
-/** A conversation as the picker draws it */
-function describe(channel: any): { name: string; detail: string; image: string | null; } {
-    const ids: string[] = channel.recipients ?? [];
+const GROUP = 3;
+/** The most chats listed at once. A search finds the others */
+const MOST = 40;
 
-    if (channel.type === 3) {
-        const names = ids.map(id => (UserStore.getUser(id) as any)?.globalName ?? UserStore.getUser(id)?.username).filter(Boolean);
-        return { name: channel.name || names.join(", ") || "Group", detail: `${ids.length + 1} members`, image: null };
-    }
-
-    const user: any = UserStore.getUser(ids[0]);
-    return {
-        name: user?.globalName ?? user?.username ?? "Unknown user",
-        detail: user ? "@" + user.username : "",
-        image: user?.getAvatarURL?.(undefined, 64) ?? null
-    };
-}
-
-export interface ForwardOf {
-    /** where the original sits, so the forward can say where it came from */
-    channelId: string;
-    messageId: string;
-    /** what it says, as it reads on screen - rewritten, if it has been */
-    content: string;
-    sentAt: number;
-    /** its pictures and files */
-    files?: PickedFile[];
+/** A chat to forward to, as the list shows it */
+function describe(channel: any) {
+    const { name, image } = placeOf(channel.id);
+    return channel.type === GROUP
+        ? { id: channel.id, name, image, icon: GroupIcon, detail: plural(channel.recipients.length + 1, "member") }
+        : { id: channel.id, name, image, icon: ChatIcon, detail: personOf(channel.recipients?.[0]).tag };
 }
 
 /**
- * Forward a fake message, the way Discord's own Forward does.
- *
- * A real forward is sent to Discord and points at a message Discord has. This one has
- * nothing to point at, so it cannot be sent - what it can do is show up. Each conversation
- * picked gets a forwarded message from you, now, carrying the fake one inside it exactly as a
- * real forward carries its original, and like every fake message it exists only here.
+ * Forward a fake message the way Discord's own Forward does. Discord has no such message to send
+ * on, so each chat picked gets a fake one from you with this one in it.
  */
-function ForwardModal({ rootProps, of }: { rootProps: RenderModalProps; of: ForwardOf; }) {
-    const me: any = UserStore.getCurrentUser();
+function ForwardModal({ rootProps, of }: { rootProps: RenderModalProps; of: NonNullable<FakeMessage["forward"]>; }) {
     const [query, setQuery] = useState("");
     const [picked, setPicked] = useState<string[]>([]);
     const [note, setNote] = useState("");
 
     const wanted = query.trim().toLowerCase();
-    const channels = (ChannelStore as any).getSortedPrivateChannels()
-        .map((channel: any) => ({ channel, ...describe(channel) }))
-        .filter((one: any) => !wanted || one.name.toLowerCase().includes(wanted) || one.detail.toLowerCase().includes(wanted))
-        .slice(0, 40);
-
-    const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter(other => other !== id) : [...picked, id]);
+    const chats = (ChannelStore as any).getSortedPrivateChannels()
+        .map(describe)
+        .filter((one: any) => [one.name, one.detail].some(text => text.toLowerCase().includes(wanted)))
+        .slice(0, MOST);
 
     const send = () => {
-        const now = Date.now();
+        if (!picked.length) return;
 
+        const authorId = myId()!;
         for (const channelId of picked) {
-            addMessage({
-                channelId,
-                authorId: me.id,
-                content: "",
-                sentAt: now,
-                forward: of
-            });
-
-            // The note goes after it, as a message of its own - which is how Discord sends one.
-            if (note.trim()) addMessage({ channelId, authorId: me.id, content: note.trim(), sentAt: now + 1000 });
+            messages.add({ ...placeAt(channelId, Date.now()), channelId, authorId, content: "", forward: of });
+            // Discord sends the note after it, as a message of its own
+            if (note.trim()) messages.add({ ...placeAt(channelId, Date.now() + 1000), channelId, authorId, content: note.trim() });
         }
 
         rootProps.onClose();
-        showToast({ text: picked.length === 1 ? "Forwarded" : `Forwarded to ${picked.length} conversations`, variant: "success" });
+        showToast({ text: picked.length === 1 ? "Forwarded" : `Forwarded to ${plural(picked.length, "conversation")}`, variant: "success" });
     };
 
-    const actions: ModalAction[] = [
-        { text: picked.length > 1 ? `Send to ${picked.length}` : "Send", variant: "primary", onClick: () => picked.length && send() },
-        { text: "Cancel", variant: "secondary", onClick: rootProps.onClose }
-    ];
-
     return (
-        <Modal {...rootProps} size="md" title="Forward To" actions={actions}>
-            <section className={cl("section")}>
-                <input
-                    type="text"
-                    className={cl("input")}
-                    placeholder="Search"
-                    aria-label="Search conversations"
-                    value={query}
-                    onChange={event => setQuery(event.currentTarget.value)}
-                />
-            </section>
+        <Modal
+            {...rootProps}
+            size="md"
+            title="Forward To"
+            actions={[
+                { text: picked.length > 1 ? `Send to ${picked.length}` : "Send", variant: "primary", onClick: send },
+                { text: "Cancel", variant: "secondary", onClick: rootProps.onClose }
+            ]}
+        >
+            <Section>
+                <TextBox placeholder="Search" aria-label="Search conversations" value={query} onChange={setQuery} />
+            </Section>
 
-            <section className={cl("section")}>
-                <div className={cl("choices", "forward-list")}>
-                    {channels.map(({ channel, name, detail, image }: any) => {
-                        const on = picked.includes(channel.id);
-
-                        return (
-                            <button key={channel.id} className={cl("choice", "forward-row", on ? "choice-on" : "")} onClick={() => toggle(channel.id)}>
-                                {image
-                                    ? <img src={image} alt="" />
-                                    : <div className={cl("choice-blank")}><ChatIcon height={16} width={16} /></div>}
-                                <div className={cl("choice-text")}>
-                                    <div className={cl("choice-name")}>{name}</div>
-                                    <div className={cl("choice-detail")}>{detail}</div>
-                                </div>
-                                <div className={cl("tick", on ? "tick-on" : "")} />
-                            </button>
-                        );
+            <Section>
+                <Choices list>
+                    {chats.map(({ id, ...chat }: any) => {
+                        const on = picked.includes(id);
+                        return <Choice key={id} {...chat} many on={on} onPick={() => setPicked(on ? picked.filter(other => other !== id) : [...picked, id])} />;
                     })}
-                </div>
-            </section>
+                </Choices>
+            </Section>
 
-            <section className={cl("section", "section-last")}>
-                <TextArea value={note} onChange={(next: string) => setNote(next)} placeholder="Add an optional message..." rows={2} />
-                <div className={cl("footnote")}>
-                    <LockIcon height={14} width={14} />
-                    <span>Only you can see this forward. Nothing is sent.</span>
-                </div>
-            </section>
+            <Section>
+                <TextArea value={note} onChange={setNote} placeholder="Add an optional message..." rows={2} />
+                <Private>Only you see this forward. Nothing is sent to Discord.</Private>
+            </Section>
         </Modal>
     );
 }
 
-export const openForward = (of: ForwardOf) =>
-    openModal(rootProps => <ForwardModal rootProps={rootProps} of={of} />);
+export const openForward = (of: NonNullable<FakeMessage["forward"]>) =>
+    void openModal(rootProps => <ForwardModal rootProps={rootProps} of={of} />);

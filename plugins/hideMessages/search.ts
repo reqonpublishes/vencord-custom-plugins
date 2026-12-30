@@ -4,10 +4,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { Answers, leavingOut, truly } from "../_shared/answers";
 import { compareIds } from "../_shared/snowflake";
 import { redraw } from "../_shared/stores";
-import { chatIds, everywhere, hiddenIn, hidesAnything, hidesVersion, touch } from "./hidden";
+import { chatIds, everywhere, hiddenIn, hidesAnything, touch } from "./hidden";
 import { isAway, isHiding } from "./shown";
 
 /**
@@ -29,7 +28,8 @@ export function setNotIn(ids: string[]) {
     redraw("SearchMessageStore");
 }
 
-const isOff = (channelId: string) => notIn.has(channelId) || (isHiding() && hiddenIn(channelId).offSearch);
+/** Whether a chat is left out as a whole */
+export const isOff = (channelId: string) => notIn.has(channelId) || (isHiding() && hiddenIn(channelId).offSearch);
 
 /** Whether there is anything to leave out */
 export const searchFiltering = () => !!notIn.size || (isHiding() && hidesAnything());
@@ -66,12 +66,4 @@ export function queryIsHidden(content: unknown): boolean {
 
     const text = content.toLowerCase();
     return everywhere().some(({ word, span }) => !span && text.includes(word));
-}
-
-export function changeSearch(answers: Answers) {
-    answers.change("SearchMessageStore", "getMessages", leavingOut(hidesVersion, message => hiddenInSearch(message)));
-    answers.change("SearchMessageStore", "getTotalCount", (total, search) => {
-        const loaded: any[] = truly("SearchMessageStore", "getMessages", search) ?? [];
-        return total && Math.max(0, total - loaded.filter(hiddenInSearch).length);
-    });
 }

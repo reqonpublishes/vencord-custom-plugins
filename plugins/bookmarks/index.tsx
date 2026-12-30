@@ -13,7 +13,7 @@ import { FluxDispatcher, Menu, React, RelationshipStore, showToast, UserStore } 
 
 import { onAtLoad } from "../_shared/atLoad";
 import { BookmarkAddIcon, BookmarkIcon } from "../_shared/icons";
-import { isTail, menusShow } from "../_shared/menu";
+import { entry, isTail, menusShow } from "../_shared/menu";
 import { hidesButtons, onShare } from "../_shared/share";
 import { About } from "../_shared/ui";
 import { BookmarkList } from "./BookmarkList";
@@ -81,22 +81,13 @@ const menu: NavContextMenuPatchCallback = (children, { user, channel }: { user?:
     // Bookmark on the Bookmarked tab itself, the one place it is the thing you came to do.
     const onTab = saved && FriendsStore.getState?.()?.section === SECTION && location.pathname === "/channels/@me";
     if (!onTab && !menusShow()) return;
-    const Icon = saved ? BookmarkIcon : BookmarkAddIcon;
 
-    const item = (
-        <Menu.MenuItem
-            id="vc-bm-toggle"
-            label={saved ? "Remove Bookmark" : "Bookmark"}
-            icon={Icon}
-            leadingAccessory={{ type: "icon", icon: Icon }}
-            action={() => {
-                if (saved) remove(person.id);
-                else add(person);
+    const item = entry("vc-bm-toggle", saved ? "Remove Bookmark" : "Bookmark", saved ? BookmarkIcon : BookmarkAddIcon, () => {
+        if (saved) remove(person.id);
+        else add(person);
 
-                showToast({ text: saved ? "Bookmark removed" : "Bookmarked. Find them under Friends, in Bookmarked", variant: "success" });
-            }}
-        />
-    );
+        showToast({ text: saved ? "Bookmark removed" : "Bookmarked. Find them under Friends, in Bookmarked", variant: "success" });
+    });
 
     // Beside Discord's own ways of keeping somebody close: under Add to Favorites on a DM,
     // under Message on a person. Only where neither is there does it get a group of its own.

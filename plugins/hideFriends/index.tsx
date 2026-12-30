@@ -8,29 +8,19 @@ import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { User } from "@vencord/discord-types";
-import { Menu, UserStore } from "@webpack/common";
+import { UserStore } from "@webpack/common";
 
 import { early } from "../_shared/atLoad";
 import { FRIEND, INCOMING, realType } from "../_shared/friends/people";
 import { searchPatch } from "../_shared/friends/search";
 import { EyeIcon, IconComponent, PersonOffIcon, PersonRemoveIcon } from "../_shared/icons";
-import { place } from "../_shared/menu";
+import { place, undoable } from "../_shared/menu";
 import { About } from "../_shared/ui";
-import { remember } from "../_shared/undo";
+import { tally } from "../_shared/words";
 import { settings } from "./settings";
 import { friends, hiddenRequests, hide, isHidden, isRequestHidden, isShowing, load, problem, reload, show, start, stop, unhide } from "./store";
 
-/** One entry, with its icon on both sides of the label the way Discord draws its own */
-const item = (label: string, Icon: IconComponent, action: () => () => void) => (
-    <Menu.MenuItem
-        id="vc-chf-person"
-        key="vc-chf-person"
-        label={label}
-        icon={Icon}
-        leadingAccessory={{ type: "icon", icon: Icon }}
-        action={() => remember(label, action())}
-    />
-);
+const item = (label: string, icon: IconComponent, run: () => () => void) => undoable("vc-chf-person", label, icon, run);
 
 /** Each entry is offered only where it would do something */
 const userCtx = (wanted: () => boolean): NavContextMenuPatchCallback => (children, { user }: { user?: User; }) => {
@@ -51,8 +41,6 @@ migratePluginSettings("HideFriends", "CustomPluginHideFriends");
 
 // Read while Discord is still loading, whether the plugin is on or not: the settings page lists them
 setTimeout(() => void load(), 0);
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export default definePlugin({
     name: "HideFriends",
@@ -76,9 +64,8 @@ export default definePlugin({
 
     /** One line for Reqord Settings: how many are hidden */
     hubSummary() {
-        const [a, b] = [friends().length, hiddenRequests().length];
-        const parts = [a && plural(a, "friend"), b && plural(b, "request")].filter(Boolean);
-        return parts.length ? parts.join(", ") + " hidden" : "";
+        const hidden = tally({ friend: friends().length, request: hiddenRequests().length });
+        return hidden && hidden + " hidden";
     },
 
     /** For Show Hidden: whether it is showing what it hides for now, and a way to switch */

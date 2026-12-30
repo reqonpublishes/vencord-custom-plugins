@@ -145,10 +145,6 @@
     color: var(--text-default, var(--text-normal));
 }
 
-.vc-chm-footnote-flush {
-    margin-top: 0;
-}
-
 /* the words in the settings list, under a chat */
 .vc-chm-words {
     display: flex;

@@ -5,18 +5,37 @@
  */
 
 import { Logger } from "@utils/Logger";
-import { RestAPI } from "@webpack/common";
+import { waitFor } from "@webpack";
 
 import { loadedIn } from "./messages";
-import { compareIds } from "./snowflake";
+import { compareIds, idAt, timeOf } from "./snowflake";
 
 const logger = new Logger("FakeGuard");
 
 type Method = "get" | "post" | "put" | "patch" | "del";
 const METHODS: Method[] = ["get", "post", "put", "patch", "del"];
 
+/** What every request to Discord's server goes through. There once that part of Discord's code has run, which is before any chat is */
+let api: any = null;
+const waiting: (() => void)[] = [];
+
+waitFor((found: any) => typeof found === "object" && found.del && found.put, (found: any) => {
+    api = found;
+    for (const run of waiting.splice(0)) run();
+});
+
 /** What is to be done with a request: send it (changed or not), answer it here, or fail it here */
 type Verdict = { send: any; } | { answer: any; } | { fail: true; };
+
+/** Says what to send to change this message: something else than this, null for nothing at all, or undefined for just this */
+type Rule = (channelId: string, messageId: string, body: any) => any;
+const rules = new Set<Rule>();
+
+/** Have a say in how a real message is changed at Discord. Hand back what this gives to stop */
+export function onEdit(rule: Rule) {
+    rules.add(rule);
+    return () => void rules.delete(rule);
+}
 
 /**
  * The id of everything made up that has been on screen since Discord loaded, and how to take it
@@ -30,15 +49,15 @@ let installed = false;
 /** Whether this is the id of something made up, that has been on screen */
 export const isMadeUp = (id: unknown): id is string => typeof id === "string" && ids.has(id);
 
-/** The nearest real message to a made up one, among those loaded, on one side of it */
-function realBeside(channelId: string, id: string, side: "older" | "newer"): string | undefined {
-    const real = loadedIn(channelId)
-        .map(message => String(message?.id))
-        .filter(one => /^\d+$/.test(one) && !isMadeUp(one) && (side === "older" ? compareIds(one, id) < 0 : compareIds(one, id) > 0))
-        .sort(compareIds);
+/** The newest real message before a made up one, among those loaded */
+const realBefore = (channelId: string, id: string): string | undefined => loadedIn(channelId)
+    .map(message => String(message?.id))
+    .filter(one => /^\d+$/.test(one) && !isMadeUp(one) && compareIds(one, id) < 0)
+    .sort(compareIds)
+    .at(-1);
 
-    return side === "older" ? real[real.length - 1] : real[0];
-}
+/** The moment something made up was sent, in its place. Discord's server looks by time, so it comes to the same page */
+const momentOf = (id: string) => idAt(timeOf(id) + 1);
 
 /** Whether a made up id is anywhere in what is being sent. What somebody typed is not looked at */
 function mentions(value: any, depth = 0): boolean {
@@ -65,16 +84,25 @@ const done = (body: any = {}, status = 200) => ({ answer: { ok: true, status, bo
 /** Decide about one request. Anything with nothing made up in it goes exactly as it was */
 export function judge(method: Method, request: any): Verdict {
     const url: string = typeof request === "string" ? request : request?.url;
-    if (!ids.size || typeof url !== "string") return { send: request };
+    if (typeof url !== "string" || (!ids.size && !rules.size)) return { send: request };
 
     const [path] = url.split("?");
     const opts = typeof request === "string" ? { url } : request;
+
+    const [, channelId, messageId] = method === "patch" && /\/channels\/(\d+)\/messages\/(\d+)$/.exec(path) || [];
+    if (messageId) {
+        for (const rule of rules) {
+            const body = rule(channelId, messageId, opts.body ?? {});
+            if (body === null) return done();
+            if (body !== undefined) return { send: { ...opts, body } };
+        }
+    }
 
     // Marking a chat as read, or unread, names the newest message. Without the made up one
     // that would have been the real one before it, so that is the one named.
     const ack = /^(.*\/channels\/(\d+)\/messages\/)(\d+)(\/ack)$/.exec(path);
     if (method === "post" && ack && isMadeUp(ack[3])) {
-        const real = realBeside(ack[2], ack[3], "older");
+        const real = realBefore(ack[2], ack[3]);
         // the token is handed back, as Discord keeps whichever it was last given
         return real ? { send: { ...opts, url: url.replace(path, ack[1] + real + ack[4]) } } : done({ token: opts.body?.token ?? null });
     }
@@ -84,7 +112,7 @@ export function judge(method: Method, request: any): Verdict {
         if (!all.some(one => isMadeUp(one?.message_id))) return { send: request };
 
         const states = all
-            .map(one => isMadeUp(one?.message_id) ? { ...one, message_id: realBeside(one.channel_id, one.message_id, "older") } : one)
+            .map(one => isMadeUp(one?.message_id) ? { ...one, message_id: realBefore(one.channel_id, one.message_id) } : one)
             .filter(one => one.message_id !== undefined);
         return states.length ? { send: { ...opts, body: { ...opts.body, read_states: states } } } : done();
     }
@@ -99,23 +127,15 @@ export function judge(method: Method, request: any): Verdict {
 
     if (mentions(opts.body)) return { fail: true };
 
-    // More of a chat is asked for from the message at the edge of what is loaded. From the
-    // real one next to it comes the same page.
     if (method === "get" && opts.query && typeof opts.query === "object") {
-        const channelId = /\/channels\/(\d+)\/messages$/.exec(path)?.[1];
-        const { before, after, around } = opts.query;
-
-        if (channelId && [before, after, around].some(isMadeUp)) {
-            const query = { ...opts.query };
-            if (isMadeUp(before)) query.before = realBeside(channelId, before, "newer");
-            if (isMadeUp(after)) query.after = realBeside(channelId, after, "older");
-            if (isMadeUp(around)) query.around = realBeside(channelId, around, "older") ?? realBeside(channelId, around, "newer");
-            for (const key of ["before", "after", "around"]) if (query[key] === undefined) delete query[key];
-
-            return { send: { ...opts, query } };
+        // Going to a made up message asks for the part of its chat it is in
+        const query = { ...opts.query };
+        if (/\/channels\/\d+\/messages$/.test(path)) {
+            for (const from of ["before", "after", "around"]) if (isMadeUp(query[from])) query[from] = momentOf(query[from]);
         }
 
-        if (mentions(opts.query)) return { fail: true };
+        if (mentions(query)) return { fail: true };
+        if (mentions(opts.query)) return { send: { ...opts, query } };
     }
 
     return { send: request };
@@ -133,8 +153,8 @@ export function judge(method: Method, request: any): Verdict {
  */
 export function guarded(): boolean {
     if (installed) return true;
+    if (!api) return false;
 
-    const api: any = RestAPI;
     const real: Record<string, any> = {};
     const ours: Record<string, any> = {};
 
@@ -201,6 +221,7 @@ const SLOWEST = 30_000;
 export function whenGuarded(wanted: () => boolean, run: () => void, wait = 1000) {
     if (!wanted()) return;
     if (guarded()) return run();
+    if (!api) return void waiting.push(() => whenGuarded(wanted, run, wait));
 
     setTimeout(() => whenGuarded(wanted, run, Math.min(wait * 2, SLOWEST)), wait);
 }

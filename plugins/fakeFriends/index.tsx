@@ -8,14 +8,14 @@ import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { isPluginEnabled } from "@api/PluginManager";
 import definePlugin from "@utils/types";
 import { User } from "@vencord/discord-types";
-import { Menu, UserStore } from "@webpack/common";
+import { UserStore } from "@webpack/common";
 
 import { early } from "../_shared/atLoad";
 import { searchPatch } from "../_shared/friends/search";
 import { BlockIcon, IconComponent, MailIcon, PersonAddIcon, PersonRemoveIcon, SendIcon } from "../_shared/icons";
-import { place } from "../_shared/menu";
+import { place, undoable } from "../_shared/menu";
 import { About } from "../_shared/ui";
-import { remember } from "../_shared/undo";
+import { tally } from "../_shared/words";
 import { settings } from "./settings";
 import { Fake, fakeAs, fakeOf, listed, load, problem, reload, start, stop, unfake, wouldShow } from "./store";
 
@@ -27,17 +27,7 @@ const KINDS: { fake: Fake; add: string; remove: string; icon: IconComponent; ran
     { fake: "blocked", add: "Fake Block", remove: "Remove Fake Block", icon: BlockIcon, rank: 38 }
 ];
 
-/** One entry, with its icon on both sides of the label the way Discord draws its own */
-const item = (id: string, label: string, Icon: IconComponent, action: () => () => void) => (
-    <Menu.MenuItem
-        id={"vc-cff-" + id}
-        key={id}
-        label={label}
-        icon={Icon}
-        leadingAccessory={{ type: "icon", icon: Icon }}
-        action={() => remember(label, action())}
-    />
-);
+const item = (id: string, label: string, icon: IconComponent, run: () => () => void) => undoable("vc-cff-" + id, label, icon, run);
 
 /** Somebody faked shows the one way back. Anybody else shows what can be faked about them */
 const userCtx = (wanted: () => boolean): NavContextMenuPatchCallback => (children, { user }: { user?: User; }) => {
@@ -56,8 +46,6 @@ const inProfiles = userCtx(() => settings.store.profileMenu);
 
 // Read while Discord is still loading, whether the plugin is on or not: the settings page lists them
 setTimeout(() => void load(), 0);
-
-const plural = (n: number, word: string) => n ? `${n} ${word}${n === 1 ? "" : "s"}` : "";
 
 export default definePlugin({
     name: "FakeFriends",
@@ -80,11 +68,7 @@ export default definePlugin({
     hubProblem: problem,
 
     /** One line for Reqord Settings: how much is faked */
-    hubSummary: () => [
-        plural(listed("friended").length, "friend"),
-        plural(listed("incoming").length + listed("pending").length, "request"),
-        plural(listed("blocked").length, "block")
-    ].filter(Boolean).join(", "),
+    hubSummary: () => tally({ friend: listed("friended").length, request: listed("incoming").length + listed("pending").length, block: listed("blocked").length }),
 
     settingsAboutComponent: () => (
         <About

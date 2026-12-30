@@ -7,37 +7,13 @@
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
 
-import { menuChips } from "../_shared/ui";
+import { keepSetting, menuSettings } from "../_shared/settings";
 import { HiddenList } from "./HiddenList";
 import { keep } from "./store";
 
 export const settings = definePluginSettings({
-    menus: {
-        type: OptionType.COMPONENT,
-        component: menuChips(() => settings, "Show in menus", "Which menus show Hide DM.", [{ key: "channelMenu", label: "Conversations" }, { key: "userMenu", label: "People" }])
-    },
-    channelMenu: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        displayName: "Show on conversations",
-        description: "Show \"Hide DM\" when you right-click a conversation",
-        default: true
-    },
-    userMenu: {
-        type: OptionType.BOOLEAN,
-        hidden: true,
-        displayName: "Show on people",
-        description: "Show \"Hide DM\" when you right-click a person",
-        default: true
-    },
-    persist: {
-        type: OptionType.BOOLEAN,
-        displayName: "Keep after restart",
-        description: "Hidden DMs stay hidden after a restart.",
-        default: true,
-        // switching it off should not leave the old list sitting on disk
-        onChange: (next: boolean) => keep(next)
-    },
+    ...menuSettings(() => settings, "Hide DM", { channelMenu: "Conversations", userMenu: "People" }),
+    ...keepSetting("Hidden DMs stay hidden", on => keep(on)),
     hidden: {
         type: OptionType.COMPONENT,
         component: HiddenList

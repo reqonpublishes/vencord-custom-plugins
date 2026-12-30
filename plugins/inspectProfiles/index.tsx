@@ -6,16 +6,18 @@
 
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
-import { definePluginSettings, Settings } from "@api/Settings";
+import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
 import { User } from "@vencord/discord-types";
 import { findByPropsLazy, findStoreLazy } from "@webpack";
-import { FluxDispatcher, Menu, showToast, UserStore } from "@webpack/common";
+import { FluxDispatcher, showToast, UserStore } from "@webpack/common";
 
 import { onAtLoad } from "../_shared/atLoad";
 import { InspectIcon, MasksIcon, UndoIcon } from "../_shared/icons";
-import { place } from "../_shared/menu";
-import { About, menuChips } from "../_shared/ui";
+import { entry, place } from "../_shared/menu";
+import { myId } from "../_shared/people";
+import { menuSettings, toggles } from "../_shared/settings";
+import { About } from "../_shared/ui";
 import { startHealing, stopHealing } from "./heal";
 import { forgetUnused, preload, whenReady } from "./images";
 import { openInspect } from "./InspectModal";
@@ -39,21 +41,8 @@ function hangUp() {
 }
 
 const settings = definePluginSettings({
-    entries: {
-        type: OptionType.COMPONENT,
-        component: menuChips(() => settings, "Right-click entries", "Which entries show when you right-click someone.",
-            [{ key: "inspectEntry", label: "Inspect Profile" }, { key: "stealEntry", label: "Steal Profile" }, { key: "resetEntry", label: "Reset Profile" }])
-    },
-    menus: {
-        type: OptionType.COMPONENT,
-        component: menuChips(() => settings, "Show in menus", "Where those entries appear.",
-            [{ key: "userMenu", label: "People" }, { key: "profileMenu", label: "Profiles" }])
-    },
-    inspectEntry: { type: OptionType.BOOLEAN, hidden: true, description: "", default: true },
-    stealEntry: { type: OptionType.BOOLEAN, hidden: true, description: "", default: false },
-    resetEntry: { type: OptionType.BOOLEAN, hidden: true, description: "", default: false },
-    userMenu: { type: OptionType.BOOLEAN, hidden: true, description: "", default: true },
-    profileMenu: { type: OptionType.BOOLEAN, hidden: true, description: "", default: true },
+    ...toggles(() => settings, "entries", "Right-click entries", "Which entries show when you right-click someone.", { inspectEntry: "Inspect Profile", stealEntry: "Steal Profile", resetEntry: "Reset Profile" }, ["stealEntry", "resetEntry"]),
+    ...menuSettings(() => settings, "those entries", { userMenu: "People", profileMenu: "Profiles" }),
     leaveCall: {
         type: OptionType.BOOLEAN,
         displayName: "Leave the call when you switch while sharing",
@@ -96,37 +85,15 @@ const userMenu = (enabled: () => boolean): NavContextMenuPatchCallback => (child
     if (!enabled() || !user?.id) return;
 
     const { inspectEntry, stealEntry, resetEntry } = settings.store;
+    const isMe = user.id === myId();
 
     place(children, 6,
-        inspectEntry !== false && <Menu.MenuItem
-            id="vc-cip-inspect"
-            key="vc-cip-inspect"
-            label="Inspect Profile"
-            icon={InspectIcon}
-            leadingAccessory={{ type: "icon", icon: InspectIcon }}
-            action={() => openInspect(user.id)}
-        />,
-        stealEntry && <Menu.MenuItem
-            id="vc-cip-steal"
-            key="vc-cip-steal"
-            label="Steal Profile"
-            icon={MasksIcon}
-            leadingAccessory={{ type: "icon", icon: MasksIcon }}
-            action={() => void steal(user)}
-        />,
-        resetEntry && lookFor(user.id) ? (
-            <Menu.MenuItem
-                id="vc-cip-reset"
-                key="vc-cip-reset"
-                label={user.id === UserStore.getCurrentUser()?.id ? "Reset My Profile" : "Reset Profile"}
-                icon={UndoIcon}
-                leadingAccessory={{ type: "icon", icon: UndoIcon }}
-                action={() => {
-                    revert(user.id);
-                    showToast({ text: user.id === UserStore.getCurrentUser()?.id ? "Your real profile is back" : "Their real profile is back", variant: "default" });
-                }}
-            />
-        ) : null
+        inspectEntry && entry("vc-cip-inspect", "Inspect Profile", InspectIcon, () => openInspect(user.id)),
+        stealEntry && entry("vc-cip-steal", "Steal Profile", MasksIcon, () => void steal(user)),
+        resetEntry && lookFor(user.id) && entry("vc-cip-reset", isMe ? "Reset My Profile" : "Reset Profile", UndoIcon, () => {
+            revert(user.id);
+            showToast({ text: isMe ? "Your real profile is back" : "Their real profile is back", variant: "default" });
+        })
     );
 };
 
