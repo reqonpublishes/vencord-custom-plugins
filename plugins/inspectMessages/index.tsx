@@ -12,7 +12,7 @@ import { Message } from "@vencord/discord-types";
 import { early } from "../_shared/atLoad";
 import { hoverButton, startCtrlTracking, stopCtrlTracking } from "../_shared/hoverButton";
 import { InspectIcon } from "../_shared/icons";
-import { entry, place } from "../_shared/menu";
+import { entry, onMessages, place } from "../_shared/menu";
 import { realOf } from "../_shared/shown";
 import { EditedPanel } from "./EditedPanel";
 import { inspect } from "./InspectModal";
@@ -82,7 +82,7 @@ export default definePlugin({
     real: realOf,
 
     contextMenus: {
-        "message": messageCtx
+        ...onMessages(messageCtx)
     },
 
     messagePopoverButton: hoverButton(InspectIcon, message => ({ label: "Inspect", icon: InspectIcon, onClick: () => inspect(message) })),

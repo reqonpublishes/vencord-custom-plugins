@@ -11,7 +11,7 @@ import { ChannelStore } from "@webpack/common";
 
 import { early } from "../_shared/atLoad";
 import { ClockIcon, CloseIcon, FlagIcon } from "../_shared/icons";
-import { entry, place } from "../_shared/menu";
+import { entry, onMessages, place } from "../_shared/menu";
 import { compareIds } from "../_shared/snowflake";
 import { settings } from "./settings";
 import { allMoves, covers, isWhole, load, movesOf, problem, shiftOf, start, stop } from "./store";
@@ -83,7 +83,7 @@ export default definePlugin({
         "gdm-context": channelCtx,
         "thread-context": channelCtx,
         "user-context": userCtx,
-        "message": messageCtx
+        ...onMessages(messageCtx)
     },
 
     start,

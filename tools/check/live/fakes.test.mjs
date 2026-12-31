@@ -16,7 +16,8 @@ const after = (text, ...more) => ALL.toSpliced(ALL.indexOf(text) + 1, 0, ...more
 async function write(app, text, button) {
     await retype(app, text);
     await press(app, button);
-    await becomes(app.windows, []);
+    // with BetterSettings on, Discord loses a click in the first moment after a window closes
+    await stays(app.windows, [], undefined, 300);
 }
 
 live("Fakes", {

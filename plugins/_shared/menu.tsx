@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { Menu, React } from "@webpack/common";
 
 import { choices } from "./choices";
@@ -93,6 +94,17 @@ function insert(list: any[], items: any[]) {
         else list.splice(at, 0, item);
     }
 }
+
+/**
+ * The menus a message has: Discord's own, and the one Vencord's FullSearchContext opens on what a
+ * search found. That one goes by the name of the "..." menu over a message, which stays as it is.
+ */
+export const onMessages = (add: NavContextMenuPatchCallback): Record<string, NavContextMenuPatchCallback> => ({
+    "message": add,
+    "message-actions": (children, props) => {
+        if (props?.isFullSearchContextMenu) add(children, props);
+    }
+});
 
 /** One entry, with its icon on both sides of the label the way Discord draws its own */
 export const entry = (id: string, label: string, icon: IconComponent, action: () => void, danger?: boolean) => (

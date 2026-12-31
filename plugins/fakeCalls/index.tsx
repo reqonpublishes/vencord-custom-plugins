@@ -12,7 +12,7 @@ import { ChannelStore } from "@webpack/common";
 
 import { early } from "../_shared/atLoad";
 import { PencilIcon, PhoneIcon, TrashIcon } from "../_shared/icons";
-import { entry, place, undoable } from "../_shared/menu";
+import { entry, onMessages, place, undoable } from "../_shared/menu";
 import { plural } from "../_shared/words";
 import { AddedPanel } from "./AddedPanel";
 import { openAddCall, openEditCall } from "./CallModal";
@@ -80,7 +80,7 @@ export default definePlugin({
     hubStatus: calls.count,
 
     contextMenus: {
-        "message": messageCtx,
+        ...onMessages(messageCtx),
         "channel-context": channelCtx,
         "gdm-context": channelCtx,
         "user-context": userCtx

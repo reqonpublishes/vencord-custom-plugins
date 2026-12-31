@@ -13,7 +13,7 @@ import { early } from "../_shared/atLoad";
 import { hoverButton, startCtrlTracking, stopCtrlTracking } from "../_shared/hoverButton";
 import { ChatAddIcon, PencilIcon, ReplyIcon, TrashIcon } from "../_shared/icons";
 import { showsAt } from "../_shared/made/list";
-import { entry, place, undoable } from "../_shared/menu";
+import { entry, onMessages, place, undoable } from "../_shared/menu";
 import { seenIn } from "../_shared/shown";
 import { plural } from "../_shared/words";
 import { AddedPanel } from "./AddedPanel";
@@ -118,7 +118,7 @@ export default definePlugin({
     },
 
     contextMenus: {
-        "message": messageCtx,
+        ...onMessages(messageCtx),
         "channel-context": channelCtx,
         "gdm-context": channelCtx,
         "thread-context": channelCtx,

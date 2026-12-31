@@ -14,7 +14,7 @@ import { early } from "../_shared/atLoad";
 import { listen } from "../_shared/events";
 import { hoverButton, startCtrlTracking, stopCtrlTracking } from "../_shared/hoverButton";
 import { ChatOffIcon, CloseIcon, EyeIcon, EyeOffIcon, FlagIcon, SearchIcon, SearchOffIcon, StrikeIcon } from "../_shared/icons";
-import { entry, place, undoable } from "../_shared/menu";
+import { entry, onMessages, place, undoable } from "../_shared/menu";
 import { remember } from "../_shared/undo";
 import { canShow, count, hasHides, hiddenIn, hideMessage, hideRange, load, reload, setOffSearch, showChat, showMessage } from "./hidden";
 import { HiddenPanel } from "./HiddenPanel";
@@ -118,7 +118,7 @@ export default definePlugin({
     hubShow: show,
 
     contextMenus: {
-        "message": messageCtx,
+        ...onMessages(messageCtx),
         "channel-context": channelCtx,
         "gdm-context": channelCtx,
         "thread-context": channelCtx,

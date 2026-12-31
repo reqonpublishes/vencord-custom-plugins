@@ -10,7 +10,7 @@ import definePlugin from "@utils/types";
 import { Guild, Message, ModalAction, RenderModalProps, User } from "@vencord/discord-types";
 import { Alerts, Menu, Modal, openModal, showToast, TextArea, UserStore, useState } from "@webpack/common";
 
-import { holds, isTail } from "../_shared/menu";
+import { holds, isTail, onMessages } from "../_shared/menu";
 import { personOf } from "../_shared/people";
 import { Power, POWERS, Rank, RANK_NAME, reaches, Target } from "./powers";
 import { settings } from "./settings";
@@ -162,6 +162,6 @@ export default definePlugin({
         "user-profile-actions": userCtx,
         "user-profile-overflow-menu": userCtx,
         "guild-context": serverCtx,
-        "message": messageCtx
+        ...onMessages(messageCtx)
     }
 });

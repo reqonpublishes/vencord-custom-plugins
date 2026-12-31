@@ -144,6 +144,17 @@ live("Messages", {
         await becomes(async () => (await results()).length, 5);
     },
 
+    async "with FullSearchContext on, what a search found has the same options"(open) {
+        const app = await open({ path, plugins: { FullSearchContext: true } });
+        await search(app, "e");
+        const results = () => found(app, () => app.texts(FOUND + MESSAGE));
+        await becomes(async () => (await results()).includes("great"), true);
+        await app.choose(FOUND + MESSAGE, "great", "Hide Options", "Hide Message");
+        await becomes(async () => (await results()).includes("great"), false);
+        await app.choose(FOUND + MESSAGE, "see you soon", "Inspect Message");
+        await app.wanted(WINDOW, "Inspect Message");
+    },
+
     async "scrolling back goes past a long hidden stretch"(open) {
         const account = long(700);
         const app = await open({ account, path });
