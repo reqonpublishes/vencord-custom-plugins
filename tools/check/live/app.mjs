@@ -43,9 +43,12 @@ export async function stays(read, expected, what, ms = 700) {
 /** Requests the app makes by itself, which say nothing about what a plugin did */
 const BY_ITSELF = /\/(science|metrics|track|sessions|content-inventory|quests|promotions|billing|ack|typing|settings-proto|attachments\/refresh-urls|migrate-command-scope|messages\/search\/tabs)\b/;
 
+/** Other plugins of Vencord to have on in every test: LIVE_PLUGINS=MessageLogger,Translate */
+const others = Object.fromEntries((process.env.LIVE_PLUGINS ?? "").split(",").filter(Boolean).map(name => [name, true]));
+
 async function openApp(browser, { account = world(), plugins = {}, path, ...more } = {}) {
     // the fakes are off until they are asked for, which is what most of these are about
-    const d = await openDiscord(browser, { account, path, plugins: { PluginHub: { off: [] }, ...plugins }, ...more });
+    const d = await openDiscord(browser, { account, path, plugins: { ...others, PluginHub: { off: [] }, ...plugins }, ...more });
 
     async function load(where) {
         await d.goto(where);

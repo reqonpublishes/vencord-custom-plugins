@@ -54,7 +54,7 @@ export const shownVersion = () => version;
 export const touch = () => void version++;
 
 /** Whoever Discord asks for a message */
-const SHOWS_MESSAGES = [
+export const SHOWS_MESSAGES = [
     "MessageStore", "ReferencedMessageStore", "ChannelPinsStore", "RecentMentionsStore", "NotificationsInboxStore",
     "SavedMessagesStore", "ThreadMessageStore", "ForumPostMessagesStore", "SearchMessageStore"
 ];

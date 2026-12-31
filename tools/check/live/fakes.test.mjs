@@ -80,6 +80,24 @@ live("Fakes", {
         assert.deepEqual(app.sent(), []);
     },
 
+    // MessageLogger asks for a message while that is being made
+    async "with MessageLogger on, Go to Message leads to a fake one"(open) {
+        const app = await open({ path, plugins: { MessageLogger: true } });
+        await fake(app, "great", "Add Fake Message");
+        await write(app, "made up", "Add");
+        await fake(app, "made up", "Fake Reply");
+        await write(app, "an answer", "Add");
+        await app.load("/channels/@me/" + dmOf(2));
+
+        await app.run(() => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings("reqord_messages_panel"));
+        await app.click('[role="tab"]', "Fake messages");
+        await app.wanted('[class~="vc-cp-entry"]', "made up");
+        await app.run(() => document.querySelector('[class~="vc-cp-entry"] [aria-label="Go to Message"]').click());
+        await becomes(said(app), after("great", "made up", "an answer"));
+        await becomes(app.windows, []);
+        assert.deepEqual(app.sent(), []);
+    },
+
     async "a fake call reads like a real one, and its Join does nothing"(open) {
         const app = await open({ path });
         const said = async () => (await app.texts(CHAT + MESSAGE)).filter(text => /call/.test(text)).map(text => text.replace(/ ?—.*$/, ""));

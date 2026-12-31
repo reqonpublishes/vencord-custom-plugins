@@ -123,6 +123,18 @@ export function truly(store: string, method: string, ...asked: any[]): any {
     }
 }
 
+/** Do something while these stores answer whoever asks with nothing on them changed */
+export function whileTrue<T>(stores: readonly string[], run: () => T): T {
+    const all = stores.flatMap(store => held.get(storeNamed(store)) ?? []);
+
+    for (const here of all) here.honest++;
+    try {
+        return run();
+    } finally {
+        for (const here of all) here.honest--;
+    }
+}
+
 /** What a store works out itself, from everything else on it as that is changed */
 export function reworked(store: string, method: string, ...asked: any[]): any {
     const on = storeNamed(store, method);

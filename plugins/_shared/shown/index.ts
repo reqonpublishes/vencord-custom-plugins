@@ -13,7 +13,7 @@ import { asSeen } from "./chat";
 import { asShown, changed, each, failed, isAway, madeNamed, Part, parts, realOf, shownVersion, withChange } from "./parts";
 import { asFound, countFound } from "./search";
 
-export { asShown, changed, isAway, isSafe, madeIn, movedBy, type Part, realOf, shownVersion, touch, withChange } from "./parts";
+export { asShown, changed, isAway, isSafe, madeIn, movedBy, type Part, realOf, SHOWS_MESSAGES, shownVersion, touch, withChange } from "./parts";
 
 /**
  * Every message Discord is told about, wherever it asks: chats, replies, pins, the inbox, saved

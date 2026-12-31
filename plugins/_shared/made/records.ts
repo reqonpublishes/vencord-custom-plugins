@@ -6,7 +6,8 @@
 
 import { MessageCache, UserStore } from "@webpack/common";
 
-import { changed } from "../shown";
+import { whileTrue } from "../answers";
+import { changed, SHOWS_MESSAGES } from "../shown";
 
 /** Whoever something is from that Discord has not heard of yet */
 const strangers = new Set<string>();
@@ -63,5 +64,8 @@ export const rawMessage = (one: { id: string; channel_id: string; timestamp: str
  * What Discord makes of a message from its server. A chat of its own is handed the message and it is
  * taken back out, so it is made by the same code as every other one, and none of Discord's chats
  * ever hears of it.
+ *
+ * MessageLogger asks for the message of that id on the way. The answer would be this one, which is
+ * only just being made: it would be made again and again until Discord hangs.
  */
-export const recordOf = (raw: any): any => new (MessageCache as any)(raw.channel_id).receiveMessage(raw, false).get(raw.id);
+export const recordOf = (raw: any): any => whileTrue(SHOWS_MESSAGES, () => new (MessageCache as any)(raw.channel_id).receiveMessage(raw, false).get(raw.id));
