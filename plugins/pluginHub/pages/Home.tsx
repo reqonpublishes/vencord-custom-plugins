@@ -87,7 +87,7 @@ function Overview({ update }: { update(): void; }) {
             <Modules>
                 <ReloadNeeded entries={usable()} />
                 <Module icon={<Art of="All" off={!live} />} name={`${live} of ${views} plugins on`} detail={live ? "Showing your changes" : "Showing the real Discord"}>
-                    <Button text={live ? "Turn Off" : "Turn On"} variant="primary" disabled={!views} onClick={flipThem} />
+                    <Button text={live ? "Turn Off" : "Turn On"} disabled={!views} onClick={flipThem} />
                 </Module>
                 <ShareProtection />
             </Modules>

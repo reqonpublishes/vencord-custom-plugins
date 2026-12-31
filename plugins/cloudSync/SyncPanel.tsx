@@ -43,7 +43,6 @@ function Action({ icon, label, description, text, ask, run, ...button }: {
     text: string;
     /** What is lost by it, asked about first */
     ask?: string;
-    variant?: "primary";
     disabled?: boolean;
     run(): Promise<void>;
 }) {
@@ -153,7 +152,6 @@ export function SyncPanel() {
                         label={lastSync ? `Synced ${shortTime(lastSync.at)}` : "Not synced yet"}
                         description={disabled ? "Needs a sync code" : "This PC and your phone"}
                         text="Sync Now"
-                        variant="primary"
                         disabled={disabled}
                         run={carry(syncNow)}
                     />

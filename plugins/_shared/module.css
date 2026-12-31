@@ -9,8 +9,8 @@
 .vc-cp-module {
     overflow: hidden;
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md, 12px);
-    background: var(--background-mod-subtle);
+    border-radius: var(--radius-sm, 8px);
+    background: var(--card-background-default);
 }
 
 .vc-cp-module-line {
@@ -92,15 +92,15 @@
     display: flex;
     gap: 2px;
     padding: 3px;
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm, 8px);
-    background: var(--background-mod-normal);
 }
 
 .vc-cp-segment {
-    height: 30px;
+    height: 28px;
     padding: 0 12px;
     border: 0;
-    border-radius: 6px;
+    border-radius: 5px;
     background: none;
     color: var(--text-subtle);
     font-family: inherit;
@@ -111,10 +111,12 @@
 }
 
 .vc-cp-segment:hover {
+    background: var(--interactive-background-hover);
     color: var(--text-strong);
 }
 
-.vc-cp-segment-on {
-    background: var(--background-mod-strong);
+.vc-cp-segment-on,
+.vc-cp-segment-on:hover {
+    background: var(--interactive-background-selected);
     color: var(--text-strong);
 }
