@@ -3,13 +3,14 @@
 Add friends, friend requests and blocks that are not real, for you only.
 
 > [!NOTE]
-> Nothing is sent to Discord and nobody is told.
+> Nothing changes on Discord and nobody is told.
 
 | To do this | Do this |
 | --- | --- |
 | Fake someone | Right-click them → **Fake Options** |
 | Fake someone you share nothing with | **Reqord** → **Home** → **Fake Friends**, and add their user ID |
 | Fake requests from many people | Right-click a server → **Fake Options** → **Fake Friend Requests** |
+| Find people by name there | Type the start of their name. Put commas between more names |
 | Change the date | **Reqord** → **Home** → **Fake Friends**, and press the calendar on them |
 | Take it back | Right-click them → **Fake Options** → **Remove** |
 

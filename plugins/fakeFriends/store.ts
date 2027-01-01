@@ -6,7 +6,7 @@
 
 import { get } from "@api/DataStore";
 import { Logger } from "@utils/Logger";
-import { FluxDispatcher, GuildStore, UserStore, UserUtils } from "@webpack/common";
+import { FluxDispatcher, GuildMemberStore, GuildStore, UserStore, UserUtils } from "@webpack/common";
 
 import { truly } from "../_shared/answers";
 import { listen } from "../_shared/events";
@@ -314,11 +314,22 @@ const AT_ONCE = 100;
 
 const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
 
+/** How old what is known about who is online may be when the requests are looked at, in ms */
+const STATUS_AGE = 5 * 60_000;
+let statusAt = 0;
+
+/** A server somebody faked is in */
+const serverOf = (id: string) => [inEffect().made[id]?.server, ...GuildMemberStore.memberOf(id) ?? []].find(server => server && GuildStore.getGuild(server));
+
+/** Who they are, and whether they are online. Discord only knows that of people in a server you have opened */
 async function meetMembers() {
+    const isOld = Date.now() - statusAt > STATUS_AGE;
+    if (isOld) statusAt = Date.now();
+
     const byServer = new Map<string, string[]>();
     for (const id of everybody()) {
-        const server = inEffect().made[id]?.server;
-        if (!server || asked.has(server + id) || UserStore.getUser(id) || !GuildStore.getGuild(server)) continue;
+        const server = serverOf(id);
+        if (!server || (UserStore.getUser(id) ? !isOld : asked.has(server + id))) continue;
 
         asked.add(server + id);
         byServer.set(server, [...byServer.get(server) ?? [], id]);
@@ -330,7 +341,7 @@ async function meetMembers() {
             // Not in the middle of something Discord is telling its stores about
             await wait(1000);
             if (!running || !isLoaded()) return;
-            FluxDispatcher.dispatch({ type: "GUILD_MEMBERS_REQUEST", guildIds: [server], userIds: ids.slice(at, at + AT_ONCE), presences: false } as any);
+            FluxDispatcher.dispatch({ type: "GUILD_MEMBERS_REQUEST", guildIds: [server], userIds: ids.slice(at, at + AT_ONCE), presences: true } as any);
         }
     }
     // for the last answer to come in
@@ -345,6 +356,8 @@ function onMembers({ chunks }: any) {
 
 let stopLoaded = () => { };
 let stopMembers = () => { };
+let stopLooking = () => { };
+let stopConnected = () => { };
 
 export function start() {
     running = true;
@@ -353,6 +366,9 @@ export function start() {
     switchPart(part, true);
     stopLoaded = onLoaded(() => void meetAll());
     stopMembers = listen("GUILD_MEMBERS_CHUNK_BATCH", onMembers);
+    stopLooking = listen("FRIENDS_SET_SECTION", () => void meetAll());
+    // Connecting again starts with nobody's status
+    stopConnected = listen("CONNECTION_OPEN", () => void (statusAt = 0));
 
     if (disk.isLoaded()) {
         changed();
@@ -365,6 +381,8 @@ export function stop() {
 
     stopLoaded();
     stopMembers();
+    stopLooking();
+    stopConnected();
     switchPart(part, false);
     changed();
 }

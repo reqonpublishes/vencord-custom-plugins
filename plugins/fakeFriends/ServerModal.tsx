@@ -9,7 +9,7 @@ import "./styles.css";
 import { classNameFactory } from "@api/Styles";
 import { LazyComponent } from "@utils/react";
 import { RenderModalProps } from "@vencord/discord-types";
-import { GuildMemberStore, GuildRoleStore, GuildStore, IconUtils, openModal, React, useEffect, useRef, UserStore, useState, useStateFromStores } from "@webpack/common";
+import { Avatar, GuildMemberStore, GuildRoleStore, GuildStore, IconUtils, openModal, PresenceStore, React, useEffect, useRef, UserStore, useState, useStateFromStores } from "@webpack/common";
 
 import { TimeField } from "../_shared/form";
 import { SearchIcon, ServerIcon } from "../_shared/icons";
@@ -26,8 +26,20 @@ const cl = classNameFactory("vc-cff-");
 
 const WEEK = 7 * 24 * 60 * 60_000;
 
-/** How many of them are drawn at first, and each time you get near the last one */
-const PAGE = 100;
+/** How high somebody in the list is, with the gap under them, in px. Also in styles.css */
+const ROW = 60;
+const GAP = 4;
+
+/** How many rows are drawn above and below what is on screen */
+const SPARE = 8;
+
+/** How long after the last key Discord is asked about a name, in ms */
+const TYPING = 600;
+
+/** How many names it is asked about at most for one search */
+const NAMES_AT_ONCE = 25;
+
+const isOnline = (id: string) => !["offline", "invisible", "unknown"].includes(PresenceStore.getStatus(id));
 
 const iconOf = ({ id, icon }: { id: string; icon?: string | null; }) => icon ? IconUtils.getGuildIconURL({ id, icon, size: 64 }) : null;
 
@@ -76,9 +88,9 @@ const Search = ({ label, placeholder, value, onChange }: { label: string; placeh
     <TextInput leading={SearchIcon} clearable fullWidth autoFocus placeholder={placeholder} aria-label={label} value={value} onChange={onChange} />;
 
 /** Somebody to pick. Drawn again only when something about them changed, as there can be thousands */
-const Person = LazyComponent(() => React.memo(({ id, name, tag, image, on, onPress }: Member & { on: boolean; onPress(id: string, shift: boolean): void; }) => (
+const Person = LazyComponent(() => React.memo(({ id, name, tag, image, status, on, onPress }: Member & { status: string; on: boolean; onPress(id: string, shift: boolean): void; }) => (
     <button type="button" role="checkbox" aria-checked={on} aria-label={name} className={cl("person", on ? "person-on" : "")} onClick={event => onPress(id, event.shiftKey)}>
-        {image ? <img className={cl("person-face")} src={image} alt="" loading="lazy" /> : <Face name={name} />}
+        {image ? <span className={cl("person-face")}><Avatar src={image} size="SIZE_32" status={status as any} /></span> : <Face name={name} />}
         <span className={cl("who")}>
             <span className={cl("person-name")}>{name}</span>
             <span className={cl("person-tag")}>{tag}</span>
@@ -87,11 +99,22 @@ const Person = LazyComponent(() => React.memo(({ id, name, tag, image, on, onPre
     </button>
 )));
 
-function People({ guildId, picked, onPick }: { guildId: string; picked: ReadonlySet<string>; onPick(ids: Set<string>): void; }) {
+function People({ guildId, onlineOnly, picked, onPick }: { guildId: string; onlineOnly: boolean; picked: ReadonlySet<string>; onPick(ids: Set<string>): void; }) {
     const count = useStateFromStores([GuildMemberStore], () => GuildMemberStore.getMemberIds(guildId).length, [guildId]);
     const [query, setQuery] = useState("");
     const [amount, setAmount] = useState("50");
-    const [drawn, setDrawn] = useState(PAGE);
+    // Only the rows on screen are drawn, so a list of thousands scrolls as well as a short one
+    const box = useRef<HTMLDivElement>(null);
+    const [view, setView] = useState({ first: 0, rows: 2 * SPARE, columns: 4 });
+    const look = () => {
+        if (!box.current) return;
+        const { scrollTop, clientHeight } = box.current;
+        const first = Math.max(0, Math.floor(scrollTop / ROW / 4) * 4 - SPARE);
+        const rows = Math.ceil(clientHeight / ROW) + 2 * SPARE + 4;
+        const columns = getComputedStyle(box.current).gridTemplateColumns.split(" ").length;
+        if (first !== view.first || rows !== view.rows || columns !== view.columns) setView({ first, rows, columns });
+    };
+    useEffect(look, []);
 
     // Worked out again only when somebody new is there
     const [known, setKnown] = useState({ count: -1, members: [] as Member[] });
@@ -102,8 +125,33 @@ function People({ guildId, picked, onPick }: { guildId: string; picked: Readonly
     const [loading, setLoading] = useState(false);
     useEffect(() => list.close, []);
 
-    const words = query.trim().toLowerCase();
-    const found = words ? known.members.filter(({ search }) => search.includes(words)) : known.members;
+    // Drawn again when somebody comes online
+    useStateFromStores([PresenceStore], () => known.members.map(({ id }) => PresenceStore.getStatus(id)).join(), [known]);
+
+    const names = [...new Set(query.toLowerCase().split(",").map(name => name.trim()).filter(Boolean))];
+    const found = known.members.filter(({ id, search }) => (!names.length || names.some(name => search.includes(name))) && (!onlineOnly || isOnline(id)));
+
+    // Those Discord has not loaded are asked for by name
+    const [searching, setSearching] = useState(false);
+    useEffect(() => {
+        const unknown = names.filter(list.isNew).slice(0, NAMES_AT_ONCE);
+        setSearching(!!unknown.length);
+        if (!unknown.length) return;
+
+        let stopped = false;
+        const timer = setTimeout(async () => {
+            for (const name of unknown) {
+                if (stopped) return;
+                await list.find(name);
+            }
+            if (!stopped) setSearching(false);
+        }, TYPING);
+        return () => {
+            stopped = true;
+            clearTimeout(timer);
+        };
+    }, [names.join()]);
+
     const allPicked = !!found.length && found.every(({ id }) => picked.has(id));
 
     const loadMore = async () => {
@@ -114,11 +162,15 @@ function People({ guildId, picked, onPick }: { guildId: string; picked: Readonly
     };
     useEffect(() => void loadMore(), []);
 
-    const onScroll = ({ currentTarget: box }: React.UIEvent<HTMLElement>) => {
-        if (box.scrollHeight - box.scrollTop - box.clientHeight > 600) return;
-        if (drawn < found.length) setDrawn(drawn + PAGE);
-        else void loadMore();
+    const onScroll = ({ currentTarget: { scrollHeight, scrollTop, clientHeight } }: React.UIEvent<HTMLElement>) => {
+        look();
+        if (!names.length && scrollHeight - scrollTop - clientHeight < 600) void loadMore();
     };
+
+    const allRows = Math.ceil(found.length / view.columns);
+    const firstRow = Math.min(view.first, Math.max(0, allRows - view.rows));
+    const rowsBelow = Math.max(0, allRows - firstRow - view.rows);
+    const space = (rows: number) => !!rows && <div className={cl("space")} style={{ height: rows * ROW - GAP }} />;
 
     const toggle = (ids: string[], on: boolean) => {
         const next = new Set(picked);
@@ -142,18 +194,20 @@ function People({ guildId, picked, onPick }: { guildId: string; picked: Readonly
     return (
         <Section>
             <div className={cl("tools")}>
-                <Search label="Search members" placeholder="Search by name or role" value={query} onChange={text => { setQuery(text); setDrawn(PAGE); }} />
+                <Search label="Search members" placeholder="Search names, like emmy, bunny" value={query} onChange={setQuery} />
                 <input className={cl("amount")} aria-label="How many" inputMode="numeric" value={amount} onChange={event => setAmount(event.currentTarget.value.replace(/\D/g, "").slice(0, 5))} />
-                <Button size="md" text="Select at Random" disabled={!Number(amount) || !found.length} onClick={() => onPick(new Set(someOf(found, Number(amount)).map(({ id }) => id)))} />
+                <Button size="md" text="Select at Random" disabled={!Number(amount) || !found.length || allPicked} onClick={() => toggle(someOf(found.filter(({ id }) => !picked.has(id)), Number(amount)).map(({ id }) => id), true)} />
                 <Button size="md" text={`${allPicked ? "Unselect" : "Select"} All ${found.length}`} disabled={!found.length} onClick={() => toggle(found.map(({ id }) => id), !allPicked)} />
             </div>
-            <div className={cl("people")} role="group" aria-label="Members" onScroll={onScroll}>
-                {found.slice(0, drawn).map(member => <Person key={member.id} {...member} on={picked.has(member.id)} onPress={onPress} />)}
+            <div className={cl("people")} role="group" aria-label="Members" ref={box} onScroll={onScroll}>
+                {space(firstRow)}
+                {found.slice(firstRow * view.columns, (firstRow + view.rows) * view.columns).map(member => <Person key={member.id} {...member} status={PresenceStore.getStatus(member.id)} on={picked.has(member.id)} onPress={onPress} />)}
+                {space(rowsBelow)}
                 <div className={cl("end")}>
-                    {drawn < found.length ? null : loading ? "Loading…" : list.hasMore() ? <Button text="Load More" onClick={loadMore} /> : !found.length && "No results"}
+                    {searching ? "Searching…" : names.length ? !found.length && "No results" : loading ? "Loading…" : list.hasMore() ? <Button text="Load More" onClick={loadMore} /> : !found.length && "No results"}
                 </div>
             </div>
-            <Hint>Scroll down to load more people. Hold Shift to select everyone in between.</Hint>
+            <Hint>Search finds people by the start of their name. Scroll down to load more people.</Hint>
         </Section>
     );
 }
@@ -187,6 +241,7 @@ function ServerModal({ rootProps, from }: { rootProps: RenderModalProps; from?: 
     const [now] = useState(() => Date.now());
     const [guildId, setGuildId] = useState(from ?? "");
     const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+    const [onlineOnly, setOnlineOnly] = useState(false);
     const [first, setFirst] = useState(now - WEEK);
     const [last, setLast] = useState(now);
 
@@ -218,9 +273,11 @@ function ServerModal({ rootProps, from }: { rootProps: RenderModalProps; from?: 
                     <div className={cl("server")}>
                         <Face name={guild.name} image={iconOf(guild)} icon={ServerIcon} square />
                         <span className={cl("who")}><span className={cl("person-name")}>{guild.name}</span></span>
+                        <Checkbox label="Online only" checked={onlineOnly} onChange={setOnlineOnly} />
+                        <Button text="Unselect All" disabled={!picked.size} onClick={() => setPicked(new Set())} />
                         <Button text="Change Server" onClick={() => pickServer("")} />
                     </div>
-                    <People key={guildId} guildId={guildId} picked={picked} onPick={setPicked} />
+                    <People key={guildId} guildId={guildId} onlineOnly={onlineOnly} picked={picked} onPick={setPicked} />
                     <div className={cl("dates")}>
                         <TimeField label="First request" value={first} to={["A Week Ago", now - WEEK]} onChange={setFirst} />
                         <TimeField label="Last request" value={last} to={["Now", now]} onChange={setLast} />

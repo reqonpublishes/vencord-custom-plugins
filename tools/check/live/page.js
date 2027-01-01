@@ -84,9 +84,16 @@
                 return setTimeout(() => this.event("VOICE_STATE_UPDATE", state), 0);
             }
             // Who some people in a server are
-            if (message.op === 8 && message.d.user_ids) {
-                const members = (ready.not_loaded ?? []).filter(({ user }) => message.d.user_ids.includes(user.id));
-                return setTimeout(() => this.event("GUILD_MEMBERS_CHUNK", { guild_id: [message.d.guild_id].flat()[0], members: structuredClone(members), chunk_index: 0, chunk_count: 1, not_found: [] }), 0);
+            if (message.op === 8) {
+                const { user_ids, query, limit } = message.d;
+                if (query) (window.__searched ??= []).push(query);
+                if (!user_ids && !query) return;
+
+                const members = (ready.not_loaded ?? []).filter(({ user, nick }) => user_ids ? user_ids.includes(user.id)
+                    : [user.username, user.global_name, nick].some(name => name?.toLowerCase().startsWith(query))).slice(0, limit ?? 100);
+                const presences = message.d.presences ? members.filter(({ made_up_status }) => made_up_status)
+                    .map(({ user, made_up_status }) => ({ user: { id: user.id }, status: made_up_status, client_status: { desktop: made_up_status }, activities: [] })) : undefined;
+                return setTimeout(() => this.event("GUILD_MEMBERS_CHUNK", { guild_id: [message.d.guild_id].flat()[0], members: structuredClone(members), presences, chunk_index: 0, chunk_count: 1, not_found: [] }), 0);
             }
             // The parts of a server's member list that are on screen
             if (message.op === 37) {
@@ -96,7 +103,7 @@
                     if (!all || !ranges.length) continue;
 
                     const group = { id: "online", count: all.length };
-                    const lines = [{ group }, ...all.map(member => ({ member: { ...member, presence: { user: { id: member.user.id }, status: "online", client_status: { desktop: "online" }, activities: [] } } }))];
+                    const lines = [{ group }, ...all.map(member => ({ member: { ...member, presence: { user: { id: member.user.id }, status: member.made_up_status ?? "online", client_status: { desktop: member.made_up_status ?? "online" }, activities: [] } } }))];
                     const ops = ranges.map(range => ({ op: "SYNC", range, items: structuredClone(lines.slice(range[0], range[1] + 1)) }));
                     setTimeout(() => this.event("GUILD_MEMBER_LIST_UPDATE", { guild_id, id: "everyone", member_count: all.length, online_count: all.length, groups: [group], ops }), 50);
                 }

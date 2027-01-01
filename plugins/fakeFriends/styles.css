@@ -102,13 +102,19 @@
     padding: 4px;
     overflow: hidden auto;
     overscroll-behavior: contain;
+    overflow-anchor: none;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md, 12px);
     scrollbar-color: var(--scrollbar-thin-thumb, var(--border-strong)) transparent;
     scrollbar-width: thin;
 }
 
-/* The ones out of sight are not drawn, so a list of thousands scrolls as well as a short one */
+/* What stands in for the rows that are not drawn */
+.vc-cff-space {
+    grid-column: 1 / -1;
+}
+
+/* As high as ROW in ServerModal.tsx, with the gap */
 .vc-cff-person {
     display: flex;
     gap: 10px;
@@ -124,8 +130,6 @@
     font: inherit;
     text-align: start;
     cursor: pointer;
-    content-visibility: auto;
-    contain-intrinsic-size: auto 210px 56px;
 }
 
 .vc-cff-person:hover {
@@ -144,9 +148,8 @@
 
 .vc-cff-person-face {
     flex: 0 0 auto;
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
+    width: 32px;
+    height: 32px;
 }
 
 .vc-cff-person-name,
@@ -189,7 +192,22 @@
     gap: 16px;
 }
 
-.vc-cff-server { margin-bottom: 12px; }
-.vc-cff-dates { margin-top: 16px; }
+.vc-cff-server {
+    margin-bottom: 12px;
+}
 
-.vc-cff-dates > * { margin-block: 0 !important; }
+.vc-cff-server > :not(.vc-cff-who) {
+    flex: 0 0 auto;
+}
+
+.vc-cff-server > label {
+    width: auto;
+}
+
+.vc-cff-dates {
+    margin-top: 16px;
+}
+
+.vc-cff-dates > * {
+    margin-block: 0 !important;
+}

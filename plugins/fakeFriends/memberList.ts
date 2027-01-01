@@ -24,6 +24,9 @@ const LINES = 100;
 const PATIENCE = 4000;
 const PAUSE = 700;
 
+/** The least time between two names asked about, in ms */
+const SEARCH_PAUSE = 1000;
+
 const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
 
 export function memberList(guildId: string) {
@@ -45,7 +48,19 @@ export function memberList(guildId: string) {
         return Array.from({ length: Math.ceil(lines / LINES) }, (_, i) => i * LINES).filter(start => !asked.has(start));
     };
 
+    const searched = new Set<string>();
+
     return {
+        /** Whether Discord was not asked about this name here yet */
+        isNew: (name: string) => name.length > 1 && !searched.has(name),
+
+        /** Ask who has a name starting with this, and whether they are online, as writing @name in a chat there does */
+        async find(name: string) {
+            searched.add(name);
+            FluxDispatcher.dispatch({ type: "GUILD_MEMBERS_REQUEST", guildIds: [guildId], query: name, limit: LINES, presences: true } as any);
+            await wait(SEARCH_PAUSE);
+        },
+
         hasMore: () => !!channelId && !!store && (!asked.size || !!left().length),
 
         /** Another hundred. Done once they are in */
