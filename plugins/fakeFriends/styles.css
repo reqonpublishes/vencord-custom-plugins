@@ -61,42 +61,92 @@
     color: var(--text-strong);
 }
 
-/* The members of a server, to pick any number of */
+/* A server, and the people in it to pick any number of */
 
-.vc-cff-people {
+.vc-cff-server,
+.vc-cff-tools {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-    max-height: 280px;
-    padding: 4px;
-    overflow: hidden auto;
+    gap: 12px;
+    align-items: center;
+}
+
+.vc-cff-tools {
+    gap: 8px;
+}
+
+.vc-cff-tools > :first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.vc-cff-amount {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: 72px;
+    height: 40px;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm, 8px);
-    scrollbar-color: var(--scrollbar-thin-thumb) transparent;
+    background: var(--background-mod-subtle);
+    color: var(--text-default);
+    font: inherit;
+    text-align: center;
+}
+
+.vc-cff-people {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 4px;
+    align-content: start;
+    box-sizing: border-box;
+    height: clamp(240px, calc(100vh - 540px), 900px);
+    padding: 4px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md, 12px);
+    scrollbar-color: var(--scrollbar-thin-thumb, var(--border-strong)) transparent;
     scrollbar-width: thin;
 }
 
+/* The ones out of sight are not drawn, so a list of thousands scrolls as well as a short one */
 .vc-cff-person {
     display: flex;
-    flex: 0 0 auto;
-    gap: 12px;
+    gap: 10px;
     align-items: center;
-    padding: 6px 8px;
-    border: 0;
+    box-sizing: border-box;
+    min-width: 0;
+    height: 56px;
+    padding: 0 10px;
+    border: 1px solid transparent;
     border-radius: var(--radius-sm, 8px);
     background: none;
     color: var(--text-default);
     font: inherit;
     text-align: start;
     cursor: pointer;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 210px 56px;
 }
 
 .vc-cff-person:hover {
     background: var(--interactive-background-hover);
 }
 
+.vc-cff-person-on {
+    border-color: var(--border-strong);
+    background: var(--interactive-background-selected);
+}
+
 .vc-cff-person:focus-visible {
     outline: 2px solid var(--border-focus);
+    outline-offset: -2px;
+}
+
+.vc-cff-person-face {
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
 }
 
 .vc-cff-person-name,
@@ -109,32 +159,37 @@
 
 .vc-cff-person-name {
     color: var(--text-strong);
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 500;
     line-height: 20px;
 }
 
 .vc-cff-person-tag {
     color: var(--text-subtle);
-    font-size: 14px;
-    line-height: 18px;
+    font-size: 13px;
+    line-height: 16px;
 }
 
-.vc-cff-random {
+.vc-cff-check {
+    flex: 0 0 auto;
+}
+
+.vc-cff-end {
     display: flex;
-    gap: 8px;
-    align-items: center;
+    grid-column: 1 / -1;
+    justify-content: center;
+    padding: 8px;
+    color: var(--text-subtle);
+    font-size: 14px;
 }
 
-.vc-cff-random > input {
-    box-sizing: border-box;
-    width: 72px;
-    height: 32px;
-    padding: 0 10px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm, 8px);
-    background: var(--background-mod-subtle);
-    color: var(--text-default);
-    font: inherit;
-    text-align: center;
+.vc-cff-dates {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 16px;
 }
+
+.vc-cff-server { margin-bottom: 12px; }
+.vc-cff-dates { margin-top: 16px; }
+
+.vc-cff-dates > * { margin-block: 0 !important; }

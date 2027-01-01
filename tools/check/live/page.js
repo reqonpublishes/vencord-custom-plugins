@@ -88,6 +88,20 @@
                 const members = (ready.not_loaded ?? []).filter(({ user }) => message.d.user_ids.includes(user.id));
                 return setTimeout(() => this.event("GUILD_MEMBERS_CHUNK", { guild_id: [message.d.guild_id].flat()[0], members: structuredClone(members), chunk_index: 0, chunk_count: 1, not_found: [] }), 0);
             }
+            // The parts of a server's member list that are on screen
+            if (message.op === 37) {
+                for (const [guild_id, { channels }] of Object.entries(message.d.subscriptions ?? {})) {
+                    const all = ready.guilds.find(({ id }) => id === guild_id)?.made_up_list;
+                    const ranges = Object.values(channels ?? {}).flat();
+                    if (!all || !ranges.length) continue;
+
+                    const group = { id: "online", count: all.length };
+                    const lines = [{ group }, ...all.map(member => ({ member: { ...member, presence: { user: { id: member.user.id }, status: "online", client_status: { desktop: "online" }, activities: [] } } }))];
+                    const ops = ranges.map(range => ({ op: "SYNC", range, items: structuredClone(lines.slice(range[0], range[1] + 1)) }));
+                    setTimeout(() => this.event("GUILD_MEMBER_LIST_UPDATE", { guild_id, id: "everyone", member_count: all.length, online_count: all.length, groups: [group], ops }), 50);
+                }
+                return;
+            }
             if (message.op === 2) {
                 current = this;
                 setTimeout(() => this.event("READY", structuredClone(ready)), 0);

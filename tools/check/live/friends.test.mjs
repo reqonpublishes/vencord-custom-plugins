@@ -200,6 +200,15 @@ live("Friends", {
 
         await app.choose(SERVER(0), undefined, "Fake Options", "Fake Friend Requests");
         await app.wanted(WINDOW + " button", "Select All 120");
+        const ticked = () => app.run(() => document.querySelectorAll('[role="dialog"] [role="checkbox"][aria-checked="true"]').length);
+        const press = (nth, shiftKey) => app.run((nth, shiftKey) => document.querySelectorAll('[role="dialog"] [role="checkbox"]')[nth].dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey })), nth, shiftKey);
+        await press(0, false);
+        await becomes(ticked, 1);
+        await press(9, true);
+        await becomes(ticked, 10, "everyone in between");
+        await app.click(WINDOW + " button", "Select All 120");
+        await app.click(WINDOW + " button", "Unselect All 120");
+        await becomes(ticked, 0);
         await app.click(WINDOW + ' [aria-label="Search members"]');
         await app.type("artists");
         await app.click(WINDOW + " button", "Select All 30");
@@ -234,6 +243,29 @@ live("Friends", {
         assert.equal((await times()).length, 30);
         assert.deepEqual(app.sent(), []);
 
+    },
+
+    async "scrolling down the people of a server loads the next ones, and only then"(open) {
+        const account = world();
+        account.ready.guilds[0].made_up_list = Array.from({ length: 450 }, (_, i) => ({
+            user: { ...user(0, "Guest " + i), id: String(300000000000000000n + BigInt(i)), username: "guest" + i }, roles: [],
+            nick: null, joined_at: "2024-01-01T00:00:00+00:00", premium_since: null, pending: false, mute: false, deaf: false, communication_disabled_until: null, avatar: null, flags: 0
+        }));
+        const app = await open({ account });
+        const loaded = () => app.run(() => Object.keys(window.Vencord.Webpack.Common.UserStore.getUsers()).filter(id => id.startsWith("3000000")).length);
+        await app.choose(SERVER(0), undefined, "Fake Options", "Fake Friend Requests");
+        await becomes(loaded, 99);
+        await stays(loaded, 99, "no more without scrolling", 2500);
+
+        const scroll = () => app.run(() => { const box = document.querySelector('[role="dialog"] [aria-label="Members"]'); box.scrollTop = box.scrollHeight; });
+        for (let tries = 0; tries < 30 && await loaded() < 450; tries++) {
+            await scroll();
+            await app.wait(500);
+        }
+        assert.equal(await loaded(), 450);
+        await app.wanted(WINDOW + " button", "Select All 450");
+        await stays(() => app.texts(WINDOW + " button", undefined).then(all => all.includes("Load More")), false, "that was the last of them");
+        assert.deepEqual(app.sent(), []);
     },
 
     async "switched off, the list is Discord's own again"(open) {

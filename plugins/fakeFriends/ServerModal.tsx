@@ -7,36 +7,35 @@
 import "./styles.css";
 
 import { classNameFactory } from "@api/Styles";
+import { LazyComponent } from "@utils/react";
 import { RenderModalProps } from "@vencord/discord-types";
-import { GuildMemberStore, GuildRoleStore, GuildStore, IconUtils, openModal, UserStore, useState, useStateFromStores } from "@webpack/common";
+import { GuildMemberStore, GuildRoleStore, GuildStore, IconUtils, openModal, React, useEffect, useRef, UserStore, useState, useStateFromStores } from "@webpack/common";
 
 import { TimeField } from "../_shared/form";
 import { SearchIcon, ServerIcon } from "../_shared/icons";
-import { Button, Checkbox, TextButton, TextInput } from "../_shared/native";
+import { Button, Checkbox, TextInput } from "../_shared/native";
 import { myId, personOf } from "../_shared/people";
-import { FaceItem, SearchFaces } from "../_shared/pick";
 import { Face, Hint, Section } from "../_shared/ui";
 import { remember } from "../_shared/undo";
 import { Window } from "../_shared/Window";
 import { plural } from "../_shared/words";
+import { memberList } from "./memberList";
 import { changeSince, fakeAll, fakeOf, sinceOf, timesBetween, wouldShow } from "./store";
 
 const cl = classNameFactory("vc-cff-");
 
 const WEEK = 7 * 24 * 60 * 60_000;
 
-/** How many of them are drawn at first, and with each press on Show more */
-const PAGE = 50;
+/** How many of them are drawn at first, and each time you get near the last one */
+const PAGE = 100;
 
-const findServers = (words: string): FaceItem[] => Object.values(GuildStore.getGuilds())
-    .filter(({ name }) => name.toLowerCase().includes(words))
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map(({ id, name, icon }) => ({ id, label: name, image: icon && IconUtils.getGuildIconURL({ id, icon, size: 64 }), icon: ServerIcon, square: true }));
+const iconOf = ({ id, icon }: { id: string; icon?: string | null; }) => icon ? IconUtils.getGuildIconURL({ id, icon, size: 64 }) : null;
 
 interface Member {
     id: string;
     name: string;
     tag: string;
+    image: string | null;
     /** What a search looks in: names and roles */
     search: string;
 }
@@ -51,10 +50,9 @@ function membersOf(guildId: string): Member[] {
             return user && !user.bot && userId !== myId() && !fakeOf(userId) && wouldShow(userId, "incoming");
         })
         .map(({ userId, nick, roles: own }) => {
-            const { name, tag } = personOf(userId);
-            return { id: userId, name, tag, search: [name, tag, nick, ...own.map(id => roles[id]?.name)].filter(Boolean).join("\n").toLowerCase() };
-        })
-        .sort((a, b) => a.name.localeCompare(b.name));
+            const { name, tag, image } = personOf(userId);
+            return { id: userId, name, tag, image, search: [name, tag, nick, ...own.map(id => roles[id]?.name)].filter(Boolean).join("\n").toLowerCase() };
+        });
 }
 
 /** Any `n` of these */
@@ -63,19 +61,64 @@ function someOf<T>(all: T[], n: number): T[] {
     return Array.from({ length: Math.min(n, left.length) }, () => left.splice(Math.floor(Math.random() * left.length), 1)[0]);
 }
 
+/** Those there were stay where they are, and new ones come after them in any order, not in that of the alphabet */
+function mixed(before: Member[], now: Member[]): Member[] {
+    const fresh = new Map(now.map(member => [member.id, member]));
+    const stay = before.flatMap(({ id }) => {
+        const member = fresh.get(id);
+        fresh.delete(id);
+        return member ?? [];
+    });
+    return [...stay, ...someOf([...fresh.values()], fresh.size)];
+}
+
+const Search = ({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string; onChange(text: string): void; }) =>
+    <TextInput leading={SearchIcon} clearable fullWidth autoFocus placeholder={placeholder} aria-label={label} value={value} onChange={onChange} />;
+
+/** Somebody to pick. Drawn again only when something about them changed, as there can be thousands */
+const Person = LazyComponent(() => React.memo(({ id, name, tag, image, on, onPress }: Member & { on: boolean; onPress(id: string, shift: boolean): void; }) => (
+    <button type="button" role="checkbox" aria-checked={on} aria-label={name} className={cl("person", on ? "person-on" : "")} onClick={event => onPress(id, event.shiftKey)}>
+        {image ? <img className={cl("person-face")} src={image} alt="" loading="lazy" /> : <Face name={name} />}
+        <span className={cl("who")}>
+            <span className={cl("person-name")}>{name}</span>
+            <span className={cl("person-tag")}>{tag}</span>
+        </span>
+        <span className={cl("check")} aria-hidden><Checkbox checked={on} displayOnly /></span>
+    </button>
+)));
+
 function People({ guildId, picked, onPick }: { guildId: string; picked: ReadonlySet<string>; onPick(ids: Set<string>): void; }) {
     const count = useStateFromStores([GuildMemberStore], () => GuildMemberStore.getMemberIds(guildId).length, [guildId]);
     const [query, setQuery] = useState("");
     const [amount, setAmount] = useState("50");
     const [drawn, setDrawn] = useState(PAGE);
 
-    // Worked out again only when somebody new is there, as a server can have thousands
+    // Worked out again only when somebody new is there
     const [known, setKnown] = useState({ count: -1, members: [] as Member[] });
-    if (known.count !== count) setKnown({ count, members: membersOf(guildId) });
+    if (known.count !== count) setKnown({ count, members: mixed(known.members, membersOf(guildId)) });
+
+    // More of them as you scroll, as in the member list next to a chat
+    const [list] = useState(() => memberList(guildId));
+    const [loading, setLoading] = useState(false);
+    useEffect(() => list.close, []);
 
     const words = query.trim().toLowerCase();
-    const found = known.members.filter(({ search }) => search.includes(words));
+    const found = words ? known.members.filter(({ search }) => search.includes(words)) : known.members;
     const allPicked = !!found.length && found.every(({ id }) => picked.has(id));
+
+    const loadMore = async () => {
+        if (loading || !list.hasMore()) return;
+        setLoading(true);
+        await list.more();
+        setLoading(false);
+    };
+    useEffect(() => void loadMore(), []);
+
+    const onScroll = ({ currentTarget: box }: React.UIEvent<HTMLElement>) => {
+        if (box.scrollHeight - box.scrollTop - box.clientHeight > 600) return;
+        if (drawn < found.length) setDrawn(drawn + PAGE);
+        else void loadMore();
+    };
 
     const toggle = (ids: string[], on: boolean) => {
         const next = new Set(picked);
@@ -83,47 +126,58 @@ function People({ guildId, picked, onPick }: { guildId: string; picked: Readonly
         onPick(next);
     };
 
+    /** The one pressed last. Shift goes from there to this one */
+    const last = useRef<string | null>(null);
+    const press = (id: string, shift: boolean) => {
+        const [from, to] = [last.current, id].map(one => found.findIndex(member => member.id === one)).sort((a, b) => a - b);
+        const ids = shift && from !== -1 ? found.slice(from, to + 1).map(one => one.id) : [id];
+        toggle(ids, !picked.has(id));
+        last.current = id;
+    };
+    // The same function every time, so nobody is drawn again because of it
+    const now = useRef(press);
+    now.current = press;
+    const [onPress] = useState(() => (id: string, shift: boolean) => now.current(id, shift));
+
     return (
-        <Section
-            title="Who"
-            action={!!found.length && <TextButton text={`${allPicked ? "Unselect" : "Select"} All ${found.length}`} onClick={() => toggle(found.map(({ id }) => id), !allPicked)} />}
-        >
-            <TextInput
-                leading={SearchIcon}
-                clearable
-                fullWidth
-                placeholder="Search by name or role"
-                aria-label="Search members"
-                value={query}
-                onChange={(text: string) => { setQuery(text); setDrawn(PAGE); }}
-            />
-            <div className={cl("people")} role="group" aria-label="Members">
-                {!found.length && <Hint>{words ? "No results" : "No members loaded"}</Hint>}
-                {found.slice(0, drawn).map(({ id, name, tag }) => (
-                    <button
-                        key={id}
-                        type="button"
-                        role="checkbox"
-                        aria-checked={picked.has(id)}
-                        aria-label={name}
-                        className={cl("person")}
-                        onClick={() => toggle([id], !picked.has(id))}
-                    >
-                        <Face name={name} image={personOf(id).image} />
-                        <span className={cl("who")}>
-                            <span className={cl("person-name")}>{name}</span>
-                            <span className={cl("person-tag")}>{tag}</span>
-                        </span>
-                        <span aria-hidden><Checkbox checked={picked.has(id)} displayOnly /></span>
+        <Section>
+            <div className={cl("tools")}>
+                <Search label="Search members" placeholder="Search by name or role" value={query} onChange={text => { setQuery(text); setDrawn(PAGE); }} />
+                <input className={cl("amount")} aria-label="How many" inputMode="numeric" value={amount} onChange={event => setAmount(event.currentTarget.value.replace(/\D/g, "").slice(0, 5))} />
+                <Button size="md" text="Select at Random" disabled={!Number(amount) || !found.length} onClick={() => onPick(new Set(someOf(found, Number(amount)).map(({ id }) => id)))} />
+                <Button size="md" text={`${allPicked ? "Unselect" : "Select"} All ${found.length}`} disabled={!found.length} onClick={() => toggle(found.map(({ id }) => id), !allPicked)} />
+            </div>
+            <div className={cl("people")} role="group" aria-label="Members" onScroll={onScroll}>
+                {found.slice(0, drawn).map(member => <Person key={member.id} {...member} on={picked.has(member.id)} onPress={onPress} />)}
+                <div className={cl("end")}>
+                    {drawn < found.length ? null : loading ? "Loading…" : list.hasMore() ? <Button text="Load More" onClick={loadMore} /> : !found.length && "No results"}
+                </div>
+            </div>
+            <Hint>Scroll down to load more people. Hold Shift to select everyone in between.</Hint>
+        </Section>
+    );
+}
+
+/** Your servers, to pick one */
+function Servers({ onPick }: { onPick(id: string): void; }) {
+    const [query, setQuery] = useState("");
+    const words = query.trim().toLowerCase();
+    const found = Object.values(GuildStore.getGuilds())
+        .filter(({ name }) => name.toLowerCase().includes(words))
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+    return (
+        <Section>
+            <Search label="Search servers" placeholder="Search servers" value={query} onChange={setQuery} />
+            <div className={cl("people")} role="group" aria-label="Servers">
+                {found.map(guild => (
+                    <button key={guild.id} type="button" className={cl("person")} onClick={() => onPick(guild.id)}>
+                        <Face name={guild.name} image={iconOf(guild)} icon={ServerIcon} square />
+                        <span className={cl("who")}><span className={cl("person-name")}>{guild.name}</span></span>
                     </button>
                 ))}
-                {found.length > drawn && <TextButton text="Show more" onClick={() => setDrawn(drawn + PAGE)} />}
+                {!found.length && <div className={cl("end")}>No results</div>}
             </div>
-            <div className={cl("random")}>
-                <input aria-label="How many" inputMode="numeric" value={amount} onChange={event => setAmount(event.currentTarget.value.replace(/\D/g, "").slice(0, 5))} />
-                <Button text="Select at Random" disabled={!Number(amount) || !found.length} onClick={() => onPick(new Set(someOf(found, Number(amount)).map(({ id }) => id)))} />
-            </div>
-            <Hint>Someone missing? Scroll the server's member list, then open this again.</Hint>
         </Section>
     );
 }
@@ -141,32 +195,39 @@ function ServerModal({ rootProps, from }: { rootProps: RenderModalProps; from?: 
         remember("Add Fake Friend Requests", fakeAll(ids, "incoming", timesBetween(ids, first, last), guildId));
         rootProps.onClose();
     };
+    const pickServer = (id: string) => {
+        setGuildId(id);
+        setPicked(new Set());
+    };
+
+    const guild = GuildStore.getGuild(guildId);
 
     return (
         <Window
             {...rootProps}
-            size="lg"
+            size="xl"
             title="Fake Friend Requests"
-            subtitle={GuildStore.getGuild(guildId)?.name ?? "Pick a server"}
+            subtitle={guild ? undefined : "Pick a server"}
             actions={[
                 { text: picked.size ? `Add ${plural(picked.size, "Request")}` : "Add Requests", variant: "primary", disabled: !picked.size, onClick: add },
                 { text: "Cancel", variant: "secondary", onClick: rootProps.onClose }
             ]}
         >
-            {!from && (
-                <Section title="Server">
-                    <SearchFaces label="Server" find={findServers} onPick={id => { setGuildId(id); setPicked(new Set()); }} />
-                </Section>
-            )}
-            {!!guildId && (
+            {guild ? (
                 <>
+                    <div className={cl("server")}>
+                        <Face name={guild.name} image={iconOf(guild)} icon={ServerIcon} square />
+                        <span className={cl("who")}><span className={cl("person-name")}>{guild.name}</span></span>
+                        <Button text="Change Server" onClick={() => pickServer("")} />
+                    </div>
                     <People key={guildId} guildId={guildId} picked={picked} onPick={setPicked} />
-                    <TimeField label="First request" value={first} to={["A Week Ago", now - WEEK]} onChange={setFirst} />
-                    <TimeField label="Last request" value={last} to={["Now", now]} onChange={setLast}>
-                        <Hint>Each one gets a random time in between</Hint>
-                    </TimeField>
+                    <div className={cl("dates")}>
+                        <TimeField label="First request" value={first} to={["A Week Ago", now - WEEK]} onChange={setFirst} />
+                        <TimeField label="Last request" value={last} to={["Now", now]} onChange={setLast} />
+                    </div>
+                    <Hint>Each one gets a random time in between</Hint>
                 </>
-            )}
+            ) : <Servers onPick={pickServer} />}
         </Window>
     );
 }
