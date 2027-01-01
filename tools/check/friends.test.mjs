@@ -484,7 +484,7 @@ test("Fake Friends: Discord is asked who somebody is when it has not heard of th
     assert.equal(fake.infoOf("9").name, "nine", "until then they go by their name from when they were faked");
 
     discord.connect(); // connected again while it is at it
-    assert.deepEqual(asked, ["9"]);
+    assert.deepEqual(asked, [], "not while Discord is starting");
     for (let i = 0; i < 100 && asked.length < 2; i++) await wait(5);
     await settle();
     assert.deepEqual(asked, ["9", "10"], "each of them once, one after the other");

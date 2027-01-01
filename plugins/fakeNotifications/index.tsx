@@ -8,6 +8,7 @@ import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { MessageRequestStore, RelationshipStore } from "@webpack/common";
 
+import { MOST_REQUESTS } from "../_shared/friends/people";
 import { storeNamed } from "../_shared/stores";
 import { settings } from "./settings";
 
@@ -29,6 +30,15 @@ let active = false;
 export function shiftFor(which: Which): number | null {
     const value = settings.store[which];
     return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** The highest number a badge can have on Discord */
+export const mostOf = (which: Which) => which === "friends" ? MOST_REQUESTS : 9_999_999;
+
+/** What a badge says when there are really this many. At the limit, more requests take the place of made-up ones */
+export function shownFor(which: Which, real: number): number {
+    const moved = Math.max(0, real + (shiftFor(which) ?? 0));
+    return Math.min(moved, Math.max(real, mostOf(which)));
 }
 
 /** What a badge would say with this plugin out of the way */
@@ -138,11 +148,7 @@ export default definePlugin({
         // the plugin cannot take it out. It answers with the truth instead.
         if (!active) return real;
 
-        const shift = shiftFor(which);
-        if (shift === null) return real;
-
-        const count = Number(real);
-        return Math.max(0, (Number.isFinite(count) ? count : 0) + shift);
+        return shiftFor(which) === null ? real : shownFor(which, Number(real) || 0);
     },
 
     /** Whether Discord loaded with the patches in, which is the only time they can go in */

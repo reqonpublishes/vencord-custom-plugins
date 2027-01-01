@@ -271,10 +271,12 @@ live("Friends", {
     async "people in a server are found by name, several at once, and fake requests show who is online"(open) {
         const account = world();
         account.ready.not_loaded = ["Emmy", "CNC Bunny", "Emma", "Zed"].map((name, i) => ({
-            user: { ...user(0, name), id: String(300000000000000000n + BigInt(i)), username: name.toLowerCase().replace(" ", "") }, roles: [], made_up_status: ["dnd", "online", undefined, "idle"][i],
+            user: { ...user(0, name), id: String(300000000000000000n + BigInt(i)), username: name.toLowerCase().replace(" ", ""), avatar: i ? null : "a_" + "0".repeat(32), public_flags: i === 2 ? 64 : 0 }, roles: [], made_up_status: ["dnd", "online", undefined, "idle"][i],
             nick: null, joined_at: "2024-01-01T00:00:00+00:00", premium_since: null, pending: false, mute: false, deaf: false, communication_disabled_until: null, avatar: null, flags: 0
         }));
-        const app = await open({ account });
+        const app = await open({ account, plugins: { PluginHub: { off: [] }, FakeNotifications: { friends: 1498 } } });
+        const badge = () => app.run(() => window.Vencord.Webpack.Common.RelationshipStore.getPendingCount());
+        await becomes(badge, 1499);
         const people = async () => (await app.texts(WINDOW + ' [role="checkbox"]', '[class*="person-name"]')).sort();
         const status = name => app.run(name => window.Vencord.Webpack.Common.PresenceStore.getStatus(name), name);
         const searched = () => app.run(() => (window.__searched ?? []).filter(query => /emm|cnc/.test(query)));
@@ -284,16 +286,41 @@ live("Friends", {
         await app.type("emm, cnc bunny");
         await becomes(people, ["CNC Bunny", "Emma", "Emmy"]);
         await stays(searched, ["emm", "cnc bunny"], "each name once, and not at every key", 1500);
-        await app.click(WINDOW + " label", "Online only");
+        const filter = name => app.click(`[aria-label="Filters"] [aria-label="${name}"]`);
+        await app.click(WINDOW + " button", "Filters");
+        await filter("Nitro");
+        await becomes(people, ["Emmy"], "an animated picture is only there with Nitro");
+        await filter("Avatar Decoration");
+        await becomes(people, ["Emmy"], "either of the two");
+        await filter("Online");
+        await becomes(people, [], "and online as well");
+        await filter("Do Not Disturb");
+        await becomes(people, ["Emmy"], "or do not disturb");
+        await filter("Nitro");
+        await filter("Avatar Decoration");
         await becomes(people, ["CNC Bunny", "Emmy"]);
+        await filter("Online");
+        await filter("Do Not Disturb");
+        await filter("HypeSquad Bravery");
+        await becomes(people, ["Emma"]);
+        await filter("HypeSquad Bravery");
+        await filter("Online");
+        await filter("Do Not Disturb");
+        await becomes(people, ["CNC Bunny", "Emmy"]);
+        await app.click(WINDOW + " button", "Filters: 2");
         await app.click(WINDOW + " button", "Select All 2");
         await app.click(WINDOW + " button", "Add 2 Requests");
         await becomes(app.windows, []);
 
-        // and after a restart, without opening the server
+        // starting on a chat, Discord is asked nothing more than without any of this
+        await app.load("/channels/@me/" + dmOf(0));
+        await stays(() => app.run(() => window.__askedWho ?? 0), 0, "nobody is asked about", 6000);
+
+        // and on the friends list they are there, without opening the server
         await app.load();
         await app.tab("Pending");
         await becomes(async () => (await app.friends()).sort(), ["CNC Bunny", "Emmy", "Eve", "Finn"]);
+        assert.equal(await badge(), 1500, "never more than Discord has, so the made-up part gets smaller");
         await becomes(() => status("300000000000000000"), "dnd");
         await becomes(() => status("300000000000000001"), "online");
         await app.wanted('[class*="peopleColumn"] [aria-label*="Do Not Disturb"]');

@@ -86,6 +86,7 @@
             // Who some people in a server are
             if (message.op === 8) {
                 const { user_ids, query, limit } = message.d;
+                if (user_ids) window.__askedWho = (window.__askedWho ?? 0) + 1;
                 if (query) (window.__searched ??= []).push(query);
                 if (!user_ids && !query) return;
 

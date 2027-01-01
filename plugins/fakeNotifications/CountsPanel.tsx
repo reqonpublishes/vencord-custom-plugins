@@ -9,25 +9,24 @@ import "./styles.css";
 import { classNameFactory } from "@api/Styles";
 import { useState } from "@webpack/common";
 
-import { realCount, setShown, shiftFor, Which } from ".";
+import { mostOf, realCount, setShown, shiftFor, shownFor, Which } from ".";
 import { ChatIcon, IconComponent, MailIcon, PersonIcon } from "../_shared/icons";
 import { TextButton } from "../_shared/native";
 
 const cl = classNameFactory("vc-cfn-");
 
-const MOST = 9_999_999;
-
 /** One badge where Discord has it, and the number on it. An empty field is the real one, which is what stands in it then */
 function Badge({ which, label, shownAs, icon: Icon }: { which: Which; label: string; shownAs: string; icon: IconComponent; }) {
     const real = realCount(which);
     const shift = shiftFor(which);
-    const shows = Math.max(0, real + (shift ?? 0));
+    const shows = shownFor(which, real);
     const [typed, setTyped] = useState(shift === null ? "" : String(shows));
 
     const set = (text: string) => {
-        const number = text.replace(/\D/g, "").slice(0, 7);
+        const digits = text.replace(/\D/g, "").slice(0, 7);
+        const number = digits && String(Math.min(Number(digits), mostOf(which)));
         setTyped(number);
-        setShown(which, number ? Math.min(Number(number), MOST) : null);
+        setShown(which, number ? Number(number) : null);
     };
     const step = (by: number) => set(String(Math.max(0, shows + by)));
 

@@ -10,7 +10,7 @@ import { Flux, FluxDispatcher } from "@webpack/common";
 import { truly } from "../answers";
 import { listen } from "../events";
 import { redraw } from "../stores";
-import { lookAgain, NONE, parts, realType, shown, withNobody } from "./people";
+import { lookAgain, NONE, parts, realType, sayingAgain, shown, withNobody } from "./people";
 
 /**
  * Having Discord look again at somebody who shows as something else now.
@@ -117,7 +117,7 @@ function lookAt(id: string) {
     };
 
     ours.set(action, !truly("RelationshipStore", "getMutableRelationships").has(id));
-    FluxDispatcher.dispatch(action as any);
+    sayingAgain(() => void FluxDispatcher.dispatch(action as any));
 }
 
 /**

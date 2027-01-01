@@ -22,7 +22,7 @@ const LINES = 100;
 
 /** How long to wait for an answer, and the least time between two of them, in ms */
 const PATIENCE = 4000;
-const PAUSE = 700;
+const PAUSE = 1000;
 
 /** The least time between two names asked about, in ms */
 const SEARCH_PAUSE = 1000;
@@ -71,7 +71,7 @@ export function memberList(guildId: string) {
             // Discord always keeps the first ones as well
             ask(...new Set([0, start]));
 
-            await wait(PAUSE);
+            await wait(PAUSE + Math.random() * 500);
             for (const end = Date.now() + PATIENCE; Date.now() < end && !look().rows[start]; ) await wait(100);
         },
 

@@ -24,6 +24,9 @@ export const BLOCKED = 2;
 export const INCOMING = 3;
 export const OUTGOING = 4;
 
+/** How many people can be waiting for an answer from you. Discord drops the oldest ones after that */
+export const MOST_REQUESTS = 1500;
+
 /** One plugin's say */
 export interface Part {
     /** When both have something to say about somebody, the lower one counts */
@@ -67,6 +70,9 @@ export const realType = (id: string): number => truly("RelationshipStore", "getR
 let people = new Map<string, number>();
 let from = { version: -1, real: -1 };
 
+/** Set while nothing real changes, whatever Discord's store says - see sayingAgain */
+let steady = false;
+
 /** Goes up whenever that was worked out again */
 let round = 0;
 
@@ -81,7 +87,7 @@ let moved = none();
  */
 export function shown(): ReadonlyMap<string, number> {
     const real: number = storeNamed("RelationshipStore")?.getVersion() ?? -1;
-    if (from.version === version && from.real === real) return people;
+    if (from.version === version && (steady || from.real === real)) return people;
 
     from = { version, real };
     round++;
@@ -135,6 +141,21 @@ export function typeWithout(part: Part, id: string): number {
 
 /** A list may have changed: work it out again the next time somebody asks */
 export const lookAgain = () => void version++;
+
+/**
+ * Tell Discord again what it knows already. It counts that as a change, and everybody would be worked
+ * out again for each one: with a thousand of them, a million.
+ */
+export function sayingAgain(run: () => void) {
+    shown();
+    steady = true;
+    try {
+        run();
+    } finally {
+        steady = false;
+        from.real = storeNamed("RelationshipStore")?.getVersion() ?? -1;
+    }
+}
 
 /** Run something that is to see nobody who is on any of the lists */
 export function withNobody(run: () => void) {

@@ -126,6 +126,7 @@ async function load(entry, { modules = {}, globals = {} } = {}) {
         window: page,
         document: anything,
         sessionStorage: page.sessionStorage,
+        location: { pathname: "/channels/@me" },
         VencordNative: anything,
         IS_DEV: false,
         createElement: anything,

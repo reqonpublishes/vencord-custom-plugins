@@ -185,7 +185,7 @@ export async function load() {
 
     previous = null;
     changed();
-    void meetAll();
+    meetSoon(3000);
 }
 
 /** What is saved was replaced by a sync */
@@ -291,11 +291,11 @@ let meeting = false;
  * would, and then whoever is left the way opening their profile would, one at a time.
  */
 async function meetAll() {
-    if (meeting || !running || !isLoaded()) return;
+    if (meeting || !canMeet()) return;
     meeting = true;
 
     await meetMembers();
-    while (running && isLoaded()) {
+    for (let n = 0; n < ONE_BY_ONE && canMeet(); n++) {
         const id = everybody().find(one => !asked.has(one) && !UserStore.getUser(one));
         if (!id) break;
 
@@ -303,7 +303,7 @@ async function meetAll() {
         await UserUtils.getUser(id).catch(() => { });
         if (UserStore.getUser(id)) changed(id);
 
-        await wait(1000);
+        await pause();
     }
 
     meeting = false;
@@ -312,40 +312,51 @@ async function meetAll() {
 /** How many people Discord can be asked about in one go */
 const AT_ONCE = 100;
 
+/** How many are asked about one at a time before you come back to the list */
+const ONE_BY_ONE = 20;
+
 const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
 
+/** Between two times Discord is asked about somebody. Slow, and never the same */
+const pause = () => wait(3000 + Math.random() * 2000);
+
+/** Nobody is asked about while the list is not on screen, so Discord starts the same as without any of this */
+const canMeet = () => running && isLoaded() && location.pathname.startsWith("/channels/@me") && !/@me\/\d/.test(location.pathname);
+
+const meetSoon = (ms = 1500) => void setTimeout(meetAll, ms);
+
 /** How old what is known about who is online may be when the requests are looked at, in ms */
-const STATUS_AGE = 5 * 60_000;
-let statusAt = 0;
+const STATUS_AGE = 10 * 60_000;
+
+/** When each of them was asked about last */
+const statusAt = new Map<string, number>();
 
 /** A server somebody faked is in */
 const serverOf = (id: string) => [inEffect().made[id]?.server, ...GuildMemberStore.memberOf(id) ?? []].find(server => server && GuildStore.getGuild(server));
 
 /** Who they are, and whether they are online. Discord only knows that of people in a server you have opened */
 async function meetMembers() {
-    const isOld = Date.now() - statusAt > STATUS_AGE;
-    if (isOld) statusAt = Date.now();
-
     const byServer = new Map<string, string[]>();
-    for (const id of everybody()) {
+    // The newest are at the top of the list, so those first
+    for (const id of everybody().sort((a, b) => sinceOf(b) - sinceOf(a))) {
         const server = serverOf(id);
-        if (!server || (UserStore.getUser(id) ? !isOld : asked.has(server + id))) continue;
+        if (!server || (UserStore.getUser(id) ? Date.now() - (statusAt.get(id) ?? 0) < STATUS_AGE : asked.has(server + id))) continue;
 
-        asked.add(server + id);
         byServer.set(server, [...byServer.get(server) ?? [], id]);
     }
-    if (!byServer.size) return;
-
     for (const [server, ids] of byServer) {
         for (let at = 0; at < ids.length; at += AT_ONCE) {
-            // Not in the middle of something Discord is telling its stores about
-            await wait(1000);
-            if (!running || !isLoaded()) return;
-            FluxDispatcher.dispatch({ type: "GUILD_MEMBERS_REQUEST", guildIds: [server], userIds: ids.slice(at, at + AT_ONCE), presences: true } as any);
+            if (!canMeet()) return;
+
+            const some = ids.slice(at, at + AT_ONCE);
+            for (const id of some) {
+                asked.add(server + id);
+                statusAt.set(id, Date.now());
+            }
+            FluxDispatcher.dispatch({ type: "GUILD_MEMBERS_REQUEST", guildIds: [server], userIds: some, presences: true } as any);
+            await pause();
         }
     }
-    // for the last answer to come in
-    await wait(5000);
 }
 
 /** Who some of them are came in */
@@ -356,23 +367,25 @@ function onMembers({ chunks }: any) {
 
 let stopLoaded = () => { };
 let stopMembers = () => { };
-let stopLooking = () => { };
-let stopConnected = () => { };
+let stopLooking: (() => void)[] = [];
 
 export function start() {
     running = true;
 
     guardButtons(changed);
     switchPart(part, true);
-    stopLoaded = onLoaded(() => void meetAll());
+    stopLoaded = onLoaded(() => meetSoon(3000));
     stopMembers = listen("GUILD_MEMBERS_CHUNK_BATCH", onMembers);
-    stopLooking = listen("FRIENDS_SET_SECTION", () => void meetAll());
-    // Connecting again starts with nobody's status
-    stopConnected = listen("CONNECTION_OPEN", () => void (statusAt = 0));
+    stopLooking = [
+        listen("FRIENDS_SET_SECTION", () => meetSoon()),
+        listen("CHANNEL_SELECT", () => meetSoon()),
+        // Connecting again starts with nobody's status
+        listen("CONNECTION_OPEN", () => statusAt.clear())
+    ];
 
     if (disk.isLoaded()) {
         changed();
-        void meetAll();
+        meetSoon(3000);
     } else void load();
 }
 
@@ -381,8 +394,7 @@ export function stop() {
 
     stopLoaded();
     stopMembers();
-    stopLooking();
-    stopConnected();
+    for (const stopOne of stopLooking) stopOne();
     switchPart(part, false);
     changed();
 }

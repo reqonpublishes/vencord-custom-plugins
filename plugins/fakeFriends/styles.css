@@ -103,6 +103,7 @@
     overflow: hidden auto;
     overscroll-behavior: contain;
     overflow-anchor: none;
+    will-change: transform;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md, 12px);
     scrollbar-color: var(--scrollbar-thin-thumb, var(--border-strong)) transparent;
@@ -150,6 +151,18 @@
     flex: 0 0 auto;
     width: 32px;
     height: 32px;
+}
+
+.vc-cff-person-top {
+    display: flex;
+    gap: 3px;
+    align-items: center;
+}
+
+.vc-cff-person-top > img {
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
 }
 
 .vc-cff-person-name,
@@ -200,14 +213,129 @@
     flex: 0 0 auto;
 }
 
-.vc-cff-server > label {
-    width: auto;
-}
-
 .vc-cff-dates {
     margin-top: 16px;
 }
 
 .vc-cff-dates > * {
     margin-block: 0 !important;
+}
+
+/* What opens under the Filters button */
+.vc-cff-filters {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-sizing: border-box;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 48px);
+    overflow: auto;
+    padding: 16px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md, 12px);
+    background: var(--background-surface-high);
+    box-shadow: var(--shadow-high);
+    color: var(--text-default);
+}
+
+.vc-cff-filters-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 20px;
+    color: var(--text-strong);
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.vc-cff-filters-title {
+    margin-bottom: 6px;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.vc-cff-filters-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+}
+
+.vc-cff-filter {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    box-sizing: border-box;
+    min-width: 0;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm, 8px);
+    background: var(--background-mod-subtle);
+    color: var(--text-default);
+    font: inherit;
+    font-size: 14px;
+    text-align: start;
+    cursor: pointer;
+}
+
+.vc-cff-filter:hover {
+    background: var(--interactive-background-hover);
+}
+
+.vc-cff-filter-on {
+    border-color: var(--border-strong);
+    background: var(--interactive-background-selected);
+    color: var(--text-strong);
+}
+
+.vc-cff-filter:focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: -2px;
+}
+
+.vc-cff-filter-icon {
+    display: flex;
+    flex: 0 0 20px;
+    align-items: center;
+    justify-content: center;
+}
+
+.vc-cff-badge {
+    width: 20px;
+    height: 20px;
+}
+
+.vc-cff-filter-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-cff-filter-count {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.vc-cff-dot {
+    width: 12px;
+    height: 12px;
+}
+
+.vc-cff-dot-online {
+    fill: var(--status-online, #23a55a);
+}
+
+.vc-cff-dot-idle {
+    fill: var(--status-idle, #f0b232);
+}
+
+.vc-cff-dot-dnd {
+    fill: var(--status-dnd, #f23f43);
+}
+
+.vc-cff-dot-offline {
+    fill: var(--status-offline, #80848e);
 }
