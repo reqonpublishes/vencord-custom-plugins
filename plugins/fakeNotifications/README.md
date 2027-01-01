@@ -1,6 +1,6 @@
 # Fake Notifications
 
-Set the numbers on the friend request and message request badges.
+Set the numbers on the friend request and message request badges, and over the requests on **Pending**.
 
 > [!NOTE]
 > Only the numbers change. The real requests are all still there.

@@ -8,7 +8,11 @@ import { migratePluginSettings } from "@api/Settings";
 import definePlugin from "@utils/types";
 import { MessageRequestStore, RelationshipStore } from "@webpack/common";
 
+import { storeNamed } from "../_shared/stores";
 import { settings } from "./settings";
+
+/** Somebody who asked to be your friend, by Discord's own number */
+const INCOMING = 3;
 
 export type Which = "friends" | "requests";
 
@@ -103,12 +107,30 @@ export default definePlugin({
                 match: /(?<=getSpamChannelsCount\(\);return )(\i)\.getMessageRequestsCount\(\)/,
                 replace: "$self.waiting($1)"
             }
+        },
+        // Received, over the requests on the Pending tab. Vencord's ImplicitRelationships turns the
+        // case for Pending into one for Blocked, and Pending says All Friends then. It is written here
+        // in a way that one leaves alone, and it works whichever of the two gets here first.
+        {
+            find: "#{intl::FRIENDS_ALL_HEADER}",
+            replacement: {
+                match: /case (\i\.\i)\.(?:PENDING|BLOCKED):(if\(0===\i\)return.{0,90}?count:)(\i)\.toString\(\)/,
+                replace: "case $1.BLOCKED:case $1[\"PENDING\"]:$2$self.received($3).toString()"
+            }
         }
     ],
 
     /** How many requests there are to open Message Requests for: never fewer than there really are */
     waiting(store: any) {
         return Math.max(Number(store.getMessageRequestsCount()) || 0, Number(store.vcRealRequestsCount?.()) || 0);
+    },
+
+    /** How many requests it says over the list: what the badge says, unless a search left some out */
+    received(listed: number) {
+        if (!active || shiftFor("friends") === null) return listed;
+
+        const all = storeNamed("FriendsStore")?.getState().rows.filter("PENDING").filter((row: any) => row.type === INCOMING);
+        return all?.length === listed ? RelationshipStore.getPendingCount() : listed;
     },
 
     shown(which: Which, real: number) {

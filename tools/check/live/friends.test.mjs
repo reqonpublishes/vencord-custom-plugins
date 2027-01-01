@@ -12,6 +12,23 @@ const user = (n, name) => ({ id: person(n), username: name.toLowerCase() + "_x",
 const relationship = (n, type, name) => ({ id: person(n), type, nickname: null, ...name && { user: user(n, name), since: "2026-12-30T10:00:00Z", should_notify: true } });
 
 live("Friends", {
+    async "the faked number of requests is also over the list on Pending, with ImplicitRelationships on too"(open) {
+        for (const plugins of [{}, { ImplicitRelationships: true }]) {
+            const app = await open({ plugins: { PluginHub: { off: [] }, FakeNotifications: { friends: 99 }, ...plugins } });
+            const titles = async () => [...new Set(await app.texts('[class*="peopleColumn"] :is(h2, h3)'))];
+            await app.tab("Pending100");
+            await becomes(titles, ["Received — 100", "Sent — 1"]);
+            await app.tab("All");
+            await becomes(titles, ["All friends — 4"]);
+            await app.tab("Pending100");
+            await becomes(titles, ["Received — 100", "Sent — 1"]);
+            await app.plugin("FakeNotifications", false);
+            await app.tab("All");
+            await app.tab("Pending1");
+            await becomes(titles, ["Received — 1", "Sent — 1"]);
+        }
+    },
+
     async "somebody hidden is gone everywhere, and still is after a reload"(open) {
         const app = await open();
         await app.tab("All");
