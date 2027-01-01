@@ -72,6 +72,8 @@ export async function search(app, text) {
     await app.click('[aria-label="Search ada_x"]');
     await app.type(text);
     await app.key("Enter");
+    // what Discord suggests can stay open over what it found, until something else is clicked
+    await app.click(BOX);
 }
 
 /** What a search found. On a busy PC Discord itself can miss that the results are in, with every plugin of ours off too */

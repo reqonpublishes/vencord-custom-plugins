@@ -162,7 +162,7 @@ both("nothing shows until nothing of it can be sent to Discord", async ({ plugin
     test.after(() => app.plugins[plugin].stop());
     assert.deepEqual(app.numbers(), ALL);
     assert.equal(list(app).count(), 1);
-    assert.match(app.plugins[plugin].hubProblem(), /Discord changed something/);
+    assert.match(app.plugins[plugin].hubProblem(), /isn't working/);
     app.plugins[plugin].stop();
     assert.equal(app.plugins[plugin].hubProblem(), "");
 });
@@ -1048,7 +1048,7 @@ test("all at once they come to the same, whichever starts first", async () => {
 both("one that was saved badly is left out, and the rest is there", async ({ plugin, key, one, list }) => {
     const app = await open({ saved: { [key]: [[DM, [{ id: id(9.5), channelId: DM }, one(5.5)]]] } });
     assert.deepEqual(app.numbers(), with5);
-    assert.match(app.plugins[plugin].hubProblem(), /Discord changed something/);
+    assert.match(app.plugins[plugin].hubProblem(), /isn't working/);
     const all = list(app);
     all.remove(all.find(DM, id(9.5)));
     assert.deepEqual([app.plugins[plugin].hubProblem(), app.numbers()], ["", with5]);

@@ -97,7 +97,7 @@ test("Answers: something Discord no longer has is said, and forgotten once it is
     const { answersFor } = await answers();
     const one = answersFor("One");
     one.change("PrivateChannelSortStore", "notThereAnyMore", x => x);
-    assert.match(one.problem(), /Discord changed something/);
+    assert.match(one.problem(), /isn't working/);
     one.giveBack();
     assert.equal(one.problem(), "");
 });
@@ -108,7 +108,7 @@ test("Answers: one that could not be changed is said too, and Discord gets its o
     one.change("PrivateChannelSortStore", "getPrivateChannelIds", remade(() => 1, list => list.notThereAnyMore.length));
     assert.equal(one.problem(), "", "not before it was asked");
     assert.deepEqual(discord.list(), ["101", "102", "103"]);
-    assert.match(one.problem(), /Discord changed something/);
+    assert.match(one.problem(), /isn't working/);
     one.giveBack();
     assert.equal(one.problem(), "");
 });
@@ -166,7 +166,7 @@ test("Stores: with two of one name, the one that can be asked", async () => {
     stop();
 
     const first = discord.make("TwinStore", { getFirst: () => 1 });
-    assert.match(one.problem(), /Discord changed something/, "none of them can be asked that");
+    assert.match(one.problem(), /isn't working/, "none of them can be asked that");
     assert.deepEqual([found, storeNamed("TwinStore"), storeNamed("TwinStore", "getSecond")], [[], first, null]);
 
     const second = discord.make("TwinStore", { getSecond: () => 2 });

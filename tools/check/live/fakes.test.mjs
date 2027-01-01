@@ -158,6 +158,7 @@ live("Fakes", {
         const changed = ALL.with(4, "never said");
         const highlighted = () => app.run(row => [...document.querySelectorAll(row + ' [class*="mentioned"]')].map(one => one.querySelector('[id^="message-content-"]').textContent), ROW);
         await app.choose(CHAT + MESSAGE, "found it", "Inspect Message");
+        await app.wanted(WINDOW, "Mentions you");
         await flip(app, "Mentions you");
         await write(app, "never said", "Apply");
         await becomes(said(app), changed);

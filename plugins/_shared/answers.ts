@@ -19,7 +19,7 @@ import { eachStore, storeNamed, whenStore } from "./stores";
  */
 
 /** What Reqord Settings says when something this needs is not there, or does not work */
-export const CHANGED = "Discord changed something this needs. Parts of it may not work until it is updated.";
+export const CHANGED = "Something isn't working. Try pressing Ctrl+R.";
 
 /** Given the real answer, and after it whatever was asked, what to answer instead */
 export type Change = (this: any, answer: any, ...asked: any[]) => any;

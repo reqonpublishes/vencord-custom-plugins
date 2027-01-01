@@ -8,7 +8,7 @@ import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { Menu, UserStore } from "@webpack/common";
 
 import { ENTRIES, isOn, pluginOf, statusOf } from "./hub";
-import { isProtecting, isSharing } from "./protect";
+import { lookingPlain } from "./plain";
 
 /**
  * One option on a right-click of your own account in the bottom left, or of yourself anywhere: Show Hidden.
@@ -17,9 +17,8 @@ import { isProtecting, isSharing } from "./protect";
  * their menus still work: hide another DM while they show and it goes out of sight with the
  * rest once Hide Again is chosen. Switching a plugin off is still on Reqord Settings.
  *
- * While you share your screen the option is not there at all, so the menu is Discord's own. Streamer
- * Mode does not take it away, as Discord can have that on for as long as a recorder is open. Either
- * one starting hides everything again (see endShowing).
+ * It is there while you share your screen too, unless that is to look like plain Discord. A share or
+ * Streamer Mode starting hides everything again (see endShowing).
  *
  * The menu is Vencord's own AccountPanelServerProfile one (View Server Profile), which Reqord
  * switches on, so the normal options are always there beside this.
@@ -37,11 +36,11 @@ function setShowing(next: boolean) {
 
 /**
  * Made like the two options above it: one line whose words say what it will do, greyed out
- * when there is nothing for it to do. Nothing at all while you share your screen or no Hide
+ * when there is nothing for it to do. Nothing at all while this looks like plain Discord or no Hide
  * plugin is on, so the menu is only the normal one then.
  */
 export const quickToggles: NavContextMenuPatchCallback = children => {
-    if (isProtecting() && isSharing() || !hiders().length) return;
+    if (lookingPlain() || !hiders().length) return;
     const on = showing();
     children.push(
         <Menu.MenuGroup key="vc-hub-quick">

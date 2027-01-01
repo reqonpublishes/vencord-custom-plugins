@@ -127,7 +127,7 @@ live("DMs", {
         await stays(app.dms, without("Cleo"));
     },
 
-    async "Show Hidden is there in Streamer Mode, and not while you share your screen"(open) {
+    async "Show Hidden is there while you share your screen, and not when that looks like plain Discord"(open) {
         const app = await open();
         await app.choose(DM, "Cleo", "Hide Options", "Hide DM");
         await app.share(true);
@@ -141,8 +141,14 @@ live("DMs", {
             store.emitChange();
         });
         await becomes(app.dms, without("Cleo"));
+        await app.showHidden();
+        await becomes(app.dms, ALL);
+
+        // which hides them again, as there is nothing left to do it with
+        await app.run(() => void (window.Vencord.Settings.plugins.PluginHub.sharePlain = true));
+        await becomes(app.dms, without("Cleo"));
         await app.openMenu(YOU);
-        assert.ok(!(await app.menu()).includes("Show Hidden"));
+        assert.ok(!(await app.menu()).some(entry => /Show Hidden|Hide Again/.test(entry)));
     },
 
     async "the window hides and unhides with a click, and says when the plugin is off"(open) {

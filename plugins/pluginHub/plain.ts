@@ -5,6 +5,7 @@
  */
 
 import { Logger } from "@utils/Logger";
+import { SettingsRouter } from "@webpack/common";
 
 import { ENTRIES, isView } from "./hub";
 
@@ -13,6 +14,10 @@ const logger = new Logger("PluginHub");
 /** The plugins this turned off for the share, so exactly those come back */
 let stopped: string[] = [];
 let realBuildLayout: any = null;
+let realInfoRows: any = null;
+
+/** Where a page of Vencord's or of ours is in the settings sidebar */
+const PAGES = ':is([data-settings-sidebar-item^="vencord_"], [data-settings-sidebar-item^="reqord_"])';
 
 /** The class prefixes of the plugins kept on for a share, whose things stay on screen */
 const KEPT_PREFIXES = ["vc-cp", "vc-chm", "vc-cim", "vc-cfm", "vc-chd", "vc-chf", "vc-chs", "vc-cfc", "vc-cfn", "vc-cip", "vc-cff", "vc-cfmod", "vc-hub"];
@@ -39,13 +44,18 @@ const KEPT_PREFIXES = ["vc-cp", "vc-chm", "vc-cim", "vc-cfm", "vc-chd", "vc-chf"
  *
  * The green timer on the row of the call you are in is Discord's own, not a plugin's, and goes
  * too: it is known by its role, the one stable thing about it.
+ *
+ * Settings that are open already keep their sidebar until they are opened again. So Reqord's and
+ * Vencord's sections go from it here, and so does Vencord's line under Discord's version.
  */
 const ours = KEPT_PREFIXES.map(prefix => `[class^="${prefix}-"], [class*=" ${prefix}-"]`).join(", ");
 const PLAIN_CSS = `
 :is([class^="vc-"], .vc-chatbar-button):not(${ours}):not(:is(${ours}) *),
 button[aria-label="Enable Game Activity"], button[aria-label="Disable Game Activity"],
 section[class*="panels"] p[style*="--font-code"],
-a :has(> [role="timer"]) {
+a :has(> [role="timer"]),
+li:has(> ul > ${PAGES}),
+[class*="compactInfo"] ~ span:has(> [class*="versionHash"]) {
     display: none !important;
 }`;
 
@@ -89,6 +99,12 @@ export function lookPlain() {
         SettingsPlugin.buildLayout = function (builder: any) {
             return builder.buildLayout();
         };
+        // and its version, under Discord's
+        realInfoRows = SettingsPlugin.getInfoRows;
+        SettingsPlugin.getInfoRows = () => [];
+
+        // One of those pages is on screen: on to one of Discord's
+        if (document.querySelector(PAGES + ' [aria-current="page"]')) SettingsRouter.openUserSettings("account_panel");
     }
 
     hideLeftovers(true);
@@ -112,8 +128,9 @@ export function lookPlain() {
 export function lookNormal() {
     const PM: any = (window as any).Vencord?.Plugins;
 
-    if (realBuildLayout && PM?.plugins?.Settings) PM.plugins.Settings.buildLayout = realBuildLayout;
+    if (realBuildLayout && PM?.plugins?.Settings) Object.assign(PM.plugins.Settings, { buildLayout: realBuildLayout, getInfoRows: realInfoRows });
     realBuildLayout = null;
+    realInfoRows = null;
     hideLeftovers(false);
 
     const names = stopped;

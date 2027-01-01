@@ -42,6 +42,30 @@ live("Reqord Settings", {
         await becomes(app.title, "(2) Discord | Friends");
     },
 
+    async "looking like plain Discord takes Reqord and Vencord out of the settings, open or not"(open) {
+        const app = await open({ plugins: { PluginHub: { off: [], sharePlain: true } } });
+        const ours = () => app.run(() => [...document.querySelectorAll('[role="dialog"] :is(h3, [data-settings-sidebar-item], [class*="versionHash"])')]
+            .filter(one => one.getClientRects().length && /Reqord|Vencord/i.test(one.textContent + one.dataset.settingsSidebarItem)).length);
+        const at = () => app.run(() => document.querySelector('[data-settings-sidebar-item]:has([aria-current="page"])')?.dataset.settingsSidebarItem);
+        await openPage(app);
+        await becomes(async () => await ours() > 5, true);
+
+        await app.share(true);
+        await becomes(ours, 0);
+        await becomes(at, "account_panel");
+        await app.key("Escape");
+        await becomes(app.windows, []);
+        await app.run(() => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings("account_panel"));
+        await becomes(at, "account_panel");
+        await stays(ours, 0);
+        await app.key("Escape");
+        await becomes(app.windows, []);
+
+        await app.share(false);
+        await openPage(app);
+        await becomes(async () => await ours() > 5, true);
+    },
+
     async "with Streamer Mode on, what is hidden is out of sight from the start"(open) {
         const app = await open();
         await app.choose(DM, "Hana", "Hide Options", "Hide DM");

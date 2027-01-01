@@ -8,6 +8,7 @@ import definePlugin, { StartAt } from "@utils/types";
 
 import { onceStarted } from "../_shared/stores";
 import { applyOffList } from "./hub";
+import { lookingPlain } from "./plain";
 import { isProtecting, isSharing, onProtectionChange, raisedForShare, startProtection, stopProtection } from "./protect";
 import { ACCOUNT_MENU, endShowing, quickToggles, quickTogglesOnYou } from "./quick";
 import { sayChoices, settings } from "./settings";
@@ -40,7 +41,7 @@ export default definePlugin({
         sayChoices();
         let was = "";
         unwatch = onProtectionChange(() => {
-            const now = isProtecting() ? isSharing() ? "share" : "streamer mode" : "";
+            const now = isProtecting() ? (isSharing() ? "share" : "streamer mode") + (lookingPlain() ? ", plain" : "") : "";
             // Not every time something is told: Show Hidden can be chosen in Streamer Mode
             if (now && now !== was) endShowing();
             was = now;

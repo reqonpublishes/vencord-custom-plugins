@@ -16,7 +16,8 @@ back when you switch it on again. Inspect, Hide and the tools start on. Fake sta
 ## Show Hidden
 
 Right-click your own account in the bottom left → **Show Hidden** to see everything you hid. **Hide
-Again** hides it again, and so does sharing your screen.
+Again** hides it again, and so does sharing your screen. It is not in the menu while **Look like plain
+Discord** is on and you share.
 
 ## Screen Share Protection
 

@@ -24,7 +24,7 @@ let watching = false;
 
 const listeners = new Set<() => void>();
 
-/** Told whenever protection starts or stops, or is through with switching plugins */
+/** Told whenever protection starts or stops, begins to look plain, or is through with switching plugins */
 export function onProtectionChange(listener: () => void) {
     listeners.add(listener);
     return () => void listeners.delete(listener);
@@ -90,7 +90,11 @@ function settle() {
 
     const isPlain = () => isProtecting() && chosen().sharePlain === true;
     if (!isPlain()) lookNormal();
-    else onceStarted(() => isPlain() && !lookingPlain() && lookPlain());
+    else onceStarted(() => {
+        if (!isPlain() || lookingPlain()) return;
+        lookPlain();
+        tell();
+    });
 
     tell();
 }
