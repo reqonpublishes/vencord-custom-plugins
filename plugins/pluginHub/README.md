@@ -19,6 +19,11 @@ Right-click your own account in the bottom left → **Show Hidden** to see every
 Again** hides it again, and so does sharing your screen. It is not in the menu while **Look like plain
 Discord** is on and you share.
 
+## Plain Discord
+
+Right-click your own account in the bottom left → **Plain Discord** to hide Vencord, these pages and your
+other plugins. What you hid and faked stays that way. Do the same again to get everything back.
+
 ## Screen Share Protection
 
 While you share your screen, Inspect and Hide are on, also the ones you switched off. After it, they are

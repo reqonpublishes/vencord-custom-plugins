@@ -39,7 +39,10 @@ export const settings = definePluginSettings({
     // With OBS open Streamer Mode can be on all day, and somebody writing to you for the first time
     // would not show up
     hideNewWhileSharing: { type: OptionType.CUSTOM, default: false, onChange: refresh },
-    sharePlain: { type: OptionType.CUSTOM, default: false, onChange: refresh }
+    sharePlain: { type: OptionType.CUSTOM, default: false, onChange: refresh },
+
+    // Plain Discord on a right-click of yourself: the same without a share, until it is switched off there
+    plain: { type: OptionType.CUSTOM, default: false, onChange: refresh }
 });
 
 /** Tell the other plugins what is chosen here. Without this one they do the usual */

@@ -1,7 +1,7 @@
 // Reqord Settings in the real app: its switches, and Screen Share Protection
 import assert from "node:assert/strict";
 
-import { becomes, DM, live, PERSON, stays } from "./app.mjs";
+import { becomes, DM, live, PERSON, stays, YOU } from "./app.mjs";
 
 const HOME = "vencord_additional_settings_panel";
 const openPage = app => app.run(page => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings(page), HOME);
@@ -64,6 +64,38 @@ live("Reqord Settings", {
         await app.share(false);
         await openPage(app);
         await becomes(async () => await ours() > 5, true);
+    },
+
+    async "Plain Discord on your own account hides Reqord and Vencord until it is switched off there, also after a restart"(open) {
+        const app = await open();
+        const ours = () => app.run(() => [...document.querySelectorAll('[role="dialog"] :is(h3, [data-settings-sidebar-item])')]
+            .filter(one => one.getClientRects().length && /Reqord|Vencord/i.test(one.textContent + one.dataset.settingsSidebarItem)).length);
+        await app.choose(DM, "Hana", "Hide Options", "Hide DM");
+        const gone = async () => !(await app.dms()).includes("Hana");
+        await app.showHidden();
+        await becomes(gone, false);
+
+        await app.choose(YOU, undefined, "Plain Discord");
+        await becomes(gone, true, "what showed for a moment is hidden again");
+        for (let restarted = 0; restarted < 2; restarted++) {
+            await app.key("Escape");
+            await app.run(() => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings("account_panel"));
+            await becomes(() => app.run(() => !!document.querySelector('[data-settings-sidebar-item="account_panel"]')), true);
+            await stays(ours, 0);
+            await app.key("Escape");
+            await becomes(app.windows, []);
+            await stays(gone, true);
+            if (!restarted) await app.load();
+        }
+
+        await app.openMenu(YOU);
+        assert.deepEqual((await app.menu()).filter(entry => /Show Hidden|Hide Again|Plain Discord/.test(entry)), ["Plain Discord"]);
+        await app.key("Escape");
+        await app.choose(YOU, undefined, "Plain Discord");
+        await app.key("Escape");
+        await openPage(app);
+        await becomes(async () => await ours() > 5, true);
+        await becomes(gone, true);
     },
 
     async "with Streamer Mode on, what is hidden is out of sight from the start"(open) {

@@ -83,12 +83,18 @@ function end(): string[] {
     return mine.filter(name => off.includes(name));
 }
 
+/** Whether this share is to look like plain Discord, with nothing on screen that says otherwise */
+export const isPlainShare = () => isProtecting() && chosen().sharePlain === true;
+
+/** Switched on by you, on a right-click of yourself */
+const isPlainByHand = () => watching && chosen().plain === true;
+
 /** Tell the other plugins what this share asks of them, and look as plain as it is to look */
 function settle() {
     const on = isProtecting();
-    askOfShare({ hideButtons: on, hideNew: on && chosen().hideNewWhileSharing === true });
+    askOfShare({ hideButtons: on || isPlainByHand(), hideNew: on && chosen().hideNewWhileSharing === true });
 
-    const isPlain = () => isProtecting() && chosen().sharePlain === true;
+    const isPlain = () => isPlainShare() || isPlainByHand();
     if (!isPlain()) lookNormal();
     else onceStarted(() => {
         if (!isPlain() || lookingPlain()) return;
@@ -169,6 +175,7 @@ export function startProtection() {
     ];
 
     look();
+    if (isPlainByHand()) settle();
 }
 
 export function stopProtection() {

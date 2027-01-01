@@ -9,9 +9,12 @@ import { Menu, UserStore } from "@webpack/common";
 
 import { ENTRIES, isOn, pluginOf, statusOf } from "./hub";
 import { lookingPlain } from "./plain";
+import { isPlainShare } from "./protect";
+import { settings } from "./settings";
 
 /**
- * One option on a right-click of your own account in the bottom left, or of yourself anywhere: Show Hidden.
+ * Two options on a right-click of your own account in the bottom left, or of yourself anywhere: Show Hidden
+ * and Plain Discord.
  *
  * Choosing it shows everything the Hide plugins hide, for the moment, and leaves them all on, so
  * their menus still work: hide another DM while they show and it goes out of sight with the
@@ -19,6 +22,9 @@ import { lookingPlain } from "./plain";
  *
  * It is there while you share your screen too, unless that is to look like plain Discord. A share or
  * Streamer Mode starting hides everything again (see endShowing).
+ *
+ * Plain Discord takes Vencord, Reqord and your other plugins off the screen until it is switched off in
+ * the same place, which is the only thing left of them then.
  *
  * The menu is Vencord's own AccountPanelServerProfile one (View Server Profile), which Reqord
  * switches on, so the normal options are always there beside this.
@@ -35,20 +41,32 @@ function setShowing(next: boolean) {
 }
 
 /**
- * Made like the two options above it: one line whose words say what it will do, greyed out
- * when there is nothing for it to do. Nothing at all while this looks like plain Discord or no Hide
- * plugin is on, so the menu is only the normal one then.
+ * Show Hidden is made like the two options above it: one line whose words say what it will do, greyed
+ * out when there is nothing for it to do. Nothing at all in a share that looks like plain Discord, so the
+ * menu is only the normal one then.
  */
 export const quickToggles: NavContextMenuPatchCallback = children => {
-    if (lookingPlain() || !hiders().length) return;
+    if (isPlainShare()) return;
     const on = showing();
+    const { plain } = settings.store;
     children.push(
         <Menu.MenuGroup key="vc-hub-quick">
-            <Menu.MenuItem
-                id="vc-hub-show-hidden"
-                label={on ? "Hide Again" : "Show Hidden"}
-                disabled={!on && !hiders().some(statusOf)}
-                action={() => setShowing(!on)}
+            {!lookingPlain() && !!hiders().length && (
+                <Menu.MenuItem
+                    id="vc-hub-show-hidden"
+                    label={on ? "Hide Again" : "Show Hidden"}
+                    disabled={!on && !hiders().some(statusOf)}
+                    action={() => setShowing(!on)}
+                />
+            )}
+            <Menu.MenuCheckboxItem
+                id="vc-hub-plain"
+                label="Plain Discord"
+                checked={plain}
+                action={() => {
+                    if (!plain) endShowing();
+                    settings.store.plain = !plain;
+                }}
             />
         </Menu.MenuGroup>
     );
