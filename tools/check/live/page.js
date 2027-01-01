@@ -83,6 +83,11 @@
                 const state = { user_id: ready.user.id, session_id: ready.session_id, guild_id, channel_id, self_mute, self_deaf, self_video: false, mute: false, deaf: false, suppress: false, request_to_speak_timestamp: null };
                 return setTimeout(() => this.event("VOICE_STATE_UPDATE", state), 0);
             }
+            // Who some people in a server are
+            if (message.op === 8 && message.d.user_ids) {
+                const members = (ready.not_loaded ?? []).filter(({ user }) => message.d.user_ids.includes(user.id));
+                return setTimeout(() => this.event("GUILD_MEMBERS_CHUNK", { guild_id: [message.d.guild_id].flat()[0], members: structuredClone(members), chunk_index: 0, chunk_count: 1, not_found: [] }), 0);
+            }
             if (message.op === 2) {
                 current = this;
                 setTimeout(() => this.event("READY", structuredClone(ready)), 0);

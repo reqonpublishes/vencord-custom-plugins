@@ -1,7 +1,7 @@
 // Hide Friends and Fake Friends in the real app
 import assert from "node:assert/strict";
 
-import { becomes, DM, ENTRY, live, PERSON, stays, WINDOW } from "./app.mjs";
+import { becomes, DM, ENTRY, live, PERSON, SERVER, stays, WINDOW } from "./app.mjs";
 import { pick } from "./chat.mjs";
 import { dmOf, person, world } from "./world.mjs";
 
@@ -183,6 +183,57 @@ live("Friends", {
         await becomes(async () => (await app.friends()).sort(), ["Eve", "Finn", "Hana"]);
         await app.real("RELATIONSHIP_REMOVE", relationship(7, 3));
         await becomes(async () => (await app.friends()).sort(), ["Eve", "Finn"]);
+    },
+
+    async "fake requests from many people in a server, with a date, are there again after a reload"(open) {
+        const account = world();
+        const role = "600000000000000001";
+        account.ready.guilds[0].roles.push({ ...account.ready.guilds[0].roles[0], id: role, name: "Artists", position: 1, permissions: "0" });
+        const members = Array.from({ length: 120 }, (_, i) => ({
+            user: { ...user(0, "Guest " + i), id: String(300000000000000000n + BigInt(i)), username: "guest" + i }, roles: i < 30 ? [role] : [],
+            nick: null, joined_at: "2024-01-01T00:00:00+00:00", premium_since: null, pending: false, mute: false, deaf: false, communication_disabled_until: null, avatar: null, flags: 0
+        }));
+        // who they are is only said when Discord asks
+        account.ready.not_loaded = members;
+        const app = await open({ account });
+        await app.real("GUILD_MEMBERS_CHUNK", { guild_id: account.ready.guilds[0].id, members, chunk_index: 0, chunk_count: 1, not_found: [] });
+
+        await app.choose(SERVER(0), undefined, "Fake Options", "Fake Friend Requests");
+        await app.wanted(WINDOW + " button", "Select All 120");
+        await app.click(WINDOW + ' [aria-label="Search members"]');
+        await app.type("artists");
+        await app.click(WINDOW + " button", "Select All 30");
+        await app.click(WINDOW + " button", "Add 30 Requests");
+        await becomes(app.windows, []);
+        await app.tab("Pending");
+        const titles = async () => [...new Set(await app.texts('[class*="peopleColumn"] :is(h2, h3)'))];
+        await becomes(titles, ["Received — 31", "Sent — 1"]);
+
+        const times = () => app.run(() => {
+            const { RelationshipStore } = window.Vencord.Webpack.Common;
+            return Object.entries(RelationshipStore.getSinces()).filter(([id]) => id.startsWith("3000000")).map(([, since]) => Date.parse(since)).sort();
+        });
+        const before = await times();
+        assert.equal(before.length, 30);
+        assert.ok(before.every(at => at <= Date.now() && at > Date.now() - 8 * 24 * 3_600_000), "within the last week");
+
+        await app.load();
+        await app.tab("Pending");
+        await becomes(titles, ["Received — 31", "Sent — 1"]);
+        assert.deepEqual(await times(), before);
+        assert.equal(app.asked.filter(({ url }) => /\/users\/3000000/.test(url)).length, 0, "nobody is asked about one at a time");
+
+        // one of them gets another date
+        await app.run(() => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings("vencord_additional_settings_panel"));
+        await app.click('[class*="vc-cp-module-name"]', "Fake Friends");
+        await app.click(WINDOW + ' [aria-label="Change Date"]');
+        await app.wanted(WINDOW, "Request sent");
+        await app.click(WINDOW + " button", "Now");
+        await app.click(WINDOW + " button", "Apply");
+        await becomes(async () => (await times()).filter(at => !before.includes(at) && at > Date.now() - 60_000).length, 1);
+        assert.equal((await times()).length, 30);
+        assert.deepEqual(app.sent(), []);
+
     },
 
     async "switched off, the list is Discord's own again"(open) {

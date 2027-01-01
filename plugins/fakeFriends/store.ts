@@ -6,9 +6,10 @@
 
 import { get } from "@api/DataStore";
 import { Logger } from "@utils/Logger";
-import { UserStore, UserUtils } from "@webpack/common";
+import { FluxDispatcher, GuildStore, UserStore, UserUtils } from "@webpack/common";
 
 import { truly } from "../_shared/answers";
+import { listen } from "../_shared/events";
 import { guardButtons, isGuarded, problem as buttonsProblem } from "../_shared/friends/buttons";
 import { FAKE_KEY, FAKE_LISTS, moveFakes, Was } from "../_shared/friends/move";
 import { BLOCKED, FRIEND, INCOMING, nameOf, OUTGOING, Part, problem as friendsProblem, realType, switchPart, takePart, typeWithout } from "../_shared/friends/people";
@@ -17,6 +18,7 @@ import type { Item } from "../_shared/Listed";
 import { isLoaded, onLoaded } from "../_shared/loaded";
 import { personOf } from "../_shared/people";
 import { saved } from "../_shared/saved";
+import { timeOf } from "../_shared/snowflake";
 
 /**
  * Somebody faked is nothing new to Discord. They only show as a friend, a request or blocked on this
@@ -39,6 +41,8 @@ interface Made {
     since: string;
     name?: string;
     nickname?: string;
+    /** The server they were picked from. Discord can be asked there who many of them are at once */
+    server?: string;
 }
 
 interface Lists {
@@ -222,12 +226,13 @@ function edit(ids: string[], run: (id: string) => void) {
     };
 }
 
-/** Show somebody as this, in place of whatever else was faked about them */
-export const fakeAs = (id: string, fake: Fake) => edit([id], () => {
+/** Show these people as this, in place of whatever else was faked about them. Each since the time `times` has for them, or now */
+export const fakeAll = (ids: string[], fake: Fake, times?: ReadonlyMap<string, number>, server?: string) => edit(ids, id => {
     const name = nameOf(id);
-    lists.made[id] = { since: new Date().toISOString(), name };
+    const at = times?.get(id) ?? Date.now();
+    lists.made[id] = { since: new Date(at).toISOString(), name, server };
 
-    if (fake === "pending") lists.pending[id] = Date.now();
+    if (fake === "pending") lists.pending[id] = at;
     else lists[fake][id] = name;
 
     if (fake === "blocked") lists.blockedWas[id] = {
@@ -236,6 +241,33 @@ export const fakeAs = (id: string, fake: Fake) => edit([id], () => {
         since: truly("RelationshipStore", "getSince", id) ?? null
     };
 });
+
+export const fakeAs = (id: string, fake: Fake) => fakeAll([id], fake);
+
+/** A time for each of these people, anywhere between two. Never one from before their account was made */
+export function timesBetween(ids: string[], a: number, b: number): Map<string, number> {
+    const [first, last] = a < b ? [a, b] : [b, a];
+    return new Map(ids.map(id => {
+        const from = Math.min(Math.max(first, timeOf(id)), last);
+        return [id, Math.round(from + Math.random() * (last - from))];
+    }));
+}
+
+/** Since when somebody shows as what they were faked as */
+export const sinceOf = (id: string) => Date.parse(lists.made[id]?.since) || Date.now();
+
+/** Show them as that since another time */
+export function changeSince(id: string, at: number): () => void {
+    const fake = fakeOf(id);
+    if (!fake) return () => { };
+
+    const { made: { [id]: made }, [fake]: { [id]: said }, blockedWas: { [id]: was } } = lists;
+    return edit([id], () => {
+        lists.made[id] = { ...made, since: new Date(at).toISOString() };
+        (lists[fake] as any)[id] = fake === "pending" ? at : said;
+        if (was) lists.blockedWas[id] = was;
+    });
+}
 
 export const unfake = (...ids: string[]) => edit(ids, () => { });
 
@@ -255,12 +287,14 @@ let meeting = false;
 
 /**
  * Discord leaves somebody it has never heard of out of its lists: it has no name or picture for
- * them. So it is asked who they are, the way opening their profile would, one at a time.
+ * them. So it is asked who they are: those picked from a server all together, the way a chat there
+ * would, and then whoever is left the way opening their profile would, one at a time.
  */
 async function meetAll() {
-    if (meeting) return;
+    if (meeting || !running || !isLoaded()) return;
     meeting = true;
 
+    await meetMembers();
     while (running && isLoaded()) {
         const id = everybody().find(one => !asked.has(one) && !UserStore.getUser(one));
         if (!id) break;
@@ -269,13 +303,48 @@ async function meetAll() {
         await UserUtils.getUser(id).catch(() => { });
         if (UserStore.getUser(id)) changed(id);
 
-        await new Promise(done => setTimeout(done, 1000));
+        await wait(1000);
     }
 
     meeting = false;
 }
 
+/** How many people Discord can be asked about in one go */
+const AT_ONCE = 100;
+
+const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
+
+async function meetMembers() {
+    const byServer = new Map<string, string[]>();
+    for (const id of everybody()) {
+        const server = inEffect().made[id]?.server;
+        if (!server || asked.has(server + id) || UserStore.getUser(id) || !GuildStore.getGuild(server)) continue;
+
+        asked.add(server + id);
+        byServer.set(server, [...byServer.get(server) ?? [], id]);
+    }
+    if (!byServer.size) return;
+
+    for (const [server, ids] of byServer) {
+        for (let at = 0; at < ids.length; at += AT_ONCE) {
+            // Not in the middle of something Discord is telling its stores about
+            await wait(1000);
+            if (!running || !isLoaded()) return;
+            FluxDispatcher.dispatch({ type: "GUILD_MEMBERS_REQUEST", guildIds: [server], userIds: ids.slice(at, at + AT_ONCE), presences: false } as any);
+        }
+    }
+    // for the last answer to come in
+    await wait(5000);
+}
+
+/** Who some of them are came in */
+function onMembers({ chunks }: any) {
+    const met = (chunks as any[]).flatMap(({ members }) => members.map(({ user }: any) => user.id as string)).filter(id => asked.has(inEffect().made[id]?.server + id) && fakeOf(id));
+    if (met.length) changed(...met);
+}
+
 let stopLoaded = () => { };
+let stopMembers = () => { };
 
 export function start() {
     running = true;
@@ -283,6 +352,7 @@ export function start() {
     guardButtons(changed);
     switchPart(part, true);
     stopLoaded = onLoaded(() => void meetAll());
+    stopMembers = listen("GUILD_MEMBERS_CHUNK_BATCH", onMembers);
 
     if (disk.isLoaded()) {
         changed();
@@ -294,6 +364,7 @@ export function stop() {
     running = false;
 
     stopLoaded();
+    stopMembers();
     switchPart(part, false);
     changed();
 }

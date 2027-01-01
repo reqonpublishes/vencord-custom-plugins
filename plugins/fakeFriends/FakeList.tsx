@@ -9,7 +9,7 @@ import "./styles.css";
 import { classNameFactory } from "@api/Styles";
 import { ContextMenuApi, Menu, RelationshipStore, useState, useStateFromStores } from "@webpack/common";
 
-import { BlockIcon, CheckIcon, ChevronDownIcon, ChatIcon, CloseIcon, IconComponent, MoreIcon, PersonAddIcon, PersonIcon, SendIcon } from "../_shared/icons";
+import { BlockIcon, CalendarIcon, CheckIcon, ChevronDownIcon, ChatIcon, CloseIcon, IconComponent, MoreIcon, PersonAddIcon, PersonIcon, SendIcon, ServerIcon } from "../_shared/icons";
 import { Listed } from "../_shared/Listed";
 import { Button } from "../_shared/native";
 import { faceOf, findPeople, myId, personOf } from "../_shared/people";
@@ -17,6 +17,7 @@ import { Choice, Choices, Mark, PersonPicker } from "../_shared/pick";
 import { Stage } from "../_shared/Stage";
 import { Face, Section } from "../_shared/ui";
 import { remember } from "../_shared/undo";
+import { openDate, openFakeRequests } from "./ServerModal";
 import { already, Fake, fakeAs, fakeOf, infoOf, listed, NAMES, unfake, wouldShow } from "./store";
 
 const cl = classNameFactory("vc-cff-");
@@ -83,7 +84,7 @@ function Add() {
             <Section>
                 <Choices label="Show as" items={KINDS} picked={fake} onPick={next => { setFake(next); setError(""); }} />
             </Section>
-            <Section>
+            <Section title="Who" action={<Button text="Requests From a Server" icon={ServerIcon} onClick={() => openFakeRequests()} />}>
                 <PersonPicker
                     key={added}
                     autoFocus={!!added}
@@ -140,7 +141,7 @@ export function FakeList() {
                     title={`${ids.length} added`}
                     items={ids.map(id => {
                         const { icon, tone } = kindOf(fakeOf(id)!);
-                        return { ...infoOf(id), search: `${personOf(id).tag} ${NAMES[fakeOf(id)!]}`, detail: <Kind id={id} />, mark: <Mark small icon={icon} tone={tone} /> };
+                        return { ...infoOf(id), search: `${personOf(id).tag} ${NAMES[fakeOf(id)!]}`, detail: <Kind id={id} />, mark: <Mark small icon={icon} tone={tone} />, more: { text: "Change Date", icon: CalendarIcon, run: () => openDate(id) } };
                     })}
                     clear={{ label: "Remove", icon: CloseIcon, text: "They show as what they really are.", run: gone => unfake(...gone.map(({ id }) => id)) }}
                 />

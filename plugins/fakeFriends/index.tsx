@@ -7,13 +7,14 @@
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { isPluginEnabled } from "@api/PluginManager";
 import definePlugin from "@utils/types";
-import { User } from "@vencord/discord-types";
+import { Guild, User } from "@vencord/discord-types";
 import { UserStore } from "@webpack/common";
 
 import { early } from "../_shared/atLoad";
 import { searchPatch } from "../_shared/friends/search";
 import { BlockIcon, IconComponent, MailIcon, PersonAddIcon, PersonRemoveIcon, SendIcon } from "../_shared/icons";
-import { place, undoable } from "../_shared/menu";
+import { entry, place, undoable } from "../_shared/menu";
+import { openFakeRequests } from "./ServerModal";
 import { settings } from "./settings";
 import { Fake, fakeAs, fakeOf, listed, load, problem, reload, start, stop, unfake, wouldShow } from "./store";
 
@@ -38,6 +39,11 @@ const userCtx: NavContextMenuPatchCallback = (children, { user }: { user?: User;
     for (const { fake, add, icon, rank } of KINDS) {
         if (wouldShow(id, fake)) place(children, rank, item(fake, add, icon, () => fakeAs(id, fake)));
     }
+};
+
+/** A server: requests from many people in it at once */
+const guildCtx: NavContextMenuPatchCallback = (children, { guild }: { guild?: Guild; }) => {
+    if (guild?.id) place(children, 36, entry("vc-cff-server", "Fake Friend Requests", MailIcon, () => openFakeRequests(guild.id)));
 };
 
 // Read while Discord is still loading, whether the plugin is on or not: the settings page lists them
@@ -68,6 +74,7 @@ export default definePlugin({
 
     contextMenus: {
         "user-context": userCtx,
+        "guild-context": guildCtx,
         // the ... menu on a profile, which hands over a person the same way
         "user-profile-actions": userCtx,
         "user-profile-overflow-menu": userCtx

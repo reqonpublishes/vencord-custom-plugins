@@ -60,3 +60,81 @@
 .vc-cff-kind:hover {
     color: var(--text-strong);
 }
+
+/* The members of a server, to pick any number of */
+
+.vc-cff-people {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 280px;
+    padding: 4px;
+    overflow: hidden auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm, 8px);
+    scrollbar-color: var(--scrollbar-thin-thumb) transparent;
+    scrollbar-width: thin;
+}
+
+.vc-cff-person {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 12px;
+    align-items: center;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--radius-sm, 8px);
+    background: none;
+    color: var(--text-default);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.vc-cff-person:hover {
+    background: var(--interactive-background-hover);
+}
+
+.vc-cff-person:focus-visible {
+    outline: 2px solid var(--border-focus);
+}
+
+.vc-cff-person-name,
+.vc-cff-person-tag {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-cff-person-name {
+    color: var(--text-strong);
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 20px;
+}
+
+.vc-cff-person-tag {
+    color: var(--text-subtle);
+    font-size: 14px;
+    line-height: 18px;
+}
+
+.vc-cff-random {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.vc-cff-random > input {
+    box-sizing: border-box;
+    width: 72px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm, 8px);
+    background: var(--background-mod-subtle);
+    color: var(--text-default);
+    font: inherit;
+    text-align: center;
+}
