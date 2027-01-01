@@ -1,7 +1,8 @@
 // Reqord Settings in the real app: its switches, and Screen Share Protection
 import assert from "node:assert/strict";
 
-import { becomes, DM, live, PERSON, stays, YOU } from "./app.mjs";
+import { becomes, DM, live, MESSAGE, PERSON, stays, WINDOW, YOU } from "./app.mjs";
+import { CHAT, path, retype, said } from "./chat.mjs";
 
 const HOME = "vencord_additional_settings_panel";
 const openPage = app => app.run(page => window.Vencord.Webpack.Common.SettingsRouter.openUserSettings(page), HOME);
@@ -96,6 +97,39 @@ live("Reqord Settings", {
         await openPage(app);
         await becomes(async () => await ours() > 5, true);
         await becomes(gone, true);
+    },
+
+    async "Plain Discord leaves everything fake where it is, also with dates on the requests"(open) {
+        const app = await open({ path, plugins: { SortFriendRequests: { showDates: true } } });
+        await app.choose(CHAT + MESSAGE, "great", "Fake Options", "Add Fake Message");
+        await retype(app, "made up");
+        await app.click(WINDOW + " button", "Add");
+        await stays(app.windows, [], undefined, 300);
+        const made = async () => (await said(app)()).includes("made up");
+        await becomes(made, true);
+        await app.choose(DM, "Hana", "Fake Options", "Fake Incoming Request");
+
+        const names = () => app.texts('[class*="peopleList"] [class*="username"]');
+        const dates = () => app.texts('[class*="vc-sortFriendRequests-date"]');
+        const toRequests = async () => {
+            await app.click('[href="/channels/@me"]');
+            await app.tab("Pending");
+        };
+        await toRequests();
+        await becomes(async () => (await names()).some(name => name.startsWith("Hana")), true);
+        const all = await names();
+        await becomes(async () => (await dates()).length > 0, true);
+
+        await app.choose(YOU, undefined, "Plain Discord");
+        await app.key("Escape");
+        await becomes(dates, []);
+        await stays(names, all);
+        await app.load();
+        await toRequests();
+        await stays(names, all);
+        await becomes(dates, []);
+        await app.load(path);
+        await becomes(made, true);
     },
 
     async "with Streamer Mode on, what is hidden is out of sight from the start"(open) {

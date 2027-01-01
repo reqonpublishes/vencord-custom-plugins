@@ -48,15 +48,25 @@ const KEPT_PREFIXES = ["vc-cp", "vc-chm", "vc-cim", "vc-cfm", "vc-chd", "vc-chf"
  * Settings that are open already keep their sidebar until they are opened again. So Reqord's and
  * Vencord's sections go from it here, and so does Vencord's line under Discord's version.
  */
+/**
+ * Boxes a plugin puts around something of Discord's own. Only what the plugin added in there goes:
+ * Sort Friend Requests, with dates on, has the whole person in one, next to the date.
+ */
+const AROUND_DISCORDS = ".vc-sortFriendRequests-wrapper";
+
 const ours = KEPT_PREFIXES.map(prefix => `[class^="${prefix}-"], [class*=" ${prefix}-"]`).join(", ");
 const PLAIN_CSS = `
-:is([class^="vc-"], .vc-chatbar-button):not(${ours}):not(:is(${ours}) *),
+:is([class^="vc-"], .vc-chatbar-button):not(${ours}):not(${AROUND_DISCORDS}):not(:is(${ours}) *),
+.messagelogger-edited,
 button[aria-label="Enable Game Activity"], button[aria-label="Disable Game Activity"],
 section[class*="panels"] p[style*="--font-code"],
 a :has(> [role="timer"]),
 li:has(> ul > ${PAGES}),
 [class*="compactInfo"] ~ span:has(> [class*="versionHash"]) {
     display: none !important;
+}
+${AROUND_DISCORDS} {
+    display: contents !important;
 }`;
 
 let style: HTMLStyleElement | null = null;
